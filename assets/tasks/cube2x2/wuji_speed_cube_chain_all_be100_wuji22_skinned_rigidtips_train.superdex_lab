@@ -711,10 +711,8 @@
           "corner7",
           "corner8"
         ],
-        "mode": "external",
         "holdSteps": 3,
         "goalTimeoutS": 10.0,
-        "externalGoal": "goal.plan_move",
         "orientTol": 0.2,
         "recover": true
       }

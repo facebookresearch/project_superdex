@@ -46,11 +46,11 @@ class LabKinds;
 ///   rate rides in the global's fraction (below 0.25), which cube_solve_plan drops, so a resumed
 ///   run keeps it. The global's default is the first depth.
 /// - `cube_skill_teacher` (scripted policy, the chain env's DAgger teacher) {"reorient", "turn"
-/// (the
-///   two experts' .superdex_policy files, relative to the policy file), "skill": "goal.skill"}:
-///   acts with the reorientation expert while the planner's skill is 0, else the turn expert, each
-///   on its own inputs from the env's observation; on decisions without a goal, the skill the
-///   planner set last (the expert the batch-1 driver ran).
+/// (two
+///   experts' .superdex_policy files, relative to the policy file) or "experts" (one per skill, ""
+///   for a skill that no step uses), "skill": "goal.skill"}: acts with the expert for the planner's
+///   skill; with two, the reorientation expert acts for skill 0, else the turn expert. An input
+///   that the env's observation lacks comes from its critic.
 void RegisterCubeChainKinds(LabKinds& kinds);
 
 } // namespace superdex::lab

@@ -785,10 +785,7 @@ class GoalGhost {
   // turn axis in the base frame, sin and cos of the goal angle and of the turn still to go, ...).
   struct CubeGoal {
     int goal = -1; // the output's slot
-    int split = -1; // a 3x3 goal's `split` slot (1: - layer turned, 2: + layer)
-    bool layers3 = false; // a 3x3 (its goal names `pieces` and has `split`), else a 2x2
-    std::string reference; // a 2x2's reference corner (its pose name), which stays
-    mochi::Real3 diagonal{1_r, 1_r, 1_r}; // a 2x2 corner's outward diagonal in its own frame
+    int layer = -1; // and that of `turn_layer`, the side of the turn's axis that turns
     rec::ScalarSeries* command = nullptr;
   };
 
@@ -812,45 +809,20 @@ class GoalGhost {
       mochi::Error& error) {
     Outputs const& outputs = _env.ComponentOutputs();
     for (CommandSpec const& command : commands) {
-      // A speed cube's goal: a 2x2's names its `corners`; a 3x3's its `pieces`, with a `split`.
+      // A speed cube's goal says which of its layers turns.
+      CubeGoal cube{
+          .goal = outputs.Find(command.name + ".goal"),
+          .layer = outputs.Find(command.name + ".turn_layer")};
       picojson::value value;
       std::string parseError;
       picojson::parse(value, command.params.begin(), command.params.end(), &parseError);
-      if (!command.enabled || _ghostLinks.empty() || !parseError.empty() ||
-          !value.is<picojson::object>()) {
+      if (!command.enabled || _ghostLinks.empty() || cube.goal < 0 || cube.layer < 0 ||
+          !parseError.empty() || !value.is<picojson::object>()) {
         continue;
       }
       picojson::object const& params = value.get<picojson::object>();
-      bool const layers3 = params.contains("pieces") && outputs.Find(command.name + ".split") >= 0;
-      bool const layers2 = !layers3 && params.contains("corners");
-      if (!layers2 && !layers3) {
-        continue;
-      }
       auto const object = params.find("object");
       if (object == params.end() || object->second.to_str() != _object) {
-        continue;
-      }
-      CubeGoal cube;
-      cube.goal = outputs.Find(command.name + ".goal");
-      cube.layers3 = layers3;
-      if (layers3) {
-        cube.split = outputs.Find(command.name + ".split");
-      } else if (auto const corners = params.find("corners"); corners != params.end() &&
-                 corners->second.is<picojson::array>() &&
-                 !corners->second.get<picojson::array>().empty()) {
-        cube.reference = corners->second.get<picojson::array>()[0].to_str();
-        auto const diagonal = params.find("diagonal");
-        if (diagonal != params.end() && diagonal->second.is<picojson::array>() &&
-            diagonal->second.get<picojson::array>().size() == 3) {
-          picojson::array const& d = diagonal->second.get<picojson::array>();
-          for (size_t k = 0; k < 3; ++k) {
-            cube.diagonal[static_cast<int>(k)] =
-                static_cast<mochi::real>(d[k].is<double>() ? d[k].get<double>() : 1.0);
-          }
-        }
-      }
-      if (cube.goal < 0 || outputs.Read(cube.goal).size() < 10 ||
-          (!layers3 && cube.reference.empty())) {
         continue;
       }
       cube.command =
@@ -869,7 +841,7 @@ class GoalGhost {
     mochi::real side = 0_r; // +1 or -1: the side that turns
   };
 
-  std::optional<Turn> CubeTurn(mochi::TransformRT const& worldFromCube, mochi::Error& error) {
+  std::optional<Turn> CubeTurn(mochi::TransformRT const& worldFromCube) const {
     if (!_cube.has_value()) {
       return std::nullopt;
     }
@@ -885,20 +857,9 @@ class GoalGhost {
     Turn turn;
     turn.axis = mochi::Normalize(cubeFromBase.TransformPoint(mochi::Real3{g[3], g[4], g[5]}));
     mochi::real const remaining = std::atan2(g[8], g[9]);
-    if (_cube->layers3) {
-      // The - layer turned by the goal angle, or the + layer by minus it (`split`).
-      bool const plus = _cube->split >= 0 && _env.ComponentOutputs().Read(_cube->split)[0] > 1.5f;
-      turn.side = plus ? 1_r : -1_r;
-      turn.angle = plus ? -remaining : remaining;
-    } else {
-      // The half without the reference corner turns.
-      mochi::TransformRT const reference = _env.PoseFromBase(_cube->reference, error);
-      MOCHI_ERROR_RETURN(error, std::nullopt);
-      mochi::Real3 const outward =
-          (cubeFromBase * rotation(reference)).TransformPoint(_cube->diagonal);
-      turn.side = mochi::Dot(outward, turn.axis) > 0_r ? -1_r : 1_r;
-      turn.angle = remaining;
-    }
+    // The side at -1 turns by the goal's angle, or the one at +1 by minus it.
+    turn.side = _env.ComponentOutputs().Read(_cube->layer)[0] < 0.0f ? -1_r : 1_r;
+    turn.angle = turn.side < 0_r ? remaining : -remaining;
     return turn;
   }
 
@@ -920,8 +881,7 @@ class GoalGhost {
     MOCHI_ERROR_RETURN(error);
     mochi::TransformRT const worldFromCube = core->GetRootTransform();
     mochi::TransformRT const cubeFromWorld = mochi::Invert(worldFromCube);
-    std::optional<Turn> const turn = CubeTurn(worldFromCube, error);
-    MOCHI_ERROR_RETURN(error);
+    std::optional<Turn> const turn = CubeTurn(worldFromCube);
     if (_cube.has_value() && _cube->command != nullptr) {
       mochi::Span<float const> const g = _env.ComponentOutputs().Read(_cube->goal);
       _commandValues.assign(g.begin(), g.end());

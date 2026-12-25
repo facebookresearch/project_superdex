@@ -49,7 +49,7 @@ HeldCube After(CubeStep const& step, HeldCube held) {
 
 TEST(CubePlannerTest, SolvesRandomCubesInAsManyStepsAsItSays) {
   auto const scrambles = plan::SharedScrambleTables(/*solved*/ 0);
-  for (int const arms : {0, 1, 63}) {
+  for (int const arms : {0, 60, 63}) {
     auto const planner = MakeCube2Planner(Pieces(0), arms);
     for (int episode = 0; episode < 50; ++episode) {
       HeldCube held{

@@ -15,6 +15,7 @@
  */
 
 #include <superdex_lab/tasks/cube_chain_kinds.h>
+#include "cube_skill_teacher.h"
 #include "reorient_math.h"
 #include "reorient_names.h"
 
@@ -390,93 +391,113 @@ struct CubeSkillTeacherParams {
   MOCHI_STRUCT_END()
 };
 
-/* The experts, each with its inputs' slices of the env's observation. With two (reorient, turn),
-   skill 0 picks the first and any other the second; with `experts`, the skill indexes them. */
+/* An expert, and where its inputs lie in the env's observation, followed by its critic's. */
+struct CubeExpert {
+  std::shared_ptr<MlpPolicy const> policy;
+  std::vector<std::pair<int, int>> slices;
+  bool readsCritic = false;
+
+  /* An input that the policy has, too, comes from there, with its noise; one that only the critic
+     has comes from the critic. */
+  [[nodiscard]] bool Bind(EnvSpec const& spec) {
+    for (PolicyFeature const& input : policy->InputFeatures()) {
+      int offset = 0;
+      auto const isIn = [&](Features const& channel) {
+        for (std::size_t i = 0; i < channel.names.size(); ++i) {
+          if (channel.names[i] == input.name && channel.widths[i] == input.width) {
+            slices.emplace_back(offset, input.width);
+            return true;
+          }
+          offset += channel.widths[i];
+        }
+        return false;
+      };
+      if (!isIn(spec.observation)) {
+        readsCritic = true;
+        if (!isIn(spec.critic)) {
+          MOCHI_LOG_ERROR(
+              "cube_skill_teacher: the lab lacks input %s (width %d)",
+              input.name.c_str(),
+              input.width);
+          return false;
+        }
+      }
+    }
+    return policy->OutputDim() == spec.action.Dim();
+  }
+};
+
+/* With two experts (reorient, turn), skill 0 picks the first and any other the second; with
+   `experts`, the skill indexes them. */
 class CubeSkillTeacher final : public ScriptedPolicy {
  public:
-  CubeSkillTeacher(
-      std::vector<std::shared_ptr<MlpPolicy const>> experts,
-      std::vector<std::vector<std::pair<int, int>>> slices,
-      int skill,
-      bool indexed)
-      : _experts{std::move(experts)},
-        _slices{std::move(slices)},
-        _skill{skill},
-        _indexed{indexed} {}
+  CubeSkillTeacher(std::vector<CubeExpert> experts, int skill, bool indexed)
+      : _experts{std::move(experts)}, _skill{skill}, _indexed{indexed} {}
 
   void Reset(TaskEnv const& /*env*/, mochi::Error& /*error*/) override {}
 
   void Act(TaskEnv const& env, mochi::Span<float> action, mochi::Error& error) override {
-    _observation.resize(env.Spec().observation.Dim());
-    env.WriteObservation({_observation.data(), _observation.size()}, error);
-    MOCHI_ERROR_RETURN(error);
     long const value = std::lround(env.ComponentOutputs().Read(_skill)[0]);
     long const skill = _indexed ? value : (value == 0 ? 0 : 1);
     MOCHI_ERROR_IF(
-        skill < 0 || static_cast<std::size_t>(skill) >= _experts.size() || !_experts[skill],
+        skill < 0 || static_cast<std::size_t>(skill) >= _experts.size() || !_experts[skill].policy,
         error,
         "cube_skill_teacher: no expert for the skill the planner chose");
     MOCHI_ERROR_RETURN(error);
-    _input.clear();
-    for (auto const& [offset, width] : _slices[skill]) {
-      _input.insert(
-          _input.end(), _observation.begin() + offset, _observation.begin() + offset + width);
+    CubeExpert const& expert = _experts[skill];
+    std::size_t const actor = env.Spec().observation.Dim();
+    std::size_t const critic = expert.readsCritic ? env.Spec().critic.Dim() : 0;
+    _row.resize(actor + critic);
+    env.WriteObservation({_row.data(), actor}, error);
+    MOCHI_ERROR_RETURN(error);
+    if (critic > 0) {
+      env.WriteCritic({_row.data() + actor, critic}, error);
+      MOCHI_ERROR_RETURN(error);
     }
-    _experts[skill]->Infer({_input.data(), _input.size()}, action, _scratch, error);
+    _input.clear();
+    for (auto const& [offset, width] : expert.slices) {
+      _input.insert(_input.end(), _row.begin() + offset, _row.begin() + offset + width);
+    }
+    expert.policy->Infer({_input.data(), _input.size()}, action, _scratch, error);
   }
 
  private:
-  std::vector<std::shared_ptr<MlpPolicy const>> _experts;
-  std::vector<std::vector<std::pair<int, int>>> _slices;
+  std::vector<CubeExpert> _experts;
   int _skill = -1;
   bool _indexed = false;
-  std::vector<float> _observation;
+  std::vector<float> _row;
   std::vector<float> _input;
   std::vector<float> _scratch;
 };
 
 class CubeSkillTeacherFactory final : public ScriptedPolicyFactory {
  public:
-  CubeSkillTeacherFactory(
-      std::vector<std::shared_ptr<MlpPolicy const>> experts,
-      std::string skill,
-      bool indexed)
+  CubeSkillTeacherFactory(std::vector<CubeExpert> experts, std::string skill, bool indexed)
       : _experts{std::move(experts)}, _skill{std::move(skill)}, _indexed{indexed} {}
 
   [[nodiscard]] std::unique_ptr<ScriptedPolicy> Bind(TaskEnv const& env, mochi::Error& error)
       const override {
-    Features const& observation = env.Spec().observation;
-    std::vector<std::vector<std::pair<int, int>>> slices(_experts.size());
-    for (std::size_t e = 0; e < _experts.size(); ++e) {
-      if (!_experts[e]) {
-        continue;
-      }
-      for (PolicyFeature const& feature : _experts[e]->InputFeatures()) {
-        int offset = 0;
-        bool found = false;
-        for (std::size_t i = 0; i < observation.names.size() && !found; ++i) {
-          if (observation.names[i] == feature.name && observation.widths[i] == feature.width) {
-            slices[e].emplace_back(offset, feature.width);
-            found = true;
-          }
-          offset += observation.widths[i];
-        }
-        MOCHI_ERROR_IF(
-            !found, error, "cube_skill_teacher: the lab has no observation of an expert's input");
-        MOCHI_ERROR_RETURN(error, nullptr);
-      }
-    }
     int const skill = env.ComponentOutputs().Find(_skill);
     MOCHI_ERROR_IF(skill < 0, error, "cube_skill_teacher: the lab has no skill output");
     MOCHI_ERROR_RETURN(error, nullptr);
-    return std::make_unique<CubeSkillTeacher>(_experts, std::move(slices), skill, _indexed);
+    std::vector<CubeExpert> experts = _experts;
+    for (CubeExpert& expert : experts) {
+      MOCHI_ERROR_IF(
+          expert.policy && !expert.Bind(env.Spec()),
+          error,
+          "cube_skill_teacher: an expert does not fit the lab");
+      MOCHI_ERROR_RETURN(error, nullptr);
+    }
+    return std::make_unique<CubeSkillTeacher>(std::move(experts), skill, _indexed);
   }
 
  private:
-  std::vector<std::shared_ptr<MlpPolicy const>> _experts;
+  std::vector<CubeExpert> _experts;
   std::string _skill;
   bool _indexed = false;
 };
+
+} // namespace
 
 std::shared_ptr<ScriptedPolicyFactory const>
 LoadCubeSkillTeacher(std::string const& params, std::string const& directory, mochi::Error& error) {
@@ -491,9 +512,13 @@ LoadCubeSkillTeacher(std::string const& params, std::string const& directory, mo
     MOCHI_ERROR_SET(error, "cube_skill_teacher: experts replaces reorient and turn");
     return nullptr;
   }
+  if (indexed && p.experts[0].empty()) {
+    MOCHI_ERROR_SET(error, "cube_skill_teacher: needs an expert for skill 0, the reorientation");
+    return nullptr;
+  }
   std::vector<std::string> const paths =
       indexed ? p.experts : std::vector<std::string>{p.reorient, p.turn};
-  std::vector<std::shared_ptr<MlpPolicy const>> experts(paths.size());
+  std::vector<CubeExpert> experts(paths.size());
   for (std::size_t e = 0; e < paths.size(); ++e) {
     if (indexed && paths[e].empty()) {
       continue;
@@ -503,8 +528,8 @@ LoadCubeSkillTeacher(std::string const& params, std::string const& directory, mo
       path = std::filesystem::path{directory} / path;
     }
     std::string problem;
-    experts[e] = MlpPolicy::Load(path.string(), problem);
-    if (!experts[e]) {
+    experts[e].policy = MlpPolicy::Load(path.string(), problem);
+    if (!experts[e].policy) {
       MOCHI_LOG_ERROR("cube_skill_teacher: %s", problem.c_str());
       MOCHI_ERROR_SET(error, "cube_skill_teacher: an expert does not load");
       return nullptr;
@@ -512,8 +537,6 @@ LoadCubeSkillTeacher(std::string const& params, std::string const& directory, mo
   }
   return std::make_shared<CubeSkillTeacherFactory>(std::move(experts), p.skill, indexed);
 }
-
-} // namespace
 
 void RegisterCubeChainKinds(LabKinds& kinds) {
   kinds.Register(ScriptedPolicyKind{.name = kCubeSkillTeacher, .load = &LoadCubeSkillTeacher});
