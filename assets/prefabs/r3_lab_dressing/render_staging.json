@@ -386,6 +386,21 @@
           0.7071068,
           0.7071068
         ]
+      },
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
       }
     ],
     "hide": [
@@ -412,6 +427,21 @@
           0.0,
           0.7071068,
           0.7071068
+        ]
+      },
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
         ]
       }
     ],
@@ -881,6 +911,21 @@
           0.7071068,
           0.7071068
         ]
+      },
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
       }
     ],
     "hide": [
@@ -907,6 +952,21 @@
           0.0,
           0.7071068,
           0.7071068
+        ]
+      },
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
         ]
       }
     ],
@@ -1074,6 +1134,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0500.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/reach/reach_fr3_industrial.superdex_lab": {
@@ -1081,6 +1158,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/reach/reach_fr3_2f85_industrial.superdex_lab": {
@@ -1088,6 +1182,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1095,6 +1206,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1102,6 +1230,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1116,6 +1261,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0900.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1509,6 +1671,23 @@
     "roomOrigin": [
       0.225,
       0.3
+    ],
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0500.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   },
   "tasks/cube2x2/wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab": {
@@ -1726,6 +1905,44 @@
     ],
     "hide": [
       "scene.room_wall_"
+    ]
+  },
+  "tasks/lift/lift_fr3_2f85.superdex_lab": {
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0500.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    ]
+  },
+  "tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab": {
+    "props": [
+      {
+        "name": "robot_stand",
+        "model": "../lab_fixtures/robot_stand/render/robot_stand_h0500.glb",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
     ]
   }
 }

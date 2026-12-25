@@ -13,9 +13,12 @@ Each fixture is one static rigid actor. It has an SDF collider (`collision/*.moc
 
 `lab_workbench/render/lab_workbench_h0425.glb` and `lab_workbench_h0789.glb` are render-only copies of the workbench model, 0.425 m and 0.789 m tall. They keep the same top, with the legs and rails scaled down under it. The R3 room staging (`prefabs/r3_lab_dressing/render_staging.json`) uses them to draw a lab table whose top is lower than 0.9 m above its floor standing on that floor. They are not used for collision.
 
+`robot_stand/render/robot_stand_h0500.glb` and `robot_stand_h0900.glb` are a render-only steel stand, 0.5 m and 0.9 m tall: a top plate, a 100 mm square post and a foot. Its origin is where the FR3's base stands, on top. The R3 room staging draws it under the FR3 in the labs that have nothing under the arm (`tasks/reach`, `tasks/lift`, `tasks/policyik`). It isn't in the simulation.
+
 ## Credits and Licenses
 
 - **Lined trash can:** [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by [Yury Misiyuk](https://sketchfab.com/Tim0), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: the visual was retextured, resized and recentered. The collision mesh was fitted separately to the render's cross-sections and baked to an SDF.
+- **Robot stand:** made for these labs from plain boxes, not after a real product.
 - **Straight workbench:** cleared for public release by the project owner, 13 Dec 2026. The collision mesh and SDF were built separately. The short-leg render copies are derived from its render model.
 
 ## Physics Tuning

@@ -209,13 +209,13 @@ TEST(LabScene, FollowsTheRobotsRoot) {
 }
 
 // A release lab is drawn in the room its replays are drawn in (replay/README.md, "Scenes"): the
-// room's 26 models and the lab's one prop, a table that stands in for the lab's own, which draws
-// nothing.
+// room's 26 models and the lab's two props: a table that stands in for the lab's own, which draws
+// nothing, and the arm's stand.
 TEST(LabScene, DrawsTheRoomItsReplaysAreDrawnIn) {
   std::string error;
   std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error);
   ASSERT_NE(reach, nullptr) << error;
-  EXPECT_EQ(reach->GetRoom().size(), 27u);
+  EXPECT_EQ(reach->GetRoom().size(), 28u);
   int hidden = 0;
   for (TunerBody const& body : reach->GetBodies()) {
     if (body.hidden) {
