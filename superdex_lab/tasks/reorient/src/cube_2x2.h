@@ -32,7 +32,15 @@
 namespace superdex::lab {
 
 struct Cube2Params : CubeGoalParams {
-  std::vector<std::string> corners;
+  std::vector<std::string> corners{
+      "corner1",
+      "corner2",
+      "corner3",
+      "corner4",
+      "corner5",
+      "corner6",
+      "corner7",
+      "corner8"};
   double turnMarkDeg = 0.0;
   bool recover = false;
 
@@ -145,6 +153,9 @@ struct Cube2 {
       }
     }
     return -1; // Corner 1 is the reference, which stays.
+  }
+  static bool IsSolved(State const& state, State const& solved) {
+    return state == solved;
   }
   static bool PlansOffLattice(Params const& p) {
     return p.recover;

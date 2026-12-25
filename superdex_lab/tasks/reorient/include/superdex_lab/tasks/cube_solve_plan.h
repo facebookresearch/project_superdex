@@ -35,6 +35,13 @@ class LabKinds;
 /// with the turns in global `plan_arms` (a bit mask, cube::plan::ArmsOfMask: 1 y+90, 2 y-90, 4
 /// x+90, 8 x-90, 16 z+90, 32 z-90), read at the first reset.
 ///
+/// With the goal's `state`, it plans from the cube as that source shows it, and between two steps
+/// only while the source is `confident`: a fast turn may hide the arrangement for a moment, so a
+/// step under way goes on. After more than 1 s without a confident look between steps, or without a
+/// `valid` one at any time, the episode is `stuck`. When the source's `revision` changes, the step
+/// under way ends and the next one is planned from the new reading. The scramble and every score
+/// are the true cube's.
+///
 /// Params: cube_skill_goal's; `mode` and `externalGoal` have no effect. Name the command `goal`.
 /// Globals: `scramble_depth` (half turns, its integer part: scramble_depth_curriculum keeps its
 /// progress in the fraction; negative: a uniform state; 0: none), `scramble_seed` (from 0 on: the
@@ -45,11 +52,13 @@ class LabKinds;
 /// Outputs besides cube_skill_goal's: `move` (the last decided step as an external goal), `skill`
 /// (what acts: 0 a reorientation, else the turn's cube::plan::ArmSkill), `phase` (0 deciding, 1 the
 /// decision without a goal, 2 the goal's first step, 3 running, 4 holding off the lattice), `left`
-/// (the steps to solved at the last decision, that one included), `left_low` (1 when `left` reaches
-/// a new low for the episode), `solved`, `stuck`, `stuck_reason` (1 held off the lattice for too
-/// long, 2 three endings off it, 3 no plan), `start_snapped` and `end_snapped` (whether the last
-/// step started and ended on the lattice), `scramble` (the state drawn, an index), `depth` (its
-/// half turns from solved), `curriculum_draw` (1 when it came from scramble_depth, not the random
+/// (the steps to solved at the last decision, that one included), `left_low` (1 at a decision that
+/// brings `left` to a new low for the episode, if it was made from the true arrangement), `solved`
+/// (the planner says so, and the true cube is), `false_solved` (it says so, and the true cube
+/// isn't), `stuck`, `stuck_reason` (1 held off the lattice for too long, 2 three endings off it, 3
+/// no plan, 4 the source isn't sure), `start_snapped` and `end_snapped` (whether the last step
+/// started and ended on the lattice), `scramble` (the state drawn, an index), `depth` (its half
+/// turns from solved), `curriculum_draw` (1 when it came from scramble_depth, not the random
 /// share), `fault` (1 at a wrong move, except the first step's, which is the scramble itself),
 /// `turn_axis` (the cube axis of the turn under way, else -1) and `settle_twist` (rad: the layers'
 /// twists off the lattice, without the one being turned).
