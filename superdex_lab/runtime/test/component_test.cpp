@@ -182,6 +182,42 @@ TEST_F(ComponentTest, RecordsSnapshotOutputsBeforeAdvanceAndUpdate) {
   EXPECT_EQ(bed.Observation("lift.advances"), std::vector<float>{1});
 }
 
+// Writes one rotation, off unit length by a rounding error, to two pose outputs.
+class AlmostUnit final : public superdex::lab::Component {
+ public:
+  static std::unique_ptr<superdex::lab::Component> Make(BindContext& ctx) {
+    auto poses = std::make_unique<AlmostUnit>();
+    poses->_outputs = {
+        ctx.Output("any", 7, /*isPose*/ true),
+        ctx.Output("unit", 7, /*isPose*/ true, /*inFrameOf*/ {}, /*isUnit*/ true)};
+    return poses;
+  }
+  void Reset(StepContext& ctx) override {
+    for (int const output : _outputs) {
+      std::ranges::copy(kRotation, ctx.Output(output).begin() + 3);
+    }
+  }
+  static constexpr std::array<float, 4> kRotation{0.5f, 0.5f, 0.5f, 0.5000004f};
+
+ private:
+  std::array<int, 2> _outputs{};
+};
+
+// A pose that a component passes on isn't rounded a second time.
+TEST_F(ComponentTest, AUnitPoseOutputStaysAsItWasWritten) {
+  config.observation = {"poses.any.rotation_from_base.quat", "poses.unit.rotation_from_base.quat"};
+  config.commands = {Spec("poses", "almost_unit", "{}")};
+  LabKinds kinds = kTestKinds;
+  kinds.Register(ComponentKind{.name = "almost_unit", .make = &AlmostUnit::Make});
+  ComponentTestBed bed{config, kinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+
+  std::vector<float> const written{AlmostUnit::kRotation.begin(), AlmostUnit::kRotation.end()};
+  EXPECT_EQ(bed.Observation("poses.unit.rotation_from_base.quat"), written);
+  EXPECT_NE(bed.Observation("poses.any.rotation_from_base.quat"), written);
+}
+
 // A `feature` term `name` on the one-wide feature `feature`, of weight `weight` as a reward.
 TermSpec FeatureTermOn(std::string name, std::string const& feature, double weight = 1.0) {
   return {

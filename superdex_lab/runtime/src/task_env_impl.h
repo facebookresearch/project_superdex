@@ -1923,7 +1923,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   bool HasPoseClass(int object, std::string_view name, std::string& error) const override;
   FeatureReader LiveFeature(std::string_view feature, std::string& error) const override;
   FeatureReader SenseFeature(std::string_view feature, std::string& error) const override;
-  bool AddPose(int slot, std::string_view inFrameOf) override;
+  bool AddPose(int slot, std::string_view inFrameOf, bool isUnit) override;
   double ControlDt() const override;
   std::string LabDirectory() const override;
   int64_t CurrentEpisode() const override;

@@ -67,12 +67,13 @@ std::function<Span<float const>()> TaskEnv::Impl::ComponentOutput(std::string na
   };
 }
 
-bool TaskEnv::Impl::AddPose(int slot, std::string_view inFrameOf) {
+bool TaskEnv::Impl::AddPose(int slot, std::string_view inFrameOf, bool isUnit) {
   Outputs const* const outputs = &components->Values();
-  features.poses[outputs->Name(slot)] = [outputs, slot] {
+  features.poses[outputs->Name(slot)] = [outputs, slot, isUnit] {
     Span<float const> const v = outputs->Read(slot);
     auto const r = [&v](int i) { return static_cast<real>(v[i]); };
-    return TransformRT(Normalize(Quaternion(r(3), r(4), r(5), r(6))), Real3{r(0), r(1), r(2)});
+    Quaternion const q{r(3), r(4), r(5), r(6)};
+    return TransformRT(isUnit ? q : Normalize(q), Real3{r(0), r(1), r(2)});
   };
   auto& frames = features.poseFrames;
   bool const taskFrame = inFrameOf.empty() || units.size() == 1; // One robot has one base.

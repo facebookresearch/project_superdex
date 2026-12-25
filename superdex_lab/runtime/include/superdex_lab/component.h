@@ -110,9 +110,15 @@ class BindContext : public KindBind {
   /// Declares output "<instance>.<name>" (see Outputs); returns its slot for StepContext::Output,
   /// or -1 after failing. A pose output made from pose `inFrameOf` is in the same base frame as
   /// `<inFrameOf>.translation_from_base`: its own robot's for a robot's part. Name it, or features
-  /// that relate the output to another pose are wrong in a lab of several robots.
-  [[nodiscard]] int
-  Output(std::string_view name, int width, bool isPose = false, std::string_view inFrameOf = {});
+  /// that relate the output to another pose are wrong in a lab of several robots. A feature
+  /// normalizes a pose output's quaternion, unless `isUnit` says that it always is one: a pose
+  /// passed on then stays the same to the last bit.
+  [[nodiscard]] int Output(
+      std::string_view name,
+      int width,
+      bool isPose = false,
+      std::string_view inFrameOf = {},
+      bool isUnit = false);
   /// A joint controller of a robot's ("arm", or "<slot>.arm" in a lab of several slots), one
   /// taking joint position targets or a diff_ik arm, for StepContext::SetJoints: its id, and its
   /// joints' count in `width`; -1 after failing.
