@@ -693,40 +693,34 @@ TEST(ArrayUtils, ArrayTransformsMatchScalarReference) {
   }
 }
 
-TEST(ArrayUtils, MinMax) {
-  constexpr std::array<real, 21> kValues = {
-      -5, 6,   -7, -1, 2,  0,   -9, 8, 12,  -13, 4,
-      10, -11, -3, 17, 21, -14, 0,  1, -21, 31}; // jumbled order
+template <typename T>
+static void TestMinMax() {
+  // Cover every tail size more than once, for blocks of up to 64 elements (e.g. 4 x Vec16r).
+  int constexpr kMaxCount = 129;
+  for (int count = 1; count <= kMaxCount; ++count) {
+    // Make each element the smallest and the largest in turn, so every SIMD lane is checked.
+    for (int i = 0; i < count; ++i) {
+      for (T const other : {T(-9), T(-5), T(5), T(9)}) {
+        DynamicArray<T> values(count, other);
+        auto const span = MakeConstSpan(values);
 
-  auto computeExpectedMinMax = [](Span<real const> span) -> std::pair<real, real> {
-    if (span.empty()) {
-      return {0_r, 0_r};
-    }
-    real minVal = span[0];
-    real maxVal = span[0];
-    for (size_t i = 1; i < span.size(); ++i) {
-      minVal = std::min(minVal, span[i]);
-      maxVal = std::max(maxVal, span[i]);
-    }
-    return {minVal, maxVal};
-  };
+        T const min = other - T(7);
+        values[i] = min;
+        EXPECT_EQ(min, Min(span));
+        EXPECT_EQ(std::pair(min, count == 1 ? min : other), MinMax(span));
 
-  for (size_t startIdx = 0; startIdx <= 1; ++startIdx) {
-    for (size_t length = 1; length <= kValues.size() - startIdx; ++length) {
-      Span<real const> subspan{&kValues[startIdx], length};
-
-      auto [expectedMin, expectedMax] = computeExpectedMinMax(subspan);
-
-      real computedMin = Min(subspan);
-      real computedMax = Max(subspan);
-      auto [computedMinFromMinMax, computedMaxFromMinMax] = MinMax(subspan);
-
-      EXPECT_EQ(expectedMin, computedMin);
-      EXPECT_EQ(expectedMin, computedMinFromMinMax);
-      EXPECT_EQ(expectedMax, computedMax);
-      EXPECT_EQ(expectedMax, computedMaxFromMinMax);
+        T const max = other + T(7);
+        values[i] = max;
+        EXPECT_EQ(max, Max(span));
+        EXPECT_EQ(std::pair(count == 1 ? max : other, max), MinMax(span));
+      }
     }
   }
+}
+
+TEST(ArrayUtils, MinMax) {
+  TestMinMax<real>();
+  TestMinMax<int>();
 }
 
 TEST(ArrayUtils, MaxAbs) {

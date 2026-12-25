@@ -427,99 +427,97 @@ inline void ArrayRotateVectors(
           ToVMatrix3x3Transpose(rotation))); // Cast scalars from real to T (if different)
 }
 
-template <typename T, typename SZ>
-T Min(Span<T const, SZ> a) {
-  MOCHI_ASSERT_VERBOSE(!a.empty(), "Cannot compute min of an empty array");
+namespace details {
+
+// Combine map(a[i]) for every element of a non-empty array. The result must not depend on the order
+// of the elements or on repeating some of them, as with Min and Max. map takes a scalar or a SIMD
+// vector, combine merges two results of map, and hcombine turns a SIMD result into the scalar one.
+template <typename T, typename SZ, class MapT, class CombineT, class HCombineT>
+MOCHI_FORCE_INLINE auto
+ReduceIdempotent(Span<T const, SZ> a, MapT map, CombineT combine, HCombineT hcombine) {
+  MOCHI_ASSERT_VERBOSE(!a.empty(), "Cannot reduce an empty array");
   auto const len = a.size();
-  auto i = SZ(1);
-  T min = a[0];
   using VecT = Simd<T>;
   if constexpr (VecT::kIsSupported) {
     if (len >= VecT::kSize) {
-      VecT vmin = Load<VecT>(&a[0]);
-      for (i = VecT::kSize; i + VecT::kSize <= len; i += VecT::kSize) {
-        vmin = Min(vmin, Load<VecT>(&a[i]));
+      auto const load = [&](SZ begin)
+                            MOCHI_FORCE_INLINE_LAMBDA { return map(Load<VecT>(&a[begin])); };
+      // Start with the last full vector, so that the loops below don't leave any elements over.
+      auto result = load(len - VecT::kSize);
+      auto i = SZ(0);
+
+      // Four vectors hide most of the latency, and are still cheap for short arrays.
+      constexpr int kBlockStride = 4 * VecT::kSize;
+      if (len >= kBlockStride) {
+        auto result1 = result;
+        auto result2 = result;
+        auto result3 = result;
+        for (; i + kBlockStride <= len; i += kBlockStride) {
+          result = combine(result, load(i));
+          result1 = combine(result1, load(i + VecT::kSize * 1));
+          result2 = combine(result2, load(i + VecT::kSize * 2));
+          result3 = combine(result3, load(i + VecT::kSize * 3));
+        }
+        result = combine(combine(result, result1), combine(result2, result3));
       }
-      min = HMin(vmin);
+
+      // Stop before the last full vector, which is already in the result.
+      for (; i + VecT::kSize < len; i += VecT::kSize) {
+        result = combine(result, load(i));
+      }
+      return hcombine(result);
     }
   }
-  for (; i < len; ++i) {
-    min = Min(min, a[i]);
+
+  auto result = map(a[0]);
+  for (auto i = SZ(1); i < len; ++i) {
+    result = combine(result, map(a[i]));
   }
-  return min;
+  return result;
+}
+
+} // namespace details
+
+template <typename T, typename SZ>
+T Min(Span<T const, SZ> a) {
+  return mochi::details::ReduceIdempotent(
+      a,
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return x; },
+      [](auto x, auto y) MOCHI_FORCE_INLINE_LAMBDA { return Min(x, y); },
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return HMin(x); });
 }
 
 template <typename T, typename SZ>
 T Max(Span<T const, SZ> a) {
-  MOCHI_ASSERT_VERBOSE(!a.empty(), "Cannot compute max of an empty array");
-  auto const len = a.size();
-  auto i = SZ(1);
-  T max = a[0];
-  using VecT = Simd<T>;
-  if constexpr (VecT::kIsSupported) {
-    if (len >= VecT::kSize) {
-      VecT vmax = Load<VecT>(&a[0]);
-      for (i = VecT::kSize; i + VecT::kSize <= len; i += VecT::kSize) {
-        vmax = Max(vmax, Load<VecT>(&a[i]));
-      }
-      max = HMax(vmax);
-    }
-  }
-  for (; i < len; ++i) {
-    max = Max(max, a[i]);
-  }
-  return max;
+  return mochi::details::ReduceIdempotent(
+      a,
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return x; },
+      [](auto x, auto y) MOCHI_FORCE_INLINE_LAMBDA { return Max(x, y); },
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return HMax(x); });
 }
 
 template <typename T, typename SZ>
 std::pair<T, T> MinMax(Span<T const, SZ> a) {
-  MOCHI_ASSERT(!a.empty(), "Cannot compute min/max of an empty array");
-  auto const len = a.size();
-  auto i = SZ(1);
-  auto min = a[0];
-  auto max = min;
-  // Start with SIMD blocks, if supported
-  using VecT = Simd<T>;
-  if (VecT::kIsSupported && (len >= VecT::kSize)) {
-    VecT vmin = Load<VecT>(&a[0]);
-    VecT vmax = vmin;
-    for (i = VecT::kSize; i + VecT::kSize <= len; i += VecT::kSize) {
-      VecT val = Load<VecT>(&a[i]);
-      vmin = Min(vmin, val);
-      vmax = Max(vmax, val);
-    }
-    min = HMin(vmin);
-    max = HMax(vmax);
-  }
-  // Then compare any remaining items
-  for (; i < len; ++i) {
-    min = Min(min, a[i]);
-    max = Max(max, a[i]);
-  }
-  return std::make_pair(min, max);
+  return mochi::details::ReduceIdempotent(
+      a,
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return std::pair{x, x}; },
+      [](auto const& x, auto const& y) MOCHI_FORCE_INLINE_LAMBDA {
+        return std::pair{Min(x.first, y.first), Max(x.second, y.second)};
+      },
+      [](auto const& x)
+          MOCHI_FORCE_INLINE_LAMBDA { return std::pair{HMin(x.first), HMax(x.second)}; });
 }
 
 template <typename T, typename SZ>
-inline T MaxAbs(Span<T const, SZ> a) {
-  auto const len = a.size();
-  auto max = T(0);
-  auto i = SZ(0);
-  // Start with SIMD blocks, if supported
-  using VecT = Simd<std::remove_const_t<T>>;
-  if constexpr (VecT::kIsSupported) {
-    if (len >= VecT::kSize) {
-      VecT vmax = Abs(Load<VecT>(&a[0]));
-      for (i = VecT::kSize; i + VecT::kSize <= len; i += VecT::kSize) {
-        vmax = Max(vmax, Abs(Load<VecT>(&a[i])));
-      }
-      max = HMax(vmax);
-    }
+T MaxAbs(Span<T const, SZ> a) {
+  if (a.empty()) {
+    return T(0);
   }
-  // Then compare any remaining items
-  for (; i < len; ++i) {
-    max = Max(max, Abs(a[i]));
-  }
-  return max;
+  return mochi::details::ReduceIdempotent(
+      a,
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return Abs(x); },
+      [](auto x, auto y) MOCHI_FORCE_INLINE_LAMBDA { return Max(x, y); },
+      [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return HMax(x); });
 }
 
 template <int kStride>
