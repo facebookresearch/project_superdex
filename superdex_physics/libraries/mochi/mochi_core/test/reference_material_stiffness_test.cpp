@@ -223,9 +223,18 @@ void VerifyHeterogeneousBuildGather() {
   }
 }
 
+} // namespace
+
+TEST(ReferenceMaterialStiffness, HomogeneousBuildGather) {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHomogeneousBuildGather<kBS>(); });
+}
+
+TEST(ReferenceMaterialStiffness, HeterogeneousBuildGather) {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHeterogeneousBuildGather<kBS>(); });
+}
+
 // A nonzero synthetic rest stress S₀ must be stripped, leaving the symmetric isotropic C₀.
-template <int kBS>
-void VerifyRestStressStripped() {
+TEST(ReferenceMaterialStiffness, RestStressStripped) {
   Matrix3x3r const s0 = {Real3{3_r, 1_r, -2_r}, Real3{1_r, -4_r, 0.5_r}, Real3{-2_r, 0.5_r, 5_r}};
   DynamicArray<real> const lambda{12_r};
   DynamicArray<real> const mu{8_r};
@@ -246,20 +255,6 @@ void VerifyRestStressStripped() {
       EXPECT_NEAR(c0[a][b], c0[b][a], tol); // symmetric
     }
   }
-}
-
-} // namespace
-
-TEST(ReferenceMaterialStiffness, HomogeneousBuildGather) {
-  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHomogeneousBuildGather<kBS>(); });
-}
-
-TEST(ReferenceMaterialStiffness, HeterogeneousBuildGather) {
-  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHeterogeneousBuildGather<kBS>(); });
-}
-
-TEST(ReferenceMaterialStiffness, RestStressStripped) {
-  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyRestStressStripped<kBS>(); });
 }
 
 // Each opted-in passive material has a genuinely isotropic reference C₀ᵥ, across representative
