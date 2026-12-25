@@ -578,15 +578,20 @@ TEST(ReplayExporterTest, ATabletopIsNoFloorAboveAStandThatIsOnlyDrawn) {
   scene[2].linkName = "frame";
   scene[2].model = BoundsModel(folder.Path(), "[-0.325,-0.005,-0.525]", "[0.325,0.845,0.525]");
   scene[3].runtimeName = "arm";
+  scene[3].hiddenLinks = {"hand"};
   scene[4].linkName = "base";
   scene[5].linkName = "hand";
   fs::path const rrd = Record(folder.Path(), scene);
-  Bundle bundle;
+  ExportOptions const options = Options(folder.Path(), {rrd});
+  std::string summary;
   std::string error;
-  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  ASSERT_TRUE(Export(options, summary, error)) << error;
+  // The stand holds the arm.
+  EXPECT_EQ(summary.find("no support found"), std::string::npos) << summary;
+  Bundle bundle;
+  ASSERT_TRUE(ReadBundle((fs::path(options.out) / kManifestFile).string(), bundle, error)) << error;
   EXPECT_NEAR(bundle.stage.groundHeight, 0.0, 1e-5);
   EXPECT_NE(Find(bundle, "table")->visual.tier, Tier::Frame);
-  EXPECT_TRUE(bundle.stage.pedestals.empty());
 }
 
 TEST(ReplayExporterTest, AnObstacleTheLabParksFarBelowPlacesNoGroundAndIsNotFramed) {
@@ -907,30 +912,46 @@ TEST(ReplayExporterTest, EpisodesThatDrawABodyDifferentlyAreRefused) {
   ExpectDrawnDifferently(folder.Path(), first, Record(folder.Path(), scene), "world/hand");
 }
 
-// The pedestals of a hand whose mount floats from 0.5 m up, with a swinging finger @p fingerZ above
-// the mount's origin.
-std::vector<Pedestal> HandPedestals(float fingerZ) {
+TEST(ReplayExporterTest, ARobotWithoutASupportIsReportedAndNothingIsDrawnUnderIt) {
   TestFolder folder;
-  std::vector<FakeEntity> const scene = {
+  std::vector<FakeEntity> scene = {
       Entity("world/hand", {At(0, 0, 0.5f)}, Box({-0.05f, -0.05f, 0}, {0.05f, 0.05f, 0.1f})),
       Entity(
           "world/hand/links/finger",
-          {At(0, 0, fingerZ), At(0.05f, 0, fingerZ)},
+          {At(0, 0, 0.2f), At(0.05f, 0, 0.2f)},
+          Box({0, 0, 0}, {0.02f, 0.02f, 0.1f})),
+      // A shelf that never moves, on a wall that isn't there.
+      Entity("world/shelf", {At(0, 2, 1)}, Box({0, 0, 0}, {0.5f, 0.2f, 0.02f})),
+      Entity("world/shelf/links/board", {At(0, 0, 0.2f)}, Box({0, 0, 0}, {0.5f, 0.2f, 0.02f})),
+      // An arm on a post on a block on the ground.
+      Entity("world/block", {At(1, 0, 0)}, Box({0, 0, 0}, {0.3f, 0.3f, 0.1f})),
+      Entity("world/post", {At(1, 0, 0.1f)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.6f})),
+      Entity("world/arm", {At(1, 0, 0.7f)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.1f})),
+      Entity(
+          "world/arm/links/elbow",
+          {At(0, 0, -0.2f), At(0.05f, 0, -0.2f)},
           Box({0, 0, 0}, {0.02f, 0.02f, 0.1f}))};
-  fs::path const rrd = Record(folder.Path(), scene);
-  Bundle bundle;
+  // Hidden links register the hand and the arm as robots (Record).
+  scene[0].runtimeName = "hand";
+  scene[0].hiddenLinks = {"finger"};
+  scene[1].linkName = "finger";
+  scene[6].runtimeName = "arm";
+  scene[6].hiddenLinks = {"elbow"};
+  scene[7].linkName = "elbow";
+  ExportOptions const options = Options(folder.Path(), {Record(folder.Path(), scene)});
+  std::string summary;
   std::string error;
-  EXPECT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
-  return bundle.stage.pedestals;
-}
-
-TEST(ReplayExporterTest, ABaseItsLinksHangBelowGetsNoPedestal) {
-  // The finger above the mount: a pedestal from the ground at 0 up to the mount.
-  std::vector<Pedestal> const above = HandPedestals(0.2f);
-  ASSERT_EQ(above.size(), 1u);
-  EXPECT_NEAR(above[0].size[2], 0.5, 1e-6);
-  // The finger hanging below the mount, from 0.3 m: none, which would run through it.
-  EXPECT_TRUE(HandPedestals(-0.2f).empty());
+  ASSERT_TRUE(Export(options, summary, error)) << error;
+  EXPECT_NE(
+      summary.find(
+          "hand: no support found for its fixed base, 0.50 m above the recording's ground"),
+      std::string::npos)
+      << summary;
+  EXPECT_EQ(summary.find("arm: "), std::string::npos) << summary;
+  EXPECT_EQ(summary.find("shelf: "), std::string::npos) << summary;
+  Bundle bundle;
+  ASSERT_TRUE(ReadBundle((fs::path(options.out) / kManifestFile).string(), bundle, error)) << error;
+  EXPECT_TRUE(bundle.stage.pedestals.empty());
 }
 
 // A scene table under @p folder's assets/ (kSceneTable) naming @p labs, each with its room floor
@@ -1054,10 +1075,10 @@ TEST(ReplayExporterTest, ALabThePublicTableDoesNotStageIsStagedByTheInternalTabl
   EXPECT_NE(Find(bundle, "render_scene.room/wall"), nullptr);
 }
 
-TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGroundAndItsPedestalsGo) {
+TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGround) {
   TestFolder folder;
   WriteScene(folder.Path(), {{kSceneLab, 0.9}});
-  // A hand on a mount with nothing under it: a pedestal from the ground at 0, without the scene.
+  // A hand on a mount with nothing under it, 0.5 m over the ground at 0.
   std::vector<FakeEntity> const scene = {
       Entity("world/hand", {At(0, 0, 0.5f)}, Box({-0.05f, -0.05f, 0}, {0.05f, 0.05f, 0.1f})),
       Entity(
@@ -1069,7 +1090,6 @@ TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGroundAndItsPedestal
   std::string error;
   ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
   EXPECT_NEAR(bundle.stage.groundHeight, -0.9, 1e-6);
-  EXPECT_TRUE(bundle.stage.pedestals.empty());
   Body const* const wall = Find(bundle, "render_scene.room/wall");
   ASSERT_NE(wall, nullptr);
   EXPECT_NEAR(wall->staticPose.GetTranslation()[2], -0.899, 1e-6);
@@ -1307,7 +1327,6 @@ TEST(ReplayExporterTest, ASceneBundleDrawnBarebonesIsTheBundleExportedWithoutThe
     EXPECT_EQ(room.bodies[i].visual.asset, bare.bodies[i].visual.asset) << bare.bodies[i].id;
   }
   EXPECT_DOUBLE_EQ(room.stage.groundHeight, bare.stage.groundHeight);
-  EXPECT_EQ(room.stage.pedestals.size(), bare.stage.pedestals.size());
   EXPECT_EQ(room.stage.renderScene, "");
 }
 

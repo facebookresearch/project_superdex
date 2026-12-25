@@ -232,7 +232,8 @@ struct Shot {
   MOCHI_STRUCT_END()
 };
 
-/* A box under a fixed bot's base, so that it does not float. In the world. */
+/* A box under a fixed bot's base that floats, in the world. Only bundles exported before Dec 25,
+ * 2026 have them: the exporter now reports a base without a support instead. */
 struct Pedestal {
   mochi::Real3 center = {0.0f, 0.0f, 0.0f};
   mochi::Real3 size = {0.0f, 0.0f, 0.0f};

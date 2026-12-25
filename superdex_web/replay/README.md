@@ -56,10 +56,10 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   of a soft or rod actor draws nothing (the summary says so).
 - **Stage**: the ground is the top of a floor (a static body at least 1 m wide that everything else
   stands on, then not drawn), else under everything that is drawn; a tabletop above its stand is no
-  floor; a pedestal stands under each fixed articulated base that floats, unless a stand holds it;
-  `lo` and `hi` bound every drawn body, for the ground grid. A
-  recording whose gravity points along another axis (the Lab's hand tasks: -Y) is turned Z up.
-  Episodes play one after another, each holding its last pose for 0.5 s.
+  floor. `lo` and `hi` bound every drawn body, for the ground grid. A recording whose gravity points
+  along another axis (the Lab's hand tasks: -Y) is turned Z up. The summary names each
+  robot whose fixed base has no support in the recording: from the ground up, bodies support what
+  their bounds touch, and a scene's props don't count. Nothing is drawn under it. Episodes play one after another, each holding its last pose for 0.5 s.
 - **Shots**: `--shots FILE.json` lists framing specs, which frame every drawn body and the lab's
   goal from a direction, a small subject filling about a third of the height
   (`{"name": "wide", "azimuthDeg": -45, "elevationDeg": 25, "margin": 1.15, "fovDeg": 55,
@@ -96,7 +96,7 @@ The room is placed as follows:
   playlist starts, facing +X.
 - Its floor is `floorAboveGround` (1 mm) over the stage's ground.
 - A lab entry's `floorBelowGround` lowers the ground (and the room floor) for a hand with nothing
-  under it, which then floats in the room. Its pedestals are dropped, since they would float.
+  under it, which then floats in the room.
 
 A scene's `standIns` give render-only stand-ins for fixtures that a lab draws from collision
 meshes, such as a throw bucket's walls or a tabletop slab. The bodies whose ids start with `bodies`
@@ -118,7 +118,7 @@ A lab entry can carry a staging, which places the scene around the lab without m
 - `props`: render-only models at given poses, at one scale (the industrial lab table, say).
 - `hide`: recorded bodies, by id prefix, that draw nothing (a lab table that a prop replaces). Their
   collision meshes stay for the collision view.
-- Pedestals reach down to a lower floor, unless `dropPedestals` is set.
+- `dropPedestals`: no longer needed, since the exporter draws no pedestals.
 
 The fits `hide` (draw nothing) and `rim` (one scale, so the model's widest half-width matches the
 bodies', standing on their bottom) complete the stand-ins.
@@ -132,7 +132,7 @@ Every render path takes the same option, `scene`, so that a render can always le
 
 - `auto`, the default, draws the full scene.
 - `none` draws barebones: no room, props or stand-ins, the bodies a scene hides drawn as recorded,
-  the recorded ground and pedestals, the ground grid and Studio light.
+  the recorded ground, the ground grid and Studio light.
 - `NAME` draws only the scene of that name.
 
 | Path | Option |
@@ -145,8 +145,8 @@ Every render path takes the same option, `scene`, so that a render can always le
 | Live lab scene (viewer load command) | `{"lab": ..., "scene": "none"}` (`../src/lab_scene.h`); `none` plays the lab with its own bodies and the viewer's own light |
 | Embeds (`superdex-embed.js`) | the `scene` attribute, for replays and live labs; a lab's pack spec `"scene"` sets its page's default (`../embed/README.md`) |
 
-A bundle with a scene also records the stage without it (`stage.sceneBase`: the ground, the
-pedestals and what each hidden body drew). So a viewer draws it barebones without exporting it again
+A bundle with a scene also records the stage without it (`stage.sceneBase`: the ground
+and what each hidden body drew). So a viewer draws it barebones without exporting it again
 (`StripScene` in bundle.h). A bundle exported before `sceneBase` loses only its room bodies, so
 export it again with `--scene none` for a full barebones view.
 

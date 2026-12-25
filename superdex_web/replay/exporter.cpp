@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -1269,58 +1270,57 @@ constexpr double kGap = 0.02;
 // Each episode's end holds this long before the next cuts in [s].
 constexpr double kHoldSec = 0.5;
 
-// The stage's pedestals, so that no fixed base floats: a box from the ground up to the lowest point
-// of each articulated actor's fixed base (its static bodies), under that base. A base whose moving
-// links hang below it as the playlist starts (a hand mounted above its fingers) gets none: the box
-// would run through them. Neither does one that a stand holds, which is only drawn.
-std::vector<Pedestal> MakePedestals(
+// A line for each of the @p robots (their actors' entities) whose fixed base (its static bodies)
+// has no support in the recording: from the ground up, static bodies support the ones whose bounds
+// they touch, and the rest of their own actor. Bounds, not shapes: a wide body can seem to support
+// what is only between its parts. Nothing is drawn under such a base.
+std::vector<std::string> UnsupportedBases(
     Bundle const& bundle,
     std::vector<std::vector<float>> const& meshes,
     std::vector<std::vector<mochi::Real3>> const& modelBoxes,
+    std::set<std::string> const& robots,
     double groundHeight) {
-  std::set<std::string> const articulated = ArticulatedActors(bundle);
   std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0, modelBoxes);
-  std::map<std::string, std::vector<mochi::Real3>> bases;
-  std::map<std::string, double> lowestMoving;
-  for (size_t b = 0; b < bundle.bodies.size(); ++b) {
-    Body const& body = bundle.bodies[b];
-    std::string const actor = SplitId(body.id).first;
-    if (!body.layer.empty() || !articulated.contains(actor)) {
-      continue;
-    }
-    if (body.isStatic) {
-      AddBodyPoints(meshes[b], body.staticPose, bases[actor]);
-    } else if (!start[b].points.empty()) {
-      double& lowest = lowestMoving.try_emplace(actor, start[b].lo[2]).first->second;
-      lowest = std::min(lowest, double{start[b].lo[2]});
+  std::vector<std::string> actors(start.size());
+  std::vector<size_t> open; // The static bodies without a support so far.
+  std::vector<size_t> held;
+  for (size_t b = 0; b < start.size(); ++b) {
+    actors[b] = SplitId(bundle.bodies[b].id).first;
+    if (bundle.bodies[b].isStatic && !start[b].points.empty()) {
+      (start[b].lo[2] <= groundHeight + kGap ? held : open).push_back(b);
     }
   }
-  std::vector<Pedestal> pedestals;
-  for (auto const& [actor, base] : bases) {
-    mochi::Real3 lo;
-    mochi::Real3 hi;
-    GetBounds(base, lo, hi);
-    double const height = lo[2] - groundHeight;
-    auto const moving = lowestMoving.find(actor);
-    bool const hanging = moving != lowestMoving.end() && moving->second < lo[2] - kGap;
-    bool held = false;
-    for (size_t b = 0; b < start.size(); ++b) {
-      Placed const& stand = start[b];
-      held = held ||
-          (bundle.bodies[b].isStatic && meshes[b].empty() && !stand.points.empty() &&
-           stand.lo[2] <= groundHeight + kGap && stand.hi[2] >= lo[2] - kGap &&
-           InBox(0.5_r * (lo + hi), stand.lo, stand.hi, 2));
-    }
-    if (base.empty() || height <= kGap || hanging || held) {
-      continue;
-    }
-    pedestals.push_back(
-        {{0.5_r * (lo[0] + hi[0]),
-          0.5_r * (lo[1] + hi[1]),
-          static_cast<mochi::real>(groundHeight + 0.5 * height)},
-         {hi[0] - lo[0], hi[1] - lo[1], static_cast<mochi::real>(height)}});
+  for (size_t i = 0; i < held.size(); ++i) {
+    size_t const by = held[i];
+    auto const touches = [&](size_t b) {
+      bool touching = true;
+      for (int axis = 0; axis < 3; ++axis) {
+        touching = touching && start[b].lo[axis] <= start[by].hi[axis] + kGap &&
+            start[by].lo[axis] <= start[b].hi[axis] + kGap;
+      }
+      return touching || actors[b] == actors[by];
+    };
+    auto const rest =
+        std::stable_partition(open.begin(), open.end(), [&](size_t b) { return !touches(b); });
+    held.insert(held.end(), rest, open.end());
+    open.erase(rest, open.end());
   }
-  return pedestals;
+  std::map<std::string, double> unsupported; // By actor, its base's height over the ground.
+  for (size_t const b : open) {
+    if (robots.contains(kWorld + actors[b])) {
+      double const height = start[b].lo[2] - groundHeight;
+      double& lowest = unsupported.try_emplace(actors[b], height).first->second;
+      lowest = std::min(lowest, height);
+    }
+  }
+  std::vector<std::string> notes;
+  for (auto const& [actor, height] : unsupported) {
+    std::ostringstream note;
+    note << actor << ": no support found for its fixed base, " << std::fixed << std::setprecision(2)
+         << height << " m above the recording's ground";
+    notes.push_back(note.str());
+  }
+  return notes;
 }
 
 // Body @p b's pose at sample @p sample.
@@ -1596,8 +1596,8 @@ constexpr char const* kInternalSceneTable = "assets/tasks/internal/render_scenes
 // Draws the render-only scene @p options asks for (README.md, "Scenes") in @p bundle: each of its
 // prefab's actors as a static Model body "render_scene.<scene>/<actor>", the room's origin on @p
 // base facing +X and its floor floorAboveGround over the ground, which drops by the lab's
-// floorBelowGround (and its pedestals go, which would float). A scene that cannot be drawn is left
-// out and @p notes say why: no export fails over its scene.
+// floorBelowGround. A scene that cannot be drawn is left out and @p notes say why: no export fails
+// over its scene.
 void AddScene(
     ExportOptions const& options,
     std::string const& superdexRoot,
@@ -1714,10 +1714,9 @@ void AddScene(
     }
     bodies.push_back(std::move(body));
   }
-  // The stage without the scene, for a barebones view (StripScene): its ground and pedestals, and
-  // what each recorded body drew before stand-ins and staging hide it.
-  SceneBase withoutScene{
-      .groundHeight = bundle.stage.groundHeight, .pedestals = bundle.stage.pedestals};
+  // The stage without the scene, for a barebones view (StripScene): its ground, and what each
+  // recorded body drew before stand-ins and staging hide it.
+  SceneBase withoutScene{.groundHeight = bundle.stage.groundHeight};
   std::vector<Visual> drawnBefore;
   drawnBefore.reserve(numWorldBodies);
   for (size_t b = 0; b < numWorldBodies; ++b) {
@@ -1751,22 +1750,7 @@ void AddScene(
       }
     }
   }
-  if (staged) {
-    // The pedestals reach the room floor, unless the staging drops them.
-    if (staging->dropPedestals) {
-      bundle.stage.pedestals.clear();
-    } else if (ground < bundle.stage.groundHeight) {
-      for (Pedestal& pedestal : bundle.stage.pedestals) {
-        double const top = pedestal.center[2] + 0.5 * pedestal.size[2];
-        pedestal.center[2] = static_cast<mochi::real>(0.5 * (top + ground));
-        pedestal.size[2] = static_cast<mochi::real>(top - ground);
-      }
-    }
-    bundle.stage.groundHeight = ground;
-  } else if (floorBelowGround > 0.0) {
-    bundle.stage.groundHeight = ground;
-    bundle.stage.pedestals.clear();
-  }
+  bundle.stage.groundHeight = ground;
   for (size_t b = 0; b < numWorldBodies; ++b) {
     Visual const& before = drawnBefore[b];
     Visual const& now = bundle.bodies[b].visual;
@@ -2359,7 +2343,7 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     }
   }
 
-  // The stage: the ground, pedestals, and every drawn body over the playlist, a surface's whole
+  // The stage: the ground and every drawn body over the playlist, a surface's whole
   // motion included, which framing shots frame and the ground grid covers. A surface's first row
   // places the ground.
   // Model-only bodies' bounds, from the models just written to the bundle.
@@ -2373,7 +2357,9 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   }
   std::vector<bool> const parked = ParkedBodies(bundle, meshes, modelBoxes);
   bundle.stage.groundHeight = PlaceGround(bundle, meshes, modelBoxes, parked);
-  bundle.stage.pedestals = MakePedestals(bundle, meshes, modelBoxes, bundle.stage.groundHeight);
+  std::vector<std::string> const unsupported =
+      UnsupportedBases(bundle, meshes, modelBoxes, robotActors, bundle.stage.groundHeight);
+  undrawn.insert(undrawn.end(), unsupported.begin(), unsupported.end());
   constexpr int kFramedSamples = 60; // per episode
   std::vector<int> const framedSamples = SpreadSamples(bundle, kFramedSamples);
   std::vector<mochi::Real3> const framed = FramedPoints(
