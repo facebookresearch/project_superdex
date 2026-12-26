@@ -301,6 +301,54 @@ class RenderTest(unittest.TestCase):
         with self.assertRaises(viewer.RenderError):
             self.render(path, CameraPose((0, -1, 0), (0, -2, 0)), [1])
 
+    def test_a_commanded_copy_is_green_beside_its_grey_body_with_a_legend(self) -> None:
+        cube = synthetic.Body("cube", (0.1, 0.1, 0.1), CUBE_COLOR, [(0, 0, 0)] * 2)
+        body = rr.AnyValues(**{"superdex.render.body": "world/cube"})
+        path = synthetic.write(
+            self.dir / "copy.rrd",
+            synthetic.Scene([cube]),
+            statics=[
+                ("/lab/commanded/robot", body),
+                ("/lab/commanded/robot", rr.Transform3D(translation=[0.3, 0, 0])),
+                # Logged again: Rerun can keep both in one chunk of two rows.
+                (
+                    "/world/cube",
+                    rr.Mesh3D.from_fields(albedo_factor=[*CUBE_COLOR, 255]),
+                ),
+                (
+                    "/world/cube",
+                    rr.Mesh3D.from_fields(albedo_factor=[*CUBE_COLOR, 255]),
+                ),
+                # Without a pose: not drawn, and not in the legend.
+                ("/lab/plan/robot", body),
+            ],
+        )
+
+        def render(*options: str) -> np.ndarray:
+            camera = ["--camera", "eye=0.15,-1,0 target=0.15,0,0", "--size", "320x180"]
+            argv = ["render", str(path), "--fps", "native", *camera, *options]
+            self.assertEqual(quiet_run(argv), 0)
+            last = Image.open(self.dir / "copy.last.png").convert("RGB")
+            return np.asarray(last).astype(np.int16)
+
+        red, green, blue = np.moveaxis(render(), 2, 0)
+        copied = green - np.maximum(red, blue) > 40
+        grey = (abs(green - red) < 12) & (green < 225)
+        cube_area, legend = np.s_[:140], np.s_[150:]
+        self.assertGreater(copied[cube_area].sum(), 200)
+        self.assertGreater(grey[cube_area].sum(), 200)
+        self.assertGreater(
+            np.nonzero(copied[cube_area])[1].min(), np.nonzero(grey[cube_area])[1].max()
+        )
+        self.assertGreater(copied[legend].sum(), 50)
+        self.assertEqual((blue - np.maximum(red, green) > 40).sum(), 0)
+
+        # Left out, there is no copy, no legend, and the cube has its own color.
+        red, green, blue = np.moveaxis(render("--exclude", "/lab/commanded/**"), 2, 0)
+        self.assertEqual((green - np.maximum(red, blue) > 40).sum(), 0)
+        self.assertGreater((red - np.maximum(green, blue) > 40).sum(), 200)
+        self.assertTrue((green[legend] > 225).all())
+
     def write_layered_recording(self) -> Path:
         """Sparse updates to two components, two rows at one frame, and a static transform
         that overrides temporal ones."""

@@ -23,6 +23,7 @@ that frame, and its size does not grow with the frame number.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 import rerun.chunk as rr_chunk  # @manual
+from rrd_video import overlays
 
 FRAME = "frame"
 SIM_TIME = "sim_time"
@@ -84,11 +86,13 @@ GOALS_ENTITY = "/lab/goals"
 
 
 def renderable(path: str) -> bool:
-    """Entities a 3D view of /world draws, the lab's goal ghosts, and the frame clock."""
+    """Entities a 3D view of /world draws, the lab's goal ghosts and see-through copies of the
+    hands (overlays.py), and the frame clock."""
     return (
         path in ("/", "/world", "/lab", GOALS_ENTITY, FRAMES_ENTITY)
         or path.startswith("/world/")
         or path.startswith(GOALS_ENTITY + "/")
+        or overlays.layer_of(path) is not None
     )
 
 
@@ -126,6 +130,19 @@ class Recording:
             {c.entity_path for c in self.statics}
             | {t.entity_path for t in self.temporal}
         )
+
+    def draw_copies(self, excludes: Sequence[str] = ()) -> list[overlays.Style]:
+        """Draws the see-through copies of the hands (overlays.py) in every frame, less those that
+        `excludes` leaves out of the view, and returns their legend."""
+        batches = [(c.entity_path, c.to_record_batch()) for c in self.statics]
+        batches += [(t.entity_path, t.batch) for t in self.temporal]
+        posed = {
+            path
+            for path, batch in batches
+            if any(name.startswith("Transform3D:") for name in batch.schema.names)
+        }
+        self.statics, legend = overlays.draw(self.statics, posed, excludes)
+        return legend
 
     def add_statics(self, chunks: list[Any]) -> None:
         """Draws `chunks` (static, under /world) in every frame, such as a render-only room."""

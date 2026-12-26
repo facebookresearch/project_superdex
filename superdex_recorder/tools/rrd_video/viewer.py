@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 import rerun.blueprint as rrb  # @manual
 from PIL import Image
-from rrd_video import dressing
+from rrd_video import dressing, overlays
 from rrd_video.camera import CameraPose
 from rrd_video.executables import ensure_executable, packaged_executable
 from rrd_video.recording import FRAME, Recording
@@ -45,8 +45,12 @@ BACKGROUND: tuple[int, int, int] = (235, 237, 241)
 HIDPI = 2
 RENDER_TIMEOUT_S = 120.0
 RENDER_ATTEMPTS = 3
-# The world and the lab's goal ghosts (recording.GOALS_ENTITY).
-WORLD_CONTENTS = ["/world/**", "/lab/goals/**"]
+# The world, the lab's goal ghosts (recording.GOALS_ENTITY) and the hands' see-through copies.
+WORLD_CONTENTS = [
+    "/world/**",
+    "/lab/goals/**",
+    *(f"{layer}/**" for layer in overlays.STYLES),
+]
 VIEWER_THREADS = 2
 VIEWER_MEMORY_BYTES = 1_500_000_000  # 1.5 GB, a headless viewer's peak on large scenes
 # A worker holds the recording in memory, about this many times its file size.
@@ -308,9 +312,13 @@ _worker: dict[str, Any] = {}
 
 
 def _init_worker(
-    recording_path: Path, toolchain: Toolchain, scene: dressing.Plan | None
+    recording_path: Path,
+    toolchain: Toolchain,
+    scene: dressing.Plan | None,
+    excludes: list[str],
 ) -> None:
     recording = Recording(recording_path)
+    _worker["legend"] = recording.draw_copies(excludes)
     _worker["toolchain"] = toolchain
     _worker["dir"] = Path(tempfile.mkdtemp(dir=toolchain.work_dir))
     if scene is not None:
@@ -332,7 +340,9 @@ def _run_job(job: RenderJob) -> int:
             render_capture(
                 _worker["toolchain"], cut, job.blueprint, capture, job.width, job.height
             )
-            crop_view(capture, job.width, job.height).save(job.output)
+            view = crop_view(capture, job.width, job.height)
+            overlays.draw_legend(view, _worker["legend"])
+            view.save(job.output)
             return job.frame
         except RenderError as e:
             error = e
@@ -345,15 +355,16 @@ def render_jobs(
     jobs: list[RenderJob],
     workers: int,
     scene: dressing.Plan | None = None,
+    excludes: list[str] | None = None,
 ) -> None:
     """Render every job, each worker reading the recording once (and drawing `scene`'s room
-    around it); stop at the first failure."""
+    around it, and the hands' copies less `excludes`, with a legend); stop at the first failure."""
     workers = max(1, min(workers, len(jobs)))
     pool = ProcessPoolExecutor(
         max_workers=workers,
         mp_context=get_context("spawn"),
         initializer=_init_worker,
-        initargs=(recording_path, toolchain, scene),
+        initargs=(recording_path, toolchain, scene, excludes or []),
     )
     try:
         done, _ = wait(

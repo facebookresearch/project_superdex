@@ -61,6 +61,13 @@ come from `--superdex-root DIR`, else the SuperDex folder above
 the recorded lab file, else the one this tool is in; without a table (the open-source tree has no
 room) nothing is added. The manifest's `scene` says which room was drawn, or why none was.
 
+## Where the hands are sent
+
+`superdex_record_episodes` also records where a robot's controllers are told to hold its hands, and
+where the plan that its policy corrects has them (`--ghosts off` leaves both out). The video draws
+them as see-through copies, green for the command and blue for the plan, with a legend, and the real
+hands in grey. `--exclude '/lab/plan/**'` or `--exclude '/lab/commanded/**'` leaves one out.
+
 ## Timing
 
 Video frame i shows the recorded frame nearest to sim_time t0 + i / fps, the earlier one on

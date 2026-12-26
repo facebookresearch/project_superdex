@@ -66,12 +66,19 @@ class Scene:
     frames_entity: bool = True
 
 
-def write(path: Path, scene: Scene, extra: Sequence[tuple[str, Any]] = ()) -> Path:
+def write(
+    path: Path,
+    scene: Scene,
+    extra: Sequence[tuple[str, Any]] = (),
+    statics: Sequence[tuple[str, Any]] = (),
+) -> Path:
     """Write `scene` with the entity layout superdex_recorder uses; `extra` (entity,
-    archetype) pairs are logged at the last frame."""
+    archetype) pairs are logged at the last frame, `statics` as static ones."""
     rec = rr.RecordingStream("superdex", recording_id=path.stem)
     rec.save(str(path))
     _log_statics(rec, scene)
+    for entity, archetype in statics:
+        rec.log(entity, archetype, static=True)
     frames = max(len(b.positions) for b in scene.bodies)
     for frame in range(frames):
         rec.set_time("frame", sequence=frame)

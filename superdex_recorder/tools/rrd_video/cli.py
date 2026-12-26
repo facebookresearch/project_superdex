@@ -499,7 +499,7 @@ def _render_frames(
         len(jobs), args.workers or viewer.default_workers(item.path.stat().st_size)
     )
     started = time.monotonic()
-    viewer.render_jobs(item.path, toolchain, jobs, workers, scene)
+    viewer.render_jobs(item.path, toolchain, jobs, workers, scene, args.exclude)
     elapsed = max(time.monotonic() - started, 1e-6)
     for index, frame in enumerate(schedule.frames):
         _link_or_copy(rendered / f"{frame}.png", frames / f"{index:06d}.png")
@@ -756,7 +756,8 @@ def _candidate_stills(
                 frame, blueprint, stage / names[f"candidate_{rank}"], *args.size
             )
         )
-    viewer.render_jobs(item.path, toolchain, jobs, args.workers or len(jobs), scene)
+    workers = args.workers or len(jobs)
+    viewer.render_jobs(item.path, toolchain, jobs, workers, scene, args.exclude)
     return names
 
 
