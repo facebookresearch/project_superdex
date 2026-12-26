@@ -216,55 +216,48 @@ FeatureScene TaskEnv::Impl::Features() {
     // Mochi-derived fixed-width object descriptors (zero hand-copied JSON; follow active pooled
     // candidate on every reset).
     int const oneHotWidth = static_cast<int>(std::max<std::size_t>(1, object.candidateCount));
-    featureScene.vectors.emplace(
-        object.name + ".bbox_extents",
-        std::pair<int, std::function<void(mochi::Span<float>)>>{
-            3, [&object](mochi::Span<float> out) {
-              out[0] = object.derivedBboxExtents[0];
-              out[1] = object.derivedBboxExtents[1];
-              out[2] = object.derivedBboxExtents[2];
-            }});
+    auto const addVector = [&featureScene, &object](
+                               std::string const& suffix, FeatureReader reader) {
+      reader.owner = object.name;
+      featureScene.vectors.emplace(object.name + suffix, std::move(reader));
+    };
+    addVector(".bbox_extents", {3, [&object](mochi::Span<float> out) {
+                                  out[0] = object.derivedBboxExtents[0];
+                                  out[1] = object.derivedBboxExtents[1];
+                                  out[2] = object.derivedBboxExtents[2];
+                                }});
     for (int axis = 0; axis < 3; ++axis) {
       char const suffix[3] = {'x', 'y', 'z'};
-      featureScene.vectors.emplace(
-          object.name + ".bbox_" + suffix[axis],
-          std::pair<int, std::function<void(mochi::Span<float>)>>{
-              1, [&object, axis](mochi::Span<float> out) {
-                out[0] = object.derivedBboxExtents[static_cast<std::size_t>(axis)];
-              }});
+      addVector(
+          std::string{".bbox_"} + suffix[axis],
+          {1, [&object, axis](mochi::Span<float> out) {
+             out[0] = object.derivedBboxExtents[static_cast<std::size_t>(axis)];
+           }});
     }
-    featureScene.vectors.emplace(
-        object.name + ".bbox_max",
-        std::pair<int, std::function<void(mochi::Span<float>)>>{
-            1, [&object](mochi::Span<float> out) {
-              auto const& e = object.derivedBboxExtents;
-              out[0] = (std::isfinite(e[0]) && std::isfinite(e[1]) && std::isfinite(e[2]))
-                  ? std::max({e[0], e[1], e[2]})
-                  : std::numeric_limits<float>::quiet_NaN();
-            }});
-    featureScene.vectors.emplace(
-        object.name + ".mass",
-        std::pair<int, std::function<void(mochi::Span<float>)>>{
-            1, [&object](mochi::Span<float> out) { out[0] = object.derivedMass; }});
+    addVector(
+        ".bbox_max", {1, [&object](mochi::Span<float> out) {
+                        auto const& e = object.derivedBboxExtents;
+                        out[0] = (std::isfinite(e[0]) && std::isfinite(e[1]) && std::isfinite(e[2]))
+                            ? std::max({e[0], e[1], e[2]})
+                            : std::numeric_limits<float>::quiet_NaN();
+                      }});
+    addVector(".mass", {1, [&object](mochi::Span<float> out) { out[0] = object.derivedMass; }});
     auto const writeOneHot = [&object, oneHotWidth](mochi::Span<float> out) {
       std::fill(out.begin(), out.begin() + oneHotWidth, 0.0f);
       if (object.activeIndex < static_cast<std::size_t>(oneHotWidth)) {
         out[object.activeIndex] = 1.0f;
       }
     };
-    featureScene.vectors.emplace(
-        object.name + ".prefab_one_hot",
-        std::pair<int, std::function<void(mochi::Span<float>)>>{oneHotWidth, writeOneHot});
-    featureScene.vectors.emplace(
-        object.name + ".descriptor",
-        std::pair<int, std::function<void(mochi::Span<float>)>>{
-            oneHotWidth + 4, [&object, oneHotWidth, writeOneHot](mochi::Span<float> out) {
-              writeOneHot(out);
-              out[static_cast<std::size_t>(oneHotWidth)] = object.derivedBboxExtents[0];
-              out[static_cast<std::size_t>(oneHotWidth) + 1] = object.derivedBboxExtents[1];
-              out[static_cast<std::size_t>(oneHotWidth) + 2] = object.derivedBboxExtents[2];
-              out[static_cast<std::size_t>(oneHotWidth) + 3] = object.derivedMass;
-            }});
+    addVector(".prefab_one_hot", {oneHotWidth, writeOneHot});
+    addVector(
+        ".descriptor",
+        {oneHotWidth + 4, [&object, oneHotWidth, writeOneHot](mochi::Span<float> out) {
+           writeOneHot(out);
+           out[static_cast<std::size_t>(oneHotWidth)] = object.derivedBboxExtents[0];
+           out[static_cast<std::size_t>(oneHotWidth) + 1] = object.derivedBboxExtents[1];
+           out[static_cast<std::size_t>(oneHotWidth) + 2] = object.derivedBboxExtents[2];
+           out[static_cast<std::size_t>(oneHotWidth) + 3] = object.derivedMass;
+         }});
   }
   // The task root is the world.
   AddPoseOf(
@@ -788,19 +781,23 @@ FeatureReader TaskEnv::Impl::PeakReader(
   }
   auto const width = static_cast<std::size_t>(reader.width);
   auto peak = std::make_unique<Peak>();
+  std::string const owner = reader.owner;
   peak->reader = std::move(reader);
   peak->values.resize(width);
   peak->peak.resize(width);
   Peak const* const p = peak.get();
   int64_t const* const now = &step;
   peaks.push_back(std::move(peak));
-  return {static_cast<int>(width), [p, now](Span<float> out) {
-            if (p->step != *now) {
-              p->reader.read(out);
-              return;
-            }
-            std::copy(p->peak.begin(), p->peak.end(), out.begin());
-          }};
+  return {
+      static_cast<int>(width),
+      [p, now](Span<float> out) {
+        if (p->step != *now) {
+          p->reader.read(out);
+          return;
+        }
+        std::copy(p->peak.begin(), p->peak.end(), out.begin());
+      },
+      owner};
 }
 
 float TaskEnv::Impl::SubstepHit(std::vector<float> const& values, float threshold) {
@@ -834,6 +831,7 @@ FeatureReader TaskEnv::Impl::SubstepsAboveReader(
     return {};
   }
   auto counter = std::make_unique<Peak>();
+  std::string const owner = reader.owner;
   counter->reader = std::move(reader);
   counter->values.resize(static_cast<std::size_t>(counter->reader.width));
   counter->peak.resize(1);
@@ -841,15 +839,18 @@ FeatureReader TaskEnv::Impl::SubstepsAboveReader(
   Peak const* const p = counter.get();
   int64_t const* const now = &step;
   peaks.push_back(std::move(counter));
-  return {1, [p, now](Span<float> out) {
-            if (p->step != *now) {
-              std::vector<float> values(p->values.size());
-              p->reader.read({values.data(), values.size()});
-              out[0] = SubstepHit(values, *p->above);
-              return;
-            }
-            out[0] = p->peak[0];
-          }};
+  return {
+      1,
+      [p, now](Span<float> out) {
+        if (p->step != *now) {
+          std::vector<float> values(p->values.size());
+          p->reader.read({values.data(), values.size()});
+          out[0] = SubstepHit(values, *p->above);
+          return;
+        }
+        out[0] = p->peak[0];
+      },
+      owner};
 }
 
 FeatureReader TaskEnv::Impl::SubstepsReader(
@@ -862,6 +863,7 @@ FeatureReader TaskEnv::Impl::SubstepsReader(
   }
   auto const width = static_cast<std::size_t>(reader.width);
   auto feature = std::make_unique<Substeps>();
+  std::string const owner = reader.owner;
   feature->reader = std::move(reader);
   feature->values.resize(width * static_cast<std::size_t>(substeps));
   Substeps const* const f = feature.get();
@@ -869,14 +871,17 @@ FeatureReader TaskEnv::Impl::SubstepsReader(
   substepFeatures.push_back(std::move(feature));
   // The substeps the decision sampled, then the feature now for any it did not run (all of them
   // before an episode's first step or after a decision that ran no physics).
-  return {static_cast<int>(f->values.size()), [f, now, width](Span<float> out) {
-            std::size_t const sampled =
-                f->step == *now ? static_cast<std::size_t>(f->count) * width : 0;
-            std::copy_n(f->values.begin(), sampled, out.begin());
-            for (std::size_t i = sampled; i < out.size(); i += width) {
-              f->reader.read(out.subspan(i, width));
-            }
-          }};
+  return {
+      static_cast<int>(f->values.size()),
+      [f, now, width](Span<float> out) {
+        std::size_t const sampled =
+            f->step == *now ? static_cast<std::size_t>(f->count) * width : 0;
+        std::copy_n(f->values.begin(), sampled, out.begin());
+        for (std::size_t i = sampled; i < out.size(); i += width) {
+          f->reader.read(out.subspan(i, width));
+        }
+      },
+      owner};
 }
 
 FeatureReader TaskEnv::Impl::JointWrenchReader(
@@ -1124,6 +1129,9 @@ bool TaskEnv::Impl::AddFeatures(
               "': " + error);
     }
     int const width = reader.width;
+    bool const isObjects = std::ranges::any_of(
+        objects, [&reader](TaskObject const& object) { return object.name == reader.owner; });
+    std::string const object = isObjects ? reader.owner : std::string{};
     if (entry.noiseInjectSo3 && width != 6) {
       return Refuse(error, "feature " + entry.name + " injects rotations but is not 6 wide");
     }
@@ -1145,7 +1153,7 @@ bool TaskEnv::Impl::AddFeatures(
     group.widths.push_back(width * feature.history);
     group.signatures.resize(group.names.size() - 1);
     group.signatures.push_back(FeatureSignature(entry));
-    group.readings.push_back(ReadingOf(entry, config, softLimitFactor));
+    group.readings.push_back(ReadingOf(entry, config, object, softLimitFactor));
     written.push_back(std::move(feature));
   }
   return true;

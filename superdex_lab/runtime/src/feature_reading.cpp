@@ -44,23 +44,20 @@ std::string_view Wrapped(std::string_view feature) {
   return feature;
 }
 
-/* `spec`'s feature without the robot's slot and with a task object as "object". */
-std::string Feature(FeatureSpec const& spec, LabConfig const& config) {
+/* `spec`'s feature without the robot's slot, and with the task object `object` that it reads, if
+   any, as "object". */
+std::string Feature(FeatureSpec const& spec, LabConfig const& config, std::string const& object) {
   std::string feature{Wrapped(spec.feature)};
   std::string const wrapper = spec.feature.substr(0, spec.feature.size() - feature.size());
+  if (!object.empty() && feature.starts_with(object + ".")) {
+    return wrapper + "object" + feature.substr(object.size());
+  }
   if (NamesSlots(config)) {
     for (auto const& [slot, bot] : config.slots) {
       if (feature.starts_with(slot + ".")) {
         feature.erase(0, slot.size() + 1);
         break;
       }
-    }
-  }
-  for (robotics::SpawnEntry const& object : config.objects) {
-    std::string const name{object.name.c_str()};
-    if (feature.starts_with(name + ".")) {
-      feature.replace(0, name.size(), "object");
-      break;
     }
   }
   return wrapper + feature;
@@ -129,11 +126,27 @@ std::string Source(FeatureSpec const& spec, LabConfig const& config, double soft
 
 } // namespace
 
-FeatureReading ReadingOf(FeatureSpec const& spec, LabConfig const& config, double softLimitFactor) {
+FeatureReading ReadingOf(
+    FeatureSpec const& spec,
+    LabConfig const& config,
+    std::string const& object,
+    double softLimitFactor) {
   return {
-      .feature = Feature(spec, config) + Options(spec),
+      .feature = Feature(spec, config, object) + Options(spec),
       .source = Source(spec, config, softLimitFactor),
       .history = spec.history};
+}
+
+FeatureReading ReadingOf(FeatureSpec const& spec, LabConfig const& config, double softLimitFactor) {
+  // The longest name that fits: `cube.tip` may be an object next to `cube`.
+  std::string object;
+  for (robotics::SpawnEntry const& entry : config.objects) {
+    std::string const name{entry.name.c_str()};
+    if (Wrapped(spec.feature).starts_with(name + ".") && name.size() > object.size()) {
+      object = name;
+    }
+  }
+  return ReadingOf(spec, config, object, softLimitFactor);
 }
 
 bool SameNumbers(FeatureReading const& a, FeatureReading const& b) {

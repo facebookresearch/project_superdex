@@ -1653,7 +1653,7 @@ FeatureReader MakeFeatureReader(
     }
   }
   if (auto const vector = scene.vectors.find(name); vector != scene.vectors.end()) {
-    return {vector->second.first, vector->second.second};
+    return vector->second;
   }
   if (name == kEpisodeProgress && scene.progress) {
     return {1, [progress = scene.progress](mochi::Span<float> out) {
@@ -1728,6 +1728,7 @@ FeatureReader MakeFeatureReader(
   // A robot link's, else a task object's, contact feature.
   std::string_view linkRest;
   mochi::Actor* contactActor = nullptr;
+  std::string contactOwner;
   std::function<mochi::TransformRT()> contactBase = scene.worldFromBase;
   if (auto const link = MatchPrefix(scene.links, name, linkRest); link != scene.links.end()) {
     contactActor = link->second;
@@ -1738,6 +1739,7 @@ FeatureReader MakeFeatureReader(
   } else if (auto const object = MatchPrefix(scene.objects, name, linkRest);
              object != scene.objects.end()) {
     contactActor = object->second;
+    contactOwner = object->first;
   }
   // An articulated task object's contact features are its links'.
   std::vector<mochi::Actor*> contactLinks{contactActor};
@@ -1745,8 +1747,12 @@ FeatureReader MakeFeatureReader(
     contactLinks = links->second;
   }
   bool const linkSet = contactLinks.size() > 1;
+  auto const ofContact = [&contactOwner](FeatureReader reader) {
+    reader.owner = contactOwner;
+    return reader;
+  };
   if (contactActor != nullptr && StartsWith(linkRest, kContactForcePrefix)) {
-    return ContactForceReader(
+    return ofContact(ContactForceReader(
         name,
         std::move(contactLinks),
         linkRest.substr(kContactForcePrefix.size()),
@@ -1754,10 +1760,10 @@ FeatureReader MakeFeatureReader(
         scene,
         std::move(contactBase),
         options,
-        error);
+        error));
   }
   if (contactActor != nullptr && StartsWith(linkRest, kContactForceFromBasePrefix)) {
-    return ContactForceReader(
+    return ofContact(ContactForceReader(
         name,
         std::move(contactLinks),
         linkRest.substr(kContactForceFromBasePrefix.size()),
@@ -1765,21 +1771,25 @@ FeatureReader MakeFeatureReader(
         scene,
         std::move(contactBase),
         options,
-        error);
+        error));
   }
   if (contactActor != nullptr && StartsWith(linkRest, kContactPrefix)) {
-    return ContactReader(
+    return ofContact(ContactReader(
         name,
         std::move(contactLinks),
         linkSet,
         linkRest.substr(kContactPrefix.size()),
         scene,
         options,
-        error);
+        error));
   }
   std::string_view poseRest;
   std::string_view groupRest;
   auto const pose = MatchPrefix(scene.poses, name, poseRest);
+  auto const ofPose = [&pose](FeatureReader reader) {
+    reader.owner = pose->first;
+    return reader;
+  };
   auto const group = MatchPrefix(scene.jointGroups, name, groupRest);
   bool const groupFirst = group != scene.jointGroups.end() &&
       (pose == scene.poses.end() || group->first.size() >= pose->first.size());
@@ -1791,18 +1801,18 @@ FeatureReader MakeFeatureReader(
   }
   if (pose != scene.poses.end() && refusal.empty()) {
     if (auto reader = PoseReader(poseRest, pose->first, scene)) {
-      return reader;
+      return ofPose(std::move(reader));
     }
     auto const velocity = scene.velocities.find(pose->first);
     if (velocity != scene.velocities.end()) {
       if (auto reader = VelocityReader(poseRest, velocity->second)) {
-        return reader;
+        return ofPose(std::move(reader));
       }
     }
     auto const energy = scene.kineticEnergies.find(pose->first);
     if (energy != scene.kineticEnergies.end()) {
       if (FeatureReader reader = KineticEnergyReader(poseRest, energy->second)) {
-        return reader;
+        return ofPose(std::move(reader));
       }
     }
   }

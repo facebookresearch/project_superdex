@@ -22,7 +22,15 @@
 namespace superdex::lab {
 
 /// What `spec` reads in the lab `config` when the env's reader takes `softLimitFactor` (see
-/// SlotBot::softLimitFactor).
+/// SlotBot::softLimitFactor). `object` is the task object that the reader reads, or empty.
+[[nodiscard]] FeatureReading ReadingOf(
+    FeatureSpec const& spec,
+    LabConfig const& config,
+    std::string const& object,
+    double softLimitFactor);
+
+/// The same without an env: takes a feature that starts with the name of an object in the lab file
+/// for that object's.
 [[nodiscard]] FeatureReading
 ReadingOf(FeatureSpec const& spec, LabConfig const& config, double softLimitFactor);
 

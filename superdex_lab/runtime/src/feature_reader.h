@@ -19,6 +19,7 @@
 #include <mochi_core/utils/span.h>
 
 #include <functional>
+#include <string>
 
 namespace superdex::lab {
 
@@ -27,6 +28,9 @@ namespace superdex::lab {
 struct FeatureReader {
   int width = 0;
   std::function<void(mochi::Span<float>)> read;
+  /// Whose value it is, where the feature starts with that: a pose's name in the FeatureScene, for
+  /// example a task object's. Empty for other features.
+  std::string owner = {};
 
   explicit operator bool() const {
     return static_cast<bool>(read);

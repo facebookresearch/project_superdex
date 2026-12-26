@@ -310,10 +310,8 @@ struct FeatureScene {
   std::function<int()> steps;
   /// The scene's gravity in base axes, for `gravity_from_base`; null when the env offers none.
   std::function<mochi::Real3()> gravity;
-  /// Named vector features the env computes (a diff_ik arm's `<group>.ik.*`): each one's width and
-  /// its writer.
-  std::map<std::string, std::pair<int, std::function<void(mochi::Span<float>)>>, std::less<>>
-      vectors;
+  /// Named vector features the env computes: a diff_ik arm's `<group>.ik.*`, an object's `.mass`.
+  std::map<std::string, FeatureReader, std::less<>> vectors;
   /// The values drawn for DR key `key` this episode, empty when none were, for `dr`; null when the
   /// env offers none.
   std::function<mochi::Span<float const>(std::string_view key)> drValues;
