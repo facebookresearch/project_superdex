@@ -862,6 +862,35 @@ TEST(ReplayExporterTest, ARobotsSkinDrawsOnItsActorBoundByLinkNameAndItsHiddenLi
   EXPECT_EQ(bundle.bodies[palm].visual.tier, Tier::Frame);
 }
 
+TEST(ReplayExporterTest, AnOverlayOfASkinnedRobotBendsACopyOfTheSkinWithItsOwnLinks) {
+  TestFolder folder;
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene[0].skin = Model(folder.Path());
+  scene[0].bones = {"palm", ""};
+  scene[0].hiddenLinks = {"palm"};
+  FakeEntity palm = Entity("lab/commanded/palm", {At(0, 1, 0.5f)});
+  palm.overlayOf = "world/hand/links/mount/palm";
+  scene.push_back(palm);
+  FakeEntity hand = Entity("lab/commanded/hand", {At(0, 2, 0.5f)});
+  hand.overlayOf = "world/hand";
+  scene.push_back(hand);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {Record(folder.Path(), scene)}), bundle, error))
+      << error;
+  auto const boneOf = [&bundle](char const* skin) {
+    Body const* const body = Find(bundle, skin);
+    EXPECT_TRUE(body != nullptr && body->visual.bones.size() == 2u) << skin;
+    return body != nullptr ? body->visual.bones.at(0).body : -2;
+  };
+  EXPECT_EQ(boneOf("lab/commanded/palm/skin"), FindBody(bundle, "lab/commanded/palm"));
+  EXPECT_EQ(
+      boneOf("lab/commanded/hand/skin"), FindBody(bundle, "lab/commanded/hand/links/mount/palm"));
+  // Its bone without a link is in the skin's own frame: the copied robot's, or the real one's.
+  EXPECT_NEAR(PositionAt(bundle, "lab/commanded/hand/skin", 0)[1], 2.0, 1e-6);
+  EXPECT_NEAR(PositionAt(bundle, "lab/commanded/palm/skin", 0)[1], 0.0, 1e-6);
+}
+
 TEST(ReplayExporterTest, ARobotNamedByTwoActorsDrawsTheirLinksAsRecorded) {
   TestFolder folder;
   std::vector<FakeEntity> scene = MakeScene(folder.Path());

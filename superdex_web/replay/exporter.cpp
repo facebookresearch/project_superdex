@@ -2200,8 +2200,8 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     }
     return false;
   }
-  // Overlays: a see-through copy of the body each names, and of its links, at the overlay's pose,
-  // in the layer of the overlay's parent path.
+  // Overlays: a see-through copy of the body each names, of its links and of the skins on them, at
+  // the overlay's pose, in the layer of the overlay's parent path.
   size_t const numWorldBodies = bundle.bodies.size();
   std::vector<std::string> overlayOf(numWorldBodies);
   // Per body, the body whose collision mesh it draws: its own, or for an overlay the one it copies.
@@ -2212,6 +2212,8 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
       undrawn.push_back(overlay + ": its body " + drawn + " is not recorded: not drawn");
       continue;
     }
+    std::string const layer = overlay.substr(0, overlay.rfind('/'));
+    std::map<int, int> copies; // body: its copy here
     for (size_t b = 0; b < numWorldBodies; ++b) {
       std::string const& entity = entities[b];
       bool const inSubtree = entity == drawn || entity.starts_with(drawn + "/");
@@ -2221,19 +2223,48 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
             overlay + entity.substr(drawn.size()) +
             ": overlays of soft and rod actors are not drawn");
       }
-      if (!inSubtree || tier == Tier::Frame || tier == Tier::Skin || tier == Tier::Surface) {
+      // A link that draws nothing itself may still move a skin.
+      bool const isBone = tier == Tier::Frame && bones.contains(entity);
+      if (!inSubtree || (tier != Tier::Model && tier != Tier::Mesh && !isBone)) {
         continue;
       }
       Body body;
       body.id = overlay + entity.substr(drawn.size());
-      body.layer = overlay.substr(0, overlay.rfind('/'));
+      body.layer = layer;
       body.visual = bundle.bodies[b].visual;
       body.collision = bundle.bodies[b].collision;
       entities.push_back(entity);
       meshes.emplace_back();
       meshOf.push_back(b);
       overlayOf.push_back(overlay);
+      copies[static_cast<int>(b)] = static_cast<int>(bundle.bodies.size());
       bundle.bodies.push_back(std::move(body));
+    }
+    // Its skins: the ones whose body it copies, and the ones on links it copies. A skin's copy
+    // bends with the copied links, and with the links themselves where none is copied.
+    for (size_t b = 0; b < numWorldBodies; ++b) {
+      if (bundle.bodies[b].visual.tier != Tier::Skin) {
+        continue;
+      }
+      bool const inSubtree = entities[b] == drawn || entities[b].starts_with(drawn + "/");
+      Body skin;
+      skin.id = overlay + "/skin";
+      skin.layer = layer;
+      skin.visual = bundle.bodies[b].visual;
+      bool copied = inSubtree;
+      for (SkinBone& bone : skin.visual.bones) {
+        if (auto const copy = copies.find(bone.body); copy != copies.end()) {
+          bone.body = copy->second;
+          copied = true;
+        }
+      }
+      if (copied) {
+        entities.push_back(entities[b]);
+        meshes.emplace_back();
+        meshOf.push_back(b);
+        overlayOf.push_back(inSubtree ? overlay : std::string{});
+        bundle.bodies.push_back(std::move(skin));
+      }
     }
   }
 

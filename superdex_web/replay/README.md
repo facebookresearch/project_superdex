@@ -52,8 +52,8 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   put until the frame before its next row and changes over that frame only. Every episode must draw
   each body the same way.
 - **Overlays**: an entity outside `world/` with a transform and `superdex.render.body` is a
-  see-through copy of the body it names at its own pose, in the layer of its parent path. An overlay
-  of a soft or rod actor draws nothing (the summary says so).
+  see-through copy of the body it names, with its links and skin, at its own pose, in the layer of
+  its parent path. An overlay of a soft or rod actor draws nothing (the summary says so).
 - **Stage**: the ground is the top of a floor (a static body at least 1 m wide that everything else
   stands on, then not drawn), else under everything that is drawn; a tabletop above its stand is no
   floor. `lo` and `hi` bound every drawn body, for the ground grid. A recording whose gravity points
