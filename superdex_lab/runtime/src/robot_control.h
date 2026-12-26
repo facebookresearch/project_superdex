@@ -125,6 +125,12 @@ class RobotControllers {
   /// w >= 0.
   void CurrentInput(int c, std::vector<mochi::real>& input, mochi::Error& error) const;
 
+  /// Writes the positions that controller `c`'s input `input`, of any kind but kPose, asks of its
+  /// DOFs into `pose`, one value per robot DOF. A LAB_JOINT_PD's DOFs without stiffness (the
+  /// passive joints of a gripper's linkage) stay.
+  void WriteJointTargets(int c, mochi::Span<mochi::real const> input, mochi::Span<mochi::real> pose)
+      const;
+
   [[nodiscard]] mochi::Actor* Robot() const;
   /// The articulation's root link, by name: the frame of pose inputs.
   [[nodiscard]] std::string const& RootLink() const;

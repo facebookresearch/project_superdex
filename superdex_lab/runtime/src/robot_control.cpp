@@ -706,6 +706,25 @@ void RobotControllers::CurrentInput(int c, std::vector<real>& input, Error& erro
   }
 }
 
+void RobotControllers::WriteJointTargets(int c, Span<real const> input, Span<real> pose) const {
+  std::vector<int> const& dofs = _controllers[c].dofs;
+  LabJointPd const* const pd = _jointPds[c];
+  if (pd == nullptr) {
+    for (std::size_t i = 0; i < dofs.size(); ++i) {
+      pose[dofs[i]] = input[i];
+    }
+    return;
+  }
+  std::vector<real> targets(pose.begin(), pose.end());
+  pd->WriteTargets(input, {targets.data(), targets.size()});
+  Span<real const> const stiffness = pd->GetGains(LabJointPd::Gain::Stiffness);
+  for (int const d : dofs) {
+    if (stiffness[d] != 0_r) {
+      pose[d] = targets[d];
+    }
+  }
+}
+
 Actor* RobotControllers::Robot() const {
   return _robot;
 }

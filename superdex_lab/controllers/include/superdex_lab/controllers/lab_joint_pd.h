@@ -135,6 +135,9 @@ class LabJointPd final : public robotics::ControllerBase {
   [[nodiscard]] mochi::Span<mochi::real const> NetEfforts() const;
   /// Whether its input is one closure value (see LabJointPdClosure).
   [[nodiscard]] bool IsClosure() const;
+  /// Writes the positions [rad or m] that `input`, GetInputSize() values, asks of the driven DOFs
+  /// into `pose`, one value per robot DOF; the other DOFs' stay.
+  void WriteTargets(mochi::Span<mochi::real const> input, mochi::Span<mochi::real> pose) const;
   /// Its Kp or Kd per robot DOF.
   [[nodiscard]] mochi::Span<mochi::real const> GetGains(Gain gain) const;
   /// Sets its Kp or Kd per robot DOF, as gain randomization does.

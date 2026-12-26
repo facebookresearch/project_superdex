@@ -420,6 +420,20 @@ struct RobotUnit {
   /// Passive DOF indices in `robot` matching the composed slot model's passive joints, resolved
   /// once per slot and shared by idc_jsc, JointQP, DiffIK, and SharedIK.
   std::vector<int> passiveDofs;
+  /// The robot's bot, whose prefab has its links' kinematics.
+  robotics::Bot const* bot = nullptr;
+  /// The link that the robots registry mounts on its arm, by name; empty without a registry.
+  std::string mountLink;
+  /// Its end effectors (see TaskEnv::CommandedEndEffectors): each one's links and their parents, by
+  /// index in the bot, first the link its arm carries; and the controller whose tool pose places
+  /// that link, with the link's pose in the tool, or -1 where joint inputs place it.
+  struct Effector {
+    std::vector<int> links;
+    std::vector<int> parents;
+    int poseController = -1;
+    TransformRT toolFromFirst{};
+  };
+  std::vector<Effector> effectors;
   /// The diff_ik filter's arm IK until the filter takes it, and non-owning pointer after binding.
   ArmIk armIk;
   bool armStreams = false;
@@ -672,6 +686,14 @@ struct RobotUnit {
     }
     return delayed.front();
   }
+
+  /* The inputs DelayedInputs last gave: the ones the controllers took at the last physics step. */
+  [[nodiscard]] std::vector<std::vector<real>> const& InputsInForce() const {
+    return delayed.empty() ? inputs : delayed.front();
+  }
+
+  /* Fills `effectors`, with the robot as built, before any encoder offset. */
+  void FindEffectors();
 
   /* Whether the inputs DelayedInputs last gave are a new decision's; a decision counts once. */
   bool DelayedDecision() {

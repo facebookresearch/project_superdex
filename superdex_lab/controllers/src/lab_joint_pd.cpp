@@ -270,15 +270,8 @@ void LabJointPd::ComputeOutputFromInput(
 
   // Undriven DOFs hold where they are.
   _target.assign(_positions.begin(), _positions.end());
-  if (!IsClosure()) {
-    for (int i = 0; i < isize(_dofs); ++i) {
-      _target[_dofs[i]] = input[i];
-    }
-  } else {
-    real const closure = Clamp(input[0], 0_r, 1_r);
-    for (int i = 0; i < isize(_dofs); ++i) {
-      _target[_dofs[i]] = _closureOpen[i] + closure * (_closureClosed[i] - _closureOpen[i]);
-    }
+  WriteTargets(input, _target);
+  if (IsClosure()) {
     _closureInput = input[0];
   }
   _hasTarget = true;
@@ -347,6 +340,19 @@ void LabJointPd::Record(robotics::ControllerRecordingSink& sink, Error& error) c
 
 Span<real const> LabJointPd::NetEfforts() const {
   return _netEfforts;
+}
+
+void LabJointPd::WriteTargets(Span<real const> input, Span<real> pose) const {
+  if (!IsClosure()) {
+    for (int i = 0; i < isize(_dofs); ++i) {
+      pose[_dofs[i]] = input[i];
+    }
+    return;
+  }
+  real const closure = Clamp(input[0], 0_r, 1_r);
+  for (int i = 0; i < isize(_dofs); ++i) {
+    pose[_dofs[i]] = _closureOpen[i] + closure * (_closureClosed[i] - _closureOpen[i]);
+  }
 }
 
 bool LabJointPd::IsClosure() const {

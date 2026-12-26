@@ -1270,6 +1270,12 @@ bool ActionManager::Drives(int controller) const {
   });
 }
 
+bool ActionManager::CommandsPositions(int controller) const {
+  return std::any_of(_terms.begin(), _terms.end(), [controller](Term const& term) {
+    return term.controller == controller && (term.slice || term.stream);
+  });
+}
+
 bool ActionManager::HasShapedSlice(int controller) const {
   return std::any_of(_terms.begin(), _terms.end(), [controller](Term const& term) {
     return term.controller == controller && term.slice && term.slice->Shaped();

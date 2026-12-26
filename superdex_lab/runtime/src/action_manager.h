@@ -426,6 +426,9 @@ class ActionManager {
   [[nodiscard]] int BoundTargets(int controller) const;
   /// Whether any action term drives controller `controller`.
   [[nodiscard]] bool Drives(int controller) const;
+  /// Whether a term commands controller `controller`'s joint positions, tool pose or closure, not
+  /// only velocities or efforts.
+  [[nodiscard]] bool CommandsPositions(int controller) const;
   /// Whether one of controller `controller`'s slices takes the legacy action path
   /// (ActionSlice::Shaped), whose bounds BoundTargets does not count.
   [[nodiscard]] bool HasShapedSlice(int controller) const;

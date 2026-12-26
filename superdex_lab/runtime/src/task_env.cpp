@@ -3516,8 +3516,10 @@ bool TaskEnv::Build(
       return false;
     }
     u.robot = u.controllers->Robot();
+    u.bot = s.botScene->GetBot(u.robotChoice.bot);
     if (roles) {
       u.targetConstraints = roles->targetConstraints;
+      u.mountLink = roles->mountLink.empty() ? roles->toolLink : roles->mountLink;
     }
     for (RobotControllers::Controller const& controller : u.controllers->Controllers()) {
       u.initialInputs.push_back(controller.initialInput);
@@ -3876,6 +3878,9 @@ bool TaskEnv::Build(
   s.recordRow.resize(s.spec.record.Dim());
   s.TrackActors();
 
+  for (RobotUnit* unit : s.units) {
+    unit->FindEffectors();
+  }
   if (!s.ApplyNominalEncoderOffsets(error)) {
     return false;
   }

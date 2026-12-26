@@ -125,6 +125,19 @@ struct ResetDepenetrationStats {
   std::array<double, 3> shiftVector{};
 };
 
+/// An end effector where its robot's controllers are told to hold it (see
+/// TaskEnv::CommandedEndEffectors), for recorders and viewers.
+struct EndEffectorTarget {
+  /// The robot's bot scene entry.
+  std::string bot;
+  /// Its links, parents before their children: first the one its arm carries, then all below it.
+  std::vector<mochi::ActorHandle> links;
+  /// Each link's parent, as an index into `links`; -1 for the first.
+  std::vector<int> parents;
+  /// The first link's pose in the world, and every other link's in its parent [m].
+  std::vector<mochi::TransformRT> poses;
+};
+
 /// For tests: one depenetration body contact (TaskEnv::DepenetrationBodyContacts).
 struct DepenetrationContactView {
   std::string pair;
@@ -452,6 +465,19 @@ class TaskEnv final : public Env {
   [[nodiscard]] std::vector<mochi::real> const& InitialInput(
       std::string_view controller,
       mochi::Error& error) const;
+  /// The robots' end effectors where the inputs that their controllers took at the last physics
+  /// step put them (after a reset, the inputs the episode starts with): after every clip and,
+  /// under `action.delay`, as late as the controllers take them, but before an action filter's
+  /// smoothing. Joints that no input places are where they are now. The inputs are in the
+  /// controllers' readings, so a robot with encoder offsets settles that far from here.
+  ///
+  /// An end effector starts at the link that the robots registry mounts on the arm. In a robot of
+  /// no registry, it starts at the last link of each arm that takes a tool pose, or without one, at
+  /// the last link that carries every joint. Left out are a robot that no action gives a position
+  /// (only velocities, efforts or nothing) and one whose bot is scaled. Returns none after a
+  /// decision that ended the episode with inputs that are not finite, which no controller took, and
+  /// when `error` is set; sets `error` when the physics refuses a read.
+  [[nodiscard]] std::vector<EndEffectorTarget> CommandedEndEffectors(mochi::Error& error) const;
   /// What the next decision's joint delta slice on controller `controller` adds to (its anchor,
   /// see ActionSpec::deltaFrom): the held input, or with deltaFrom "filter" or "stop" its Ruckig
   /// filter's reference now or stop point, one value per joint.
