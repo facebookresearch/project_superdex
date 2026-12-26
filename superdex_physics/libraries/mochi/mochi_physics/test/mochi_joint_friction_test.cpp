@@ -32,7 +32,6 @@
 #include <mochi_physics/src/mochi_solve.h>
 
 #include <gtest/gtest.h>
-#include <vector>
 
 using namespace mochi;
 
@@ -120,19 +119,19 @@ class JointFrictionTest : public test::MochiSceneTestBase,
 
   // Applies a constant load along or about x on the joint.
   static void SetLoad(Actor* actor, real load) {
-    std::vector<int> const dofs = {0};
-    std::vector<real> const loads = {load};
+    DynamicArray<int> const dofs = {0};
+    DynamicArray<real> const loads = {load};
     actor->SetExternalForcesOnDofs(dofs, loads, test::ExpectOK{});
   }
 
-  static std::vector<real> GetPose(Actor* actor) {
-    std::vector<real> pose(actor->GetNumDofs());
+  static DynamicArray<real> GetPose(Actor* actor) {
+    DynamicArray<real> pose(actor->GetNumDofs());
     actor->GetArticulatedPose(pose, test::ExpectOK{});
     return pose;
   }
 
   static real GetVelocity(Actor* actor) {
-    std::vector<real> velocity(actor->GetNumDofs());
+    DynamicArray<real> velocity(actor->GetNumDofs());
     actor->GetArticulatedJointVelocities(velocity, test::ExpectOK{});
     return velocity[0];
   }
@@ -261,7 +260,7 @@ TEST_P(JointFrictionTest, CaptureRestoresAndPlacementDropsPreload) {
   StateHandle const state = _scene->CaptureState(test::ExpectOK{});
 
   Step(50);
-  std::vector<real> const resumed = GetPose(actor);
+  DynamicArray<real> const resumed = GetPose(actor);
 
   _scene->RestoreState(state, /*releaseImmediately*/ false, test::ExpectOK{});
   actor->SetArticulatedPoseFromJoints(GetPose(actor), test::ExpectOK{});
@@ -286,7 +285,7 @@ TEST_P(JointFrictionTest, CaptureRestoresWhileSliding) {
   ColumnVector<real> const anchors = GetAnchors(actor).Duplicate();
   ColumnVector<real> const endPose = GetCurrentPose(actor).Duplicate();
   Step(20);
-  std::vector<real> const resumed = GetPose(actor);
+  DynamicArray<real> const resumed = GetPose(actor);
   ColumnVector<real> const resumedAnchors = GetAnchors(actor).Duplicate();
 
   _scene->RestoreState(state, /*releaseImmediately*/ true, test::ExpectOK{});
@@ -341,7 +340,7 @@ TEST_P(JointFrictionTest, OtherSettersKeepPreload) {
   Step(10);
   ColumnVector<real> const anchors = GetAnchors(actor).Duplicate();
 
-  std::vector<real> const velocity(actor->GetNumDofs(), 0_r);
+  DynamicArray<real> const velocity(actor->GetNumDofs(), 0_r);
   actor->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
   actor->SetRootTransform(TransformRT{Real3{0_r, 1_r, 0_r}}, test::ExpectOK{});
   DynamicArray<ArticulatedJointFrictionParams> friction(
@@ -390,12 +389,12 @@ TEST_P(JointFrictionTest, EnablingJointDryFrictionStartsWithoutPreload) {
   params.links.push_back(link);
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   int const loadedDof = actor->GetArticulatedShapeInfo(test::ExpectOK{}).dofInfo[1].offset;
-  std::vector<int> const dofs = {loadedDof};
-  actor->SetExternalForcesOnDofs(dofs, std::vector<real>{10_r * kStaticPeak}, test::ExpectOK{});
+  DynamicArray<int> const dofs = {loadedDof};
+  actor->SetExternalForcesOnDofs(dofs, DynamicArray<real>{10_r * kStaticPeak}, test::ExpectOK{});
   Step(30);
   // The joint moves much more than the presliding displacement per step, so an anchor left where
   // its friction was disabled would preload it.
-  std::vector<real> velocity(actor->GetNumDofs());
+  DynamicArray<real> velocity(actor->GetNumDofs());
   actor->GetArticulatedJointVelocities(velocity, test::ExpectOK{});
   ASSERT_GT(velocity[loadedDof] * kDt, 10_r * kFriction.preslidingDisplacement);
 
@@ -403,7 +402,7 @@ TEST_P(JointFrictionTest, EnablingJointDryFrictionStartsWithoutPreload) {
       actor->GetArticulatedJointFrictionParams(test::ExpectOK{}));
   friction[1] = kFriction;
   actor->SetArticulatedJointFrictionParams(friction, test::ExpectOK{});
-  actor->SetExternalForcesOnDofs(dofs, std::vector<real>{0_r}, test::ExpectOK{});
+  actor->SetExternalForcesOnDofs(dofs, DynamicArray<real>{0_r}, test::ExpectOK{});
   Step(1);
   auto const& poseInfo = GetRegistry().get<CArticulatedJointPoseInfo const>(GetEntity(actor))[1];
   bool const isSpherical = GetParam() == ArticulatedJointType::Spherical;
@@ -527,8 +526,8 @@ TEST_P(JointFrictionTest, TrustMarginAfterSphericalJoint) {
   params.links[1].parentJointFromLink = TransformRT{};
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   int constexpr kChildDof = 3;
-  std::vector<int> const dofs = {0, kChildDof};
-  std::vector<real> const loads(2, 0.8_r * kStaticPeak);
+  DynamicArray<int> const dofs = {0, kChildDof};
+  DynamicArray<real> const loads(2, 0.8_r * kStaticPeak);
   actor->SetExternalForcesOnDofs(dofs, loads, test::ExpectOK{});
   Step(300);
 

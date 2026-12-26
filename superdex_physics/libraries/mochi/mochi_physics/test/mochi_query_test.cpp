@@ -20,6 +20,7 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/reflection.h>
 
 #include <mochi_physics/mochi_physics_experimental.h>
@@ -1140,8 +1141,8 @@ struct NodeContactForcesParams {
 
 // Generate all combinations of rotation axes for top and bottom cubes, with elasto-plastic and with
 // velocity-regularized friction.
-static std::vector<NodeContactForcesParams> GetNodeContactForcesTestCases() {
-  std::vector<NodeContactForcesParams> params;
+static DynamicArray<NodeContactForcesParams> GetNodeContactForcesTestCases() {
+  DynamicArray<NodeContactForcesParams> params;
   for (auto topRot :
        {RotationAxis90::None, RotationAxis90::X, RotationAxis90::Y, RotationAxis90::Z}) {
     for (auto bottomRot :
@@ -1327,7 +1328,7 @@ TEST_IF_F(MOCHI_TEST_ROM_HDF5, ActorQueryTest, RomNodeVelocitiesCoverInactiveNod
   }
   EXPECT_TRUE(test::NearEqualSpan(velocities, MakeConstSpan(expected)));
 
-  std::vector<bool> isActive(after.size() / 3, false);
+  DynamicArray<bool> isActive(after.size() / 3, false);
   for (int const node : reg.get<CActiveUniqueNodes const>(entity).ViewIds()) {
     isActive[node] = true;
   }
@@ -1377,7 +1378,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ActorQueryTest, ElementsGradients) {
   mochi::Matrix3x3r deformationGradientExact{};
   SetRandom(rndgen, 1.e-4_r, 2_r, deformationGradientExact);
 
-  std::vector<Real3> deformedPositions(positions.size(), Real3{});
+  DynamicArray<Real3> deformedPositions(positions.size(), Real3{});
   for (int i = 0; i < positions.size(); ++i) {
     auto position = positions[i];
     deformedPositions[i] = DotMatVec(deformationGradientExact, position);
@@ -1968,32 +1969,32 @@ TEST_F(ActorQueryTest, GetPointsDistanceToSurface) {
   auto constexpr kHeight = 1_r;
 
   auto RunTest = [](Actor* actor, Span<Real3 const> points, Span<real const> expectedDistances) {
-    std::vector<real> distances(points.size(), kInf);
+    DynamicArray<real> distances(points.size(), kInf);
     actor->GetPointsDistanceToSurface(points, distances, test::ExpectOK{});
     EXPECT_TRUE(test::NearEqualSpan(distances, expectedDistances));
   };
 
-  std::vector<Real3> const kBoxPoints = {
+  DynamicArray<Real3> const kBoxPoints = {
       Real3{0.00_r, 0.50_r, 0.50_r},
       Real3{0.50_r, 0.50_r, 0.50_r},
       Real3{1.00_r, 0.50_r, 0.50_r},
       Real3{1.50_r, 0.50_r, 0.50_r},
       Real3{2.00_r, 0.50_r, 0.50_r}};
-  std::vector<Real3> const kSpherePoints = {
+  DynamicArray<Real3> const kSpherePoints = {
       Real3{0.1_r, 0.2_r, 0.3_r},
       Real3{1.1_r, 0.2_r, 0.3_r},
       Real3{2.1_r, 0.2_r, 0.3_r},
       Real3{1.1_r, 1.2_r, 0.3_r}};
-  std::vector<Real3> const kPlanePoints = {
+  DynamicArray<Real3> const kPlanePoints = {
       Real3{0_r, -1_r, 0_r},
       Real3{1_r, 0_r, 0_r},
       Real3{2_r, 1_r, 0_r},
       Real3{3_r, 2_r, 0_r},
   };
 
-  std::vector<real> const kBoxExpectedDistances = {0.1_r, -0.2_r, -0.1_r, 0.4_r, 0.9_r};
-  std::vector<real> const kSphereExpectedDistances = {-1_r, 0_r, 1_r, Sqrt(2_r) - 1_r};
-  std::vector<real> const kPlaneExpectedDistances = {-2_r, -1_r, 0_r, 1_r};
+  DynamicArray<real> const kBoxExpectedDistances = {0.1_r, -0.2_r, -0.1_r, 0.4_r, 0.9_r};
+  DynamicArray<real> const kSphereExpectedDistances = {-1_r, 0_r, 1_r, Sqrt(2_r) - 1_r};
+  DynamicArray<real> const kPlaneExpectedDistances = {-2_r, -1_r, 0_r, 1_r};
 
   // Box
   RunTest(

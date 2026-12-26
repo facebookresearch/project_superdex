@@ -31,7 +31,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -157,7 +156,7 @@ TEST_F(MochiContactFilter, LayerVsLayer) {
 
 TEST_F(MochiContactFilter, EnumerateContactLayerNames) {
   // No names in the table
-  std::vector<std::string> names;
+  DynamicArray<std::string> names;
   _scene->EnumerateContactLayerNames([&](auto name) { names.emplace_back(name); });
   EXPECT_EQ(0, names.size());
 
@@ -390,10 +389,10 @@ TEST_F(MochiContactFilter, ActorVsActor_IncludeNestedActorsAppliesResolvedCrossP
   ASSERT_EQ(2, isize(linksA));
   ASSERT_EQ(3, isize(linksB));
 
-  std::vector<ActorHandle> handlesA = {parentA->GetHandle()};
-  handlesA.insert(handlesA.end(), linksA.begin(), linksA.end());
-  std::vector<ActorHandle> handlesB = {parentB->GetHandle()};
-  handlesB.insert(handlesB.end(), linksB.begin(), linksB.end());
+  DynamicArray<ActorHandle> handlesA = {parentA->GetHandle()};
+  handlesA.append(linksA.begin(), linksA.end());
+  DynamicArray<ActorHandle> handlesB = {parentB->GetHandle()};
+  handlesB.append(linksB.begin(), linksB.end());
 
   _scene->SetForceSingleIsland(true);
   island::PreStep(GetRegistry(), /*updateSleepState*/ true);

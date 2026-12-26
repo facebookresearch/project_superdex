@@ -82,7 +82,7 @@ using mochi::experimental::SetArticulatedForceAndTargetPose;
 
 template <typename RandomEngine>
 static auto RandomVector(RandomEngine& generator, int size) {
-  std::vector<real> res(size);
+  DynamicArray<real> res(size);
   SetRandom(generator, -1_r, 1_r, MakeSpan(res));
   return res;
 }
@@ -343,11 +343,11 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   auto eAC = GetEntity(ac->GetHandle());
 
   // Define solutions
-  std::vector<real> solA = {1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r};
+  DynamicArray<real> solA = {1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r};
   NormalizeQuaternion(AsView(solA).BottomRows<RigidSize::kRot>(RigidSize::kRot));
-  std::vector<real> solB = {0.1_r, 0.2_r, 0.3_r, 0.4_r, 0.5_r, 0.6_r, 0.7_r};
+  DynamicArray<real> solB = {0.1_r, 0.2_r, 0.3_r, 0.4_r, 0.5_r, 0.6_r, 0.7_r};
   NormalizeQuaternion(AsView(solB).BottomRows<RigidSize::kRot>(RigidSize::kRot));
-  std::vector<real> sol;
+  DynamicArray<real> sol;
   sol.reserve(solA.size() + solB.size());
   std::ranges::copy(solA, std::back_inserter(sol));
   std::ranges::copy(solB, std::back_inserter(sol));
@@ -467,10 +467,10 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
  public:
   ShapeHandle _cubeShape;
   entt::entity _eAC;
-  std::vector<real> _expectedReducedDofsData;
-  std::vector<real> _expectedFullDofsData;
+  DynamicArray<real> _expectedReducedDofsData;
+  DynamicArray<real> _expectedFullDofsData;
 
-  std::vector<Real3> _jointAxes;
+  DynamicArray<Real3> _jointAxes;
   RestTransformArray _restTransforms;
 
   void CreateRigidActors() {
@@ -568,7 +568,7 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
     TransformRT txJ1 = TransformRT(q1, Real3{});
     TransformRT txJ2 = TransformRT(Quaternion::FromRotationVector(angle2 * _jointAxes[2]), Real3{});
     TransformRT txJ3 = TransformRT(Quaternion::Identity(), t3 * _jointAxes[3]);
-    std::vector<TransformRT> txJs = {txJ0, txJ1, txJ2, txJ3};
+    DynamicArray<TransformRT> txJs = {txJ0, txJ1, txJ2, txJ3};
 
     // Define reduced solution
     _expectedReducedDofsData.resize(RigidSize::kAll + RigidSize::kRot + 1 + 1);
@@ -580,7 +580,7 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
     _expectedReducedDofsData[RigidSize::kAll + RigidSize::kRot + 1] = t3;
 
     // Compute world from bone
-    std::vector<TransformRT> txWs(4);
+    DynamicArray<TransformRT> txWs(4);
     txWs[0] = _restTransforms[0].parentFromOuter * txJs[0] * _restTransforms[0].innerFromBone;
     for (int i = 1; i < 4; ++i) {
       txWs[i] = txWs[i - 1] * _restTransforms[i].parentFromOuter * txJs[i] *
@@ -608,7 +608,7 @@ TEST_F(ArticulatedBodyTest, Articulated_Initialization) {
   auto const& fullDofs = reg.get<CArticulatedFullPose const>(_eAC);
 
   // Compose full dofs from rigid actor states
-  std::vector<real> expectedFullDofs(groupMembers.actors.size() * RigidSize::kAll);
+  DynamicArray<real> expectedFullDofs(groupMembers.actors.size() * RigidSize::kAll);
   int offset = 0;
   for (auto aE : groupMembers.actors) {
     auto const& rbState = reg.get<CRigidState<TimeStep::Current> const>(aE).value;
@@ -668,7 +668,7 @@ TEST_F(ArticulatedBodyTest, Articulated_EntityGetSolution) {
   std::ranges::copy(_expectedReducedDofsData, reducedPoseSpan.begin());
 
   // Call EntityGetSolution
-  std::vector<real> solData(_expectedReducedDofsData.size());
+  DynamicArray<real> solData(_expectedReducedDofsData.size());
   Span<real> solSpan = MakeSpan(solData);
   mochi::articulated::compound::EntityGetSolution(AsView(solSpan), {}, reducedPose);
 
@@ -883,12 +883,12 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     // Create articulated-body actor
     Actor* actor = CreateActor(joints, 0_r, 0_r, 0_r);
     auto const numDofs = actor->GetNumDofs();
-    std::vector<int> inds(numDofs);
+    DynamicArray<int> inds(numDofs);
     std::iota(inds.begin(), inds.end(), 0);
 
     // Define random velocity and initial state
-    std::vector<real> previous(numDofs);
-    std::vector<real> vel(numDofs);
+    DynamicArray<real> previous(numDofs);
+    DynamicArray<real> vel(numDofs);
     SetRandom(generator, -1_r, 1_r, MakeSpan(previous));
     SetRandom(generator, -1_r, 1_r, MakeSpan(vel));
 
@@ -896,15 +896,15 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     actor->SetArticulatedPoseFromJoints(previous, test::ExpectOK{});
 
     // Compute target state from previous state and velocity
-    std::vector<real> delta(numDofs);
+    DynamicArray<real> delta(numDofs);
     AsView(delta) = kDt * AsConstView(vel);
-    std::vector<real> target(numDofs);
+    DynamicArray<real> target(numDofs);
     actor->AddArticulatedDeltaToPose(previous, delta, target, test::ExpectOK{});
 
     // Check that we obtain the same delta when computing the difference. Poses are about 1 and
     // deltas about kDt, so a few roundings of the pose limit the relative accuracy of the delta to
     // a few epsilon / kDt.
-    std::vector<real> deltaTest(numDofs);
+    DynamicArray<real> deltaTest(numDofs);
     actor->ComputeArticulatedPoseDelta(previous, target, deltaTest, test::ExpectOK{});
     Compare(
         AsConstView(delta), AsConstView(deltaTest), 4 * std::numeric_limits<real>::epsilon() / kDt);
@@ -914,7 +914,7 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     _scene->Step(kDt);
 
     // Get velocity and test
-    std::vector<real> velTest(numDofs);
+    DynamicArray<real> velTest(numDofs);
     actor->GetArticulatedJointVelocities(velTest, test::ExpectOK{});
     Compare(AsConstView(vel), AsConstView(velTest), 1e-3_r);
 
@@ -935,12 +935,12 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     // Create articulated-body actor
     Actor* actor = CreateActor(joints, 0_r, 0_r, 0_r);
     auto const numDofs = actor->GetNumDofs();
-    std::vector<int> inds(numDofs);
+    DynamicArray<int> inds(numDofs);
     std::iota(inds.begin(), inds.end(), 0);
 
     // Define random velocity and initial state
-    std::vector<real> pose(numDofs);
-    std::vector<real> vel(numDofs);
+    DynamicArray<real> pose(numDofs);
+    DynamicArray<real> vel(numDofs);
     SetRandom(generator, -1_r, 1_r, MakeSpan(pose));
     SetRandom(generator, -1_r, 1_r, MakeSpan(vel));
 
@@ -950,7 +950,7 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     _scene->Step(kDt);
 
     // Get velocity and test
-    std::vector<real> velTest(numDofs);
+    DynamicArray<real> velTest(numDofs);
     actor->GetArticulatedJointVelocities(velTest, test::ExpectOK{});
     real normVel = AsConstView(vel).Norm();
     real normVelTest = AsConstView(velTest).Norm();
@@ -1005,9 +1005,9 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
 
     // Add external forces
     auto const numDofs = actor->GetNumDofs();
-    std::vector<int> dofIndices(numDofs);
+    DynamicArray<int> dofIndices(numDofs);
     std::iota(dofIndices.begin(), dofIndices.end(), 0);
-    std::vector<real> forceValues = RandomVector(generator, numDofs);
+    DynamicArray<real> forceValues = RandomVector(generator, numDofs);
     actor->SetExternalForcesOnDofs(dofIndices, forceValues, test::ExpectOK{});
 
     // Enable/disable Newton-Euler inertia
@@ -1028,13 +1028,13 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
         registry.get<CArticulatedBodyShape const>(entity).shape->GetJointsData();
 
     // Generate test poses: zero, random, near wrap-around.
-    std::array<std::vector<real>, 3> testPoses = {
-        {std::vector<real>(numDofs, 0_r),
+    std::array<DynamicArray<real>, 3> testPoses = {
+        {DynamicArray<real>(numDofs, 0_r),
          RandomVector(generator, numDofs),
-         std::vector<real>(numDofs, kNearWrapAround)}};
+         DynamicArray<real>(numDofs, kNearWrapAround)}};
 
     // Generate a random velocity
-    std::vector<real> testVel = RandomVector(generator, numDofs);
+    DynamicArray<real> testVel = RandomVector(generator, numDofs);
 
     // Setup time integrator.
     auto& intState = registry.get<CTimeIntegratorState>(entity);
@@ -1056,7 +1056,7 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
       // Simulate a step, which produces a small deviation between the current and stage-start
       // poses.
       _scene->Step(kDt);
-      std::vector<real> refPose(testPose.size());
+      DynamicArray<real> refPose(testPose.size());
       actor->GetArticulatedPose(refPose, test::ExpectOK{});
 
       // Pose setters drop the joint friction anchors of the step, so they are restored after each.
@@ -1129,7 +1129,7 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
 **************************************************************************************/
 
 namespace {
-std::array<std::vector<ArticulatedJointType>, 6> kBodies = {
+std::array<DynamicArray<ArticulatedJointType>, 6> kBodies = {
     {{ArticulatedJointType::Spherical},
      {ArticulatedJointType::Free, ArticulatedJointType::Revolute},
      {ArticulatedJointType::Revolute, ArticulatedJointType::Spherical},
@@ -1298,7 +1298,7 @@ TEST_F(ArticulatedBodyDynamicsTest, SetRevoluteJointVelocityHasZeroVSym) {
   std::array const joints{ArticulatedJointType::Free, ArticulatedJointType::Revolute};
   Actor* actor = CreateActor(joints, 0_r, 0_r, 0_r);
   auto const numDofs = actor->GetNumDofs();
-  std::vector<real> vel(numDofs, 0.5_r);
+  DynamicArray<real> vel(numDofs, 0.5_r);
   real constexpr kRevoluteRate = 30_r;
   vel.back() = kRevoluteRate;
   actor->SetArticulatedJointVelocities(vel, test::ExpectOK{});
@@ -1730,16 +1730,16 @@ TEST_IF_F(
   tree->AddBoundaryConditionDofsWorldPermanent(std::array{9}, std::array{0_r}, test::ExpectOK{});
   tree->SetArticulatedJointVelocities(
       RandomVector(generator, tree->GetNumDofs()), test::ExpectOK{});
-  std::vector<Actor*> actors{box, tree};
+  DynamicArray<Actor*> actors{box, tree};
   Span<ActorHandle const> const links = tree->GetNestedLinkActors(test::ExpectOK{});
   for (int i = 0; i + 1 < isize(links); ++i) {
     actors.push_back(_scene->GetActor(links[i]));
   }
   for (Actor* actor : actors) {
     int const firstDof = actor == box ? 3 : 0;
-    std::vector<int> dofs(actor->GetNumDofs() - firstDof);
+    DynamicArray<int> dofs(actor->GetNumDofs() - firstDof);
     std::iota(dofs.begin(), dofs.end(), firstDof);
-    std::vector<real> forces = RandomVector(generator, isize(dofs));
+    DynamicArray<real> forces = RandomVector(generator, isize(dofs));
     AsView(forces) *= 1e5_r;
     actor->SetExternalForcesOnDofs(dofs, forces, test::ExpectOK{});
   }
@@ -1753,7 +1753,7 @@ TEST_IF_F(
     SnleProblem<real> problem = solver::InitIslandAssembly(
         reg, island, reg.get<CIslandDescendants const>(island), /*syncCurrentState*/ true);
     ColumnVector<real> x0 = problem.solution.Duplicate();
-    auto moveBy = [&](std::vector<real> increment, real scale) {
+    auto moveBy = [&](DynamicArray<real> increment, real scale) {
       AsView(increment) *= scale;
       problem.solution = x0;
       solver::PostNewIncrementLocalPipeline(reg, island, AsConstView(increment), problem.solution);
@@ -1761,7 +1761,7 @@ TEST_IF_F(
     };
     moveBy(RandomVector(generator, problem.GetDofsSize()), 0.3_r);
     x0 = problem.solution.Duplicate();
-    std::vector<real> const p = RandomVector(generator, problem.GetDofsSize());
+    DynamicArray<real> const p = RandomVector(generator, problem.GetDofsSize());
     auto keptEnergy = [&](real scale) {
       moveBy(p, scale);
       problem.UpdateObjective();
@@ -1793,7 +1793,7 @@ TEST_IF_F(
 TEST_F(ArticulatedBodyDynamicsTest, TransmissionForces) {
   // Test transmission forces on a body with revolute and prismatic joints that can have
   // transmissions
-  std::vector<ArticulatedJointType> body = {
+  DynamicArray<ArticulatedJointType> body = {
       ArticulatedJointType::Free, ArticulatedJointType::Revolute, ArticulatedJointType::Prismatic};
 
   // Define callback to add transmission to actor
@@ -1984,7 +1984,7 @@ class ArticulatedActorApiTest : public test::MochiSceneTestBase {
         prefabPath, rootPath, _scene, {.translation = Real3{3_r, 0_r, -2_r}}, test::ExpectOK{});
 
     // Get the articulated actor
-    std::vector<Actor*> actors(_scene->GetNumActors());
+    DynamicArray<Actor*> actors(_scene->GetNumActors());
     _scene->GetActors(actors, test::ExpectOK{});
     _actor = actors[0];
     EXPECT_EQ(_actor->GetType(), ActorType::Articulated);
@@ -2125,7 +2125,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, GetArticulatedDofLim
   auto const N = _actor->GetNumDofs();
 
   real constexpr kSentinel = std::numeric_limits<real>::quiet_NaN();
-  std::vector<Real2> valueLimits(N, {kSentinel, kSentinel});
+  DynamicArray<Real2> valueLimits(N, Real2{kSentinel, kSentinel});
   _actor->GetArticulatedDofLimits(valueLimits, test::ExpectOK{});
 
   // Check that the limits are not empty and in the appropriate order.
@@ -2140,10 +2140,10 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetArticulatedPoseFr
   auto const N = _actor->GetNumDofs();
 
   // Test setting all dofs
-  std::vector<real> pose(N, 0.01_r);
+  DynamicArray<real> pose(N, 0.01_r);
   _actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
 
-  std::vector<real> poseTest(N);
+  DynamicArray<real> poseTest(N);
   _actor->GetArticulatedPose(poseTest, test::ExpectOK{});
   for (int i = 0; i < N; ++i) {
     EXPECT_NEAR(poseTest[i], pose[i], kDefaultNearEqualEpsilon<real>);
@@ -2227,11 +2227,11 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetGetArticulatedTar
   auto const N = _actor->GetNumDofs();
 
   // Extract current pose
-  std::vector<real> initialPose(N);
+  DynamicArray<real> initialPose(N);
   _actor->GetArticulatedPose(initialPose, test::ExpectOK{});
 
   // Compute new target pose by applying a small offset and set as current pose
-  std::vector<real> targetPose = initialPose;
+  DynamicArray<real> targetPose = initialPose;
   real constexpr kDelta = 0.1_r;
   for (auto i = 0; i < N; ++i) {
     targetPose[i] += kDelta;
@@ -2239,12 +2239,12 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetGetArticulatedTar
   _actor->SetArticulatedTargetPose(targetPose, test::ExpectOK{});
 
   // Confirm that the target pose matches the one set
-  std::vector<real> targetPoseTest(N);
+  DynamicArray<real> targetPoseTest(N);
   _actor->GetArticulatedTargetPose(targetPoseTest, test::ExpectOK{});
   EXPECT_TRUE(targetPoseTest == targetPose);
 
   // Extract current pose and ensure pose is the same (no simulation step yet)
-  std::vector<real> poseAfterSet(N);
+  DynamicArray<real> poseAfterSet(N);
   _actor->GetArticulatedPose(poseAfterSet, test::ExpectOK{});
 
   EXPECT_TRUE(initialPose == poseAfterSet);
@@ -2259,7 +2259,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetGetArticulatedTar
   EXPECT_TRUE(targetPoseTest == targetPose);
 
   // Extract current pose
-  std::vector<real> poseAfterRun(N);
+  DynamicArray<real> poseAfterRun(N);
   _actor->GetArticulatedPose(poseAfterRun, test::ExpectOK{});
 
   // Ensure pose is different from first one
@@ -2282,7 +2282,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetArticulatedTarget
 
   // Set zero velocity on the agent
   auto const N = _actor->GetNumDofs();
-  std::vector<real> vel(N);
+  DynamicArray<real> vel(N);
   _actor->SetArticulatedJointVelocities(vel, test::ExpectOK{});
 
   // Initialize a random velocity for the controller
@@ -2295,7 +2295,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetArticulatedTarget
 
   // Get the velocity of the agent and compare it with the target velocity
   // Skip the first 3 dofs (root), because they're not controlled.
-  std::vector<real> velTest(N);
+  DynamicArray<real> velTest(N);
   _actor->GetArticulatedJointVelocities(velTest, test::ExpectOK{});
   int constexpr kRoot = 3;
   for (auto i = kRoot; i < N; ++i) {
@@ -2322,16 +2322,16 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, SetArticulatedPoseCo
   AddGround();
 
   auto const N = _actor->GetNumDofs();
-  std::vector<real> initialPose(N);
-  std::vector<real> currentPose(N);
+  DynamicArray<real> initialPose(N);
+  DynamicArray<real> currentPose(N);
   _actor->GetArticulatedPose(initialPose, test::ExpectOK{});
 
   auto const M = _actor->GetArticulatedShapeInfo(test::ExpectOK{}).jointTypes.size();
 
   // Lambda to compute distances between poses. Skip the first 3 joints (root).
   auto IsPoseSimilarToCurrent = [&]() {
-    std::vector<real> transDistances(M, 0_r);
-    std::vector<real> rotDistances(M, 0_r);
+    DynamicArray<real> transDistances(M, 0_r);
+    DynamicArray<real> rotDistances(M, 0_r);
     _actor->GetArticulatedPoseDistance(
         initialPose, currentPose, transDistances, rotDistances, test::ExpectOK{});
     int constexpr kRoot = 3;
@@ -2374,7 +2374,7 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, GetArticulatedContro
   // Set stiff tracking params and set the initial pose as target
   UpdateTrackingParams(1e6_r, {});
   auto const N = _actor->GetNumDofs();
-  std::vector<real> initialPose(N);
+  DynamicArray<real> initialPose(N);
   _actor->GetArticulatedPose(initialPose, test::ExpectOK{});
   _actor->SetArticulatedTargetPose(initialPose, test::ExpectOK{});
 
@@ -2662,8 +2662,8 @@ TEST_IF_F(MOCHI_HDF5_AND_INTERNAL, ArticulatedActorApiTest, GetContactForceAndTo
   // root and are shapeless.
   int constexpr kShapeless = 2;
   auto const linkHandles = _actor->GetNestedLinkActors(test::ExpectOK{});
-  std::vector<Actor*> links(linkHandles.size() - kShapeless);
-  std::vector<QueryHandle> queries(2 * linkHandles.size() - kShapeless);
+  DynamicArray<Actor*> links(linkHandles.size() - kShapeless);
+  DynamicArray<QueryHandle> queries(2 * linkHandles.size() - kShapeless);
   for (int i = 0; i < links.size(); ++i) {
     auto* link = _scene->GetActor(linkHandles[i + kShapeless]);
     links[i] = link;
@@ -2728,11 +2728,11 @@ TEST_IF_F(
   auto const numDofs = _actor->GetNumDofs();
 
   // Get current link transforms, which will serve later as target
-  std::vector<TransformRT> transforms(numLinks);
+  DynamicArray<TransformRT> transforms(numLinks);
   _actor->GetArticulatedLinkTransforms(transforms, test::ExpectOK{});
 
   // Get current pose
-  std::vector<real> pose(numDofs);
+  DynamicArray<real> pose(numDofs);
   _actor->GetArticulatedPose(pose, test::ExpectOK{});
 
   // Apply a small perturbation to the target pose
@@ -2742,7 +2742,7 @@ TEST_IF_F(
   _actor->SetArticulatedTargetPose(pose, test::ExpectOK{});
 
   // Validate that it's correct
-  std::vector<real> poseTest(numDofs);
+  DynamicArray<real> poseTest(numDofs);
   _actor->GetArticulatedTargetPose(poseTest, test::ExpectOK{});
   for (int i = 0; i < numDofs; ++i) {
     EXPECT_EQ(pose[i], poseTest[i]);
@@ -2751,7 +2751,7 @@ TEST_IF_F(
   // Validate that the current target pose does not match the initial one.
   // Skip the first two links, because their target rotations don't change (the first two joints are
   // prismatic).
-  std::vector<TransformRT> transformsTest(numLinks);
+  DynamicArray<TransformRT> transformsTest(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(transformsTest, test::ExpectOK{});
   for (size_t i = 2; i < numLinks; ++i) {
     EXPECT_NE(transforms[i].GetTranslation(), transformsTest[i].GetTranslation());
@@ -2778,7 +2778,7 @@ TEST_IF_F(
   auto const numLinks = _actor->GetNestedLinkActors(test::ExpectOK{}).size();
 
   // Get initial target transforms
-  std::vector<TransformRT> initialTargetTransforms(numLinks);
+  DynamicArray<TransformRT> initialTargetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(initialTargetTransforms, test::ExpectOK{});
 
   // Test 3D position control on a link
@@ -2795,7 +2795,7 @@ TEST_IF_F(
   SetArticulatedForceAndTargetPose(_actor, target, controlTypes, links, test::ExpectOK{});
 
   // Verify that target link transform has changed (IK was triggered)
-  std::vector<TransformRT> targetTransforms(numLinks);
+  DynamicArray<TransformRT> targetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(targetTransforms, test::ExpectOK{});
 
   // The rotation should have changed (IK may not reach exactly due to joint constraints)
@@ -2811,7 +2811,7 @@ TEST_IF_F(
   auto const numLinks = _actor->GetNestedLinkActors(test::ExpectOK{}).size();
 
   // Get initial target transforms
-  std::vector<TransformRT> initialTargetTransforms(numLinks);
+  DynamicArray<TransformRT> initialTargetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(initialTargetTransforms, test::ExpectOK{});
 
   // Test 3D rotation control on a link (skip root links)
@@ -2825,7 +2825,7 @@ TEST_IF_F(
   SetArticulatedForceAndTargetPose(_actor, target, controlTypes, links, test::ExpectOK{});
 
   // Verify that target link transform has changed (IK was triggered)
-  std::vector<TransformRT> targetTransforms(numLinks);
+  DynamicArray<TransformRT> targetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(targetTransforms, test::ExpectOK{});
 
   // The rotation should have changed (IK may not reach exactly due to joint constraints)
@@ -2935,7 +2935,7 @@ TEST_IF_F(
   auto const numLinks = _actor->GetNestedLinkActors(test::ExpectOK{}).size();
 
   // Get initial state
-  std::vector<TransformRT> initialTargetTransforms(numLinks);
+  DynamicArray<TransformRT> initialTargetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(initialTargetTransforms, test::ExpectOK{});
 
   // Mix force (Force) with 3D rotation (LinkRot)
@@ -2952,7 +2952,7 @@ TEST_IF_F(
   SetArticulatedForceAndTargetPose(_actor, target, controlTypes, indices, test::ExpectOK{});
 
   // Verify link rotation has changed (IK was triggered)
-  std::vector<TransformRT> targetTransforms(numLinks);
+  DynamicArray<TransformRT> targetTransforms(numLinks);
   _actor->GetArticulatedTargetLinkTransforms(targetTransforms, test::ExpectOK{});
 
   Quaternion const initialRot = initialTargetTransforms[kLinkIndex].GetRotation();

@@ -21,6 +21,7 @@
 
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
@@ -31,7 +32,6 @@
 #include <cstdint>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::diffsim;
@@ -340,7 +340,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, BackPropagatesThroughDivergedStep) {
   int constexpr kDivergedStep = 1;
   int const dofs[] = {0};
   real const force[] = {5_r};
-  std::vector<StateHandle> states{_scene->CaptureState(test::ExpectOK{})};
+  DynamicArray<StateHandle> states{_scene->CaptureState(test::ExpectOK{})};
   MOCHI_DEFER({
     for (StateHandle const s : states) {
       _scene->ReleaseState(s);

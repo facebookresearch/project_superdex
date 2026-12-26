@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_linear_contact_skin.h>
 #include <mochi_physics/src/mochi_point_cloud_contact.h>
@@ -926,7 +927,7 @@ class MochiShellActorExternalForcesScene
  protected:
   Actor* _actor = nullptr;
   TransformRT _worldFromLocal;
-  std::vector<Real3> _nodeCoordsLocal;
+  DynamicArray<Real3> _nodeCoordsLocal;
 
  public:
   static constexpr real kScale = 2_r;

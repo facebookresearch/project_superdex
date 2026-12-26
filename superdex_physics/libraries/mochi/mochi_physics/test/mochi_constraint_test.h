@@ -23,6 +23,7 @@
 #include <mochi_core/solvers/snle_problem.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/constraints.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/quaternion.h>
 #include <mochi_core/utils/rodrigues_utils.h>
@@ -35,7 +36,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <vector>
 
 namespace mochi::constraint_test {
 
@@ -199,7 +199,7 @@ void AddToTransformTarget(entt::registry& reg, entt::entity e, int i, real eps) 
 class ConstraintTestBase : public test::MochiSceneTestBase {
  protected:
   entt::entity _entityConstraint = {};
-  std::vector<entt::entity> _entitiesActors;
+  DynamicArray<entt::entity> _entitiesActors;
   entt::entity _entityCompound = {};
   int _conSize = -1;
   int _supSize = -1;

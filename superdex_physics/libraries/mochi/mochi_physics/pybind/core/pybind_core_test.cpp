@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <atomic>
@@ -25,7 +26,6 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <vector>
 
 namespace mochi {
 namespace {
@@ -36,31 +36,31 @@ namespace {
 // append to their own (still-alive) logs, so a test only ever observes its own callbacks.
 
 TEST(PybindContextTeardownRegistry, RunsTeardownsInReverseRegistrationOrder) {
-  auto events = std::make_shared<std::vector<std::string>>();
+  auto events = std::make_shared<DynamicArray<std::string>>();
   RegisterContextDependent([events]() { events->emplace_back("a"); });
   RegisterContextDependent([events]() { events->emplace_back("b"); });
 
   RunContextDependentTeardowns();
 
   // Most-recently-registered first.
-  EXPECT_EQ(*events, (std::vector<std::string>{"b", "a"}));
+  EXPECT_EQ(*events, (DynamicArray<std::string>{"b", "a"}));
 }
 
 TEST(PybindContextTeardownRegistry, ThrowingTeardownDoesNotBlockOthers) {
-  auto events = std::make_shared<std::vector<std::string>>();
+  auto events = std::make_shared<DynamicArray<std::string>>();
   RegisterContextDependent([events]() { events->emplace_back("ok"); });
   // Registered last, so it runs first; its exception must not prevent the earlier teardown.
   RegisterContextDependent([]() { throw std::runtime_error("boom"); });
 
   RunContextDependentTeardowns();
 
-  EXPECT_EQ(*events, (std::vector<std::string>{"ok"}));
+  EXPECT_EQ(*events, (DynamicArray<std::string>{"ok"}));
 }
 
 TEST(PybindContextTeardownRegistry, ConcurrentRegistrationPreservesEveryCallback) {
   constexpr int kThreadCount = 8;
   auto teardownCount = std::make_shared<std::atomic<int>>(0);
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kThreadCount);
   for (int i = 0; i < kThreadCount; ++i) {
     threads.emplace_back(

@@ -24,6 +24,7 @@
 
 #include <mochi_core/materials/material_params.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 
 #include <cmath>
@@ -31,7 +32,6 @@
 #include <initializer_list>
 #include <optional>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::diffsim;
@@ -62,8 +62,8 @@ struct LossTerm {
 };
 
 struct Rollout {
-  std::vector<Push> pushes;
-  std::vector<LossTerm> loss; // Summed.
+  DynamicArray<Push> pushes;
+  DynamicArray<LossTerm> loss; // Summed.
   int pushSteps = 100;
   int restSteps = 50; // Steps after the push.
   // If set, this actor is placed at its own pose before placeStep, which drops its anchors.
@@ -212,7 +212,9 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
 
   // Returns {finite-difference, analytic} gradients of the loss wrt theta, for each theta. Settles
   // the scene first, and starts every rollout from the settled state.
-  std::vector<std::pair<real, real>> Run(Rollout const& rollout, std::vector<real> const& thetas) {
+  DynamicArray<std::pair<real, real>> Run(
+      Rollout const& rollout,
+      DynamicArray<real> const& thetas) {
     for (int i = 0; i < 50; ++i) {
       _scene->Step(kDt);
     }
@@ -228,7 +230,9 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
       }
       return loss;
     };
-    auto simulate = [&](real theta, std::vector<StateHandle>* pre, std::vector<StateHandle>* post) {
+    auto simulate = [&](real theta,
+                        DynamicArray<StateHandle>* pre,
+                        DynamicArray<StateHandle>* post) {
       _scene->RestoreState(initial, /*releaseImmediately*/ false, test::ExpectOK{});
       for (int i = 0; i < numSteps; ++i) {
         if (rollout.placed && i == rollout.placeStep) {
@@ -250,7 +254,7 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     };
     auto analyticGradient = [&](real theta) {
       ResetBackPropagation(_scene, test::ExpectOK{});
-      std::vector<StateHandle> pre, post;
+      DynamicArray<StateHandle> pre, post;
       simulate(theta, &pre, &post);
       real grad = 0_r;
       for (int pass = 0; pass < rollout.backwardPasses; ++pass) {
@@ -283,7 +287,7 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
       return grad;
     };
 
-    std::vector<std::pair<real, real>> grads;
+    DynamicArray<std::pair<real, real>> grads;
     for (real const theta : thetas) {
       real const analytic = analyticGradient(theta);
       MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
@@ -298,7 +302,7 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     return grads;
   }
 
-  static void ExpectMatch(std::vector<std::pair<real, real>> const& grads, real relTol = 2e-2_r) {
+  static void ExpectMatch(DynamicArray<std::pair<real, real>> const& grads, real relTol = 2e-2_r) {
     for (int i = 0; i < isize(grads); ++i) {
       auto const [fd, analytic] = grads[i];
       EXPECT_NEAR(analytic, fd, relTol * std::abs(fd) + 1e-6_r) << "theta " << i;

@@ -22,6 +22,7 @@
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/utils/container_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/quaternion_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/rigid_body_utils.h>
@@ -127,21 +128,21 @@ TEST(MochiContact, ComputeCollisionResponse) {
     real dtStage = 0.01_r;
 
     // Pool of test data
-    std::vector<real> distances = {0.003_r, -0.001_r, 0.002_r, -0.005_r};
+    DynamicArray<real> distances = {0.003_r, -0.001_r, 0.002_r, -0.005_r};
     size_t nDistances = distances.size();
-    std::vector<Real3> normals = {
+    DynamicArray<Real3> normals = {
         Real3{1_r, 2_r, 3_r}, Real3{-2_r, 3_r, -1_r}, Real3{3_r, -1_r, -2_r}};
     size_t nNormals = normals.size();
     for (size_t i = 0; i < nNormals; i++) {
       normals[i] = Normalize(normals[i]);
     }
-    std::vector<Real3> positions = {
+    DynamicArray<Real3> positions = {
         Real3{4_r, 2_r, 3_r}, Real3{-2_r, 3_r, -4_r}, Real3{1_r, -2_r, 2_r}};
     size_t nPositions = positions.size();
     // Contact 1, the first one of the ranges in testContactSums, has the first normal and the
     // second velocity. So it penetrates at the start of the stage, and has friction with explicit
     // normals too.
-    std::vector<Real3> velocities = {
+    DynamicArray<Real3> velocities = {
         Real3{-6_r, 3_r, 4_r}, Real3{-4_r, 2_r, -5_r}, Real3{5_r, 3_r, 4_r}};
     size_t nVelocities = velocities.size();
 
@@ -1587,7 +1588,7 @@ TEST_P(MochiContactDResBlockSize, AssembleResAndDResWithSharedAndPerPointSlices)
 
   // DoF indices are given per point, or in a single row for shared DoFs.
   auto initJac = [&](ContactJac& jac,
-                     std::vector<std::vector<int>> const& inds,
+                     DynamicArray<DynamicArray<int>> const& inds,
                      ContactJac::AuxView jacAux = {},
                      int internalDofOffset = kSentinelIndex) {
     bool const sharedDoFs = isize(inds) == 1;
@@ -1609,11 +1610,11 @@ TEST_P(MochiContactDResBlockSize, AssembleResAndDResWithSharedAndPerPointSlices)
   // Per-point DoFs. Points 0 to 6 have the same per-point DoFs, point 7 changes only the order of
   // those of slice 4, point 8 pads slice 0 with a repeated DoF and overlaps slice 4, and point 9
   // has the DoFs of point 0. Groups such as 19-21 cross the boundaries of 3x3 and 4x4 blocks.
-  std::vector<int> const dofs0{19, 20, 21, 25, 26, 27};
+  DynamicArray<int> const dofs0{19, 20, 21, 25, 26, 27};
   initJac(
       slices[0],
       {dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, {22, 23, 24, 22, 22, 22}, dofs0});
-  std::vector<int> const dofs4{28, 29, 30};
+  DynamicArray<int> const dofs4{28, 29, 30};
   initJac(
       slices[4],
       {dofs4, dofs4, dofs4, dofs4, dofs4, dofs4, dofs4, {30, 28, 29}, {21, 22, 23}, dofs4});
@@ -1657,7 +1658,7 @@ TEST_P(MochiContactDResBlockSize, AssembleResAndDResWithSharedAndPerPointSlices)
     AsMatrixView(dforce) = mat + mat.Transpose();
   }
 
-  auto runTest = [&](std::vector<int> const& sliceIndices) {
+  auto runTest = [&](DynamicArray<int> const& sliceIndices) {
     DynamicArray<ContactJac const*> jacs;
     for (int i : sliceIndices) {
       jacs.push_back(&slices[i]);
@@ -2196,7 +2197,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     if (params.gradTarget == GradTarget::Current &&
         (params.ignoreColliderRotDres || params.ignoreColliderDres)) {
       auto const colliderDofOffset = GetRegistry().get<CDofOffset const>(_collider).dofsOffset;
-      std::vector<int> ignoredDofs;
+      DynamicArray<int> ignoredDofs;
       if (params.ignoreColliderDres) {
         ignoredDofs.resize(_numDofsB);
         std::iota(ignoredDofs.begin(), ignoredDofs.end(), colliderDofOffset);
@@ -4894,7 +4895,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
   Actor* CreateArticulated(
       ShapeHandle const& boneShape,
       RigidActorParams const& rigidParams,
-      std::vector<TransformRT> const& worldFromLocalTxs) {
+      DynamicArray<TransformRT> const& worldFromLocalTxs) {
     ArticulatedActorParams params;
 
     params.joints.resize(2);
@@ -4936,7 +4937,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
     // Create colliding
     Actor* actorA = nullptr;
     {
-      std::vector<TransformRT> worldFromLocalTxs = {{}, TransformRT(Real3(1_r, 0_r, 0_r))};
+      DynamicArray<TransformRT> worldFromLocalTxs = {{}, TransformRT(Real3(1_r, 0_r, 0_r))};
 
       RigidActorParams rigidParams;
       rigidParams.contact.viscousFrictionCoefficient = viscousCoefficient;
@@ -4949,7 +4950,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
 
     Actor* actorB = nullptr;
     {
-      std::vector<TransformRT> worldFromLocalTxs = {
+      DynamicArray<TransformRT> worldFromLocalTxs = {
           TransformRT(Real3(2.5_r, 1_r, 0_r)), TransformRT(Real3(1.5_r, 1_r, 0_r))};
 
       RigidActorParams rigidParams;
@@ -5980,8 +5981,8 @@ class ContactTorqueScene : public test::MochiSceneTestBase,
       _targetActor = _scene->CreateRigidActor(params, test::ExpectOK{});
 
       Real3 const com = _targetActor->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation();
-      std::vector<int> bcDofIndices = {0, 1, 2};
-      std::vector<real> bcDofValues = {com[0], com[1], com[2]};
+      DynamicArray<int> bcDofIndices = {0, 1, 2};
+      DynamicArray<real> bcDofValues = {com[0], com[1], com[2]};
       _targetActor->AddBoundaryConditionDofsWorld(bcDofIndices, bcDofValues, test::ExpectOK{});
 
       _targetActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});

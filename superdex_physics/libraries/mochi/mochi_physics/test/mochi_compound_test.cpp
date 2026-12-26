@@ -17,12 +17,11 @@
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/articulated_body/articulated_body.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/src/mochi_group.h>
 #include <mochi_physics/src/mochi_island.h>
-
-#include <vector>
 
 using namespace mochi;
 
@@ -53,8 +52,8 @@ TEST_F(ConstraintTest, DeleteConstraintLeavingActors) {
 
   auto& reg = GetRegistry();
 
-  std::vector<ActorHandle> actors;
-  std::vector<ConstraintHandle> constraints;
+  DynamicArray<ActorHandle> actors;
+  DynamicArray<ConstraintHandle> constraints;
 
   // Create 4 rigid actors
   RigidActorParams rigidParams;

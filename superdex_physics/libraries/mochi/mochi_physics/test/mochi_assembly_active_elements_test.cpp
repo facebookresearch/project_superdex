@@ -24,6 +24,7 @@
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/materials/material_params.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_physics/mochi_physics.h>
@@ -59,8 +60,8 @@ using VolumeElementHigh = tetrahedral::Pk3DElement<1, 4>;
 using ElementTraceT = tetrahedral::Pk3DElementTrace<1, 3>;
 
 template <class T>
-std::vector<T> MergeVectorsIntoNewOne(std::vector<T> const& a, std::vector<T> const& b) {
-  std::vector<T> r;
+DynamicArray<T> MergeVectorsIntoNewOne(DynamicArray<T> const& a, DynamicArray<T> const& b) {
+  DynamicArray<T> r;
   r.reserve(a.size() + b.size());
   for (T v : a) {
     r.push_back(v);
@@ -86,8 +87,8 @@ TetrahedralMesh LoadMeshFromAsset(std::string const& meshFilePath) {
 
 auto CreateFemDiscretizations(TetrahedralMesh const& tetMesh) {
   int const numElements = tetMesh.GetNumElements();
-  std::vector<VolumeElementLow> femLowVolDisc;
-  std::vector<VolumeElementHigh> femHighVolDisc;
+  DynamicArray<VolumeElementLow> femLowVolDisc;
+  DynamicArray<VolumeElementHigh> femHighVolDisc;
   femLowVolDisc.reserve(numElements);
   femHighVolDisc.reserve(numElements);
   for (int i = 0; i < numElements; ++i) {
@@ -99,8 +100,8 @@ auto CreateFemDiscretizations(TetrahedralMesh const& tetMesh) {
 }
 
 struct SpecificElements {
-  std::vector<int> activeBdTraceIndices;
-  std::vector<int> selectedVolumeElements;
+  DynamicArray<int> activeBdTraceIndices;
+  DynamicArray<int> selectedVolumeElements;
 };
 
 struct StepSizes {
@@ -119,8 +120,8 @@ constexpr Toggles kOnlyVolumeWork =
 constexpr Toggles kOnlySurfaceWork =
     Toggles{.doGravity = false, .doStress = false, .doTraction = true};
 
-std::vector<Toggles> CreateAllTogglesPermutations() {
-  std::vector<Toggles> result;
+DynamicArray<Toggles> CreateAllTogglesPermutations() {
+  DynamicArray<Toggles> result;
   for (auto gravityB : {true, false}) {
     for (auto stressB : {true, false}) {
       for (auto tractionB : {true, false}) {
@@ -133,18 +134,18 @@ std::vector<Toggles> CreateAllTogglesPermutations() {
 }
 
 template <typename T>
-void RemoveDuplicates(std::vector<T>& v) {
+void RemoveDuplicates(DynamicArray<T>& v) {
   std::sort(v.begin(), v.end());
-  v.erase(unique(v.begin(), v.end()), v.end());
+  v.erase(std::unique(v.begin(), v.end()), v.end());
   auto rng = RandomGenerator(42);
   std::shuffle(v.begin(), v.end(), rng);
 }
 
 template <typename ElementTraceT>
-std::vector<int> MapBdTraceIndicesToVolumeElements(
+DynamicArray<int> MapBdTraceIndicesToVolumeElements(
     std::vector<ElementTraceT> const& elementsTraces,
-    std::vector<int> const& bdTraceIndices) {
-  std::vector<int> result;
+    DynamicArray<int> const& bdTraceIndices) {
+  DynamicArray<int> result;
   result.reserve(bdTraceIndices.size());
   for (auto ti : bdTraceIndices) {
     result.push_back(elementsTraces[ti].GetElementIndex());
@@ -372,8 +373,8 @@ void TestImpl(
   //
   // ************************************************************************
 
-  std::vector<int> activeBdTraceIndices;
-  std::vector<int> activeVolumeElements;
+  DynamicArray<int> activeBdTraceIndices;
+  DynamicArray<int> activeVolumeElements;
   if (specificIds) {
     activeBdTraceIndices = specificIds.value().activeBdTraceIndices;
     activeVolumeElements = specificIds.value().selectedVolumeElements;
@@ -540,10 +541,10 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
   /*no elements, because we want only volume work here*/
-  std::vector<int> activeBdTraceIndices;
+  DynamicArray<int> activeBdTraceIndices;
 
   // the inner active elements indices are based on the tetrahedra indexing
-  std::vector<int> activeVolumeElements{5, 122, 943};
+  DynamicArray<int> activeVolumeElements{5, 122, 943};
 
   int const numThreads = 1;
   TestImpl(
@@ -559,10 +560,10 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
   // the boundary active elements indices are based on the boundary traces indexing
-  std::vector<int> activeBdTraceIndices{0, 255, 576};
+  DynamicArray<int> activeBdTraceIndices{0, 255, 576};
 
   /*no volume elements, because we want only traction here*/
-  std::vector<int> activeVolumeElements = {};
+  DynamicArray<int> activeVolumeElements = {};
 
   int const numThreads = 1;
   TestImpl(
@@ -578,10 +579,10 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
   // the boundary active elements indices are based on the boundary traces indexing
-  std::vector<int> activeBdTraceIndices{0, 255, 576};
+  DynamicArray<int> activeBdTraceIndices{0, 255, 576};
 
   // the inner active elements indices are based on the tetrahedra indexing
-  std::vector<int> activeVolumeElements{5, 122, 943};
+  DynamicArray<int> activeVolumeElements{5, 122, 943};
 
   int const numThreads = 1;
   for (auto const& t : CreateAllTogglesPermutations()) {

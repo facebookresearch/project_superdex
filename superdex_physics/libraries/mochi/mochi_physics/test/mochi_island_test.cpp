@@ -29,7 +29,6 @@
 
 #include <algorithm>
 #include <memory>
-#include <vector>
 
 using namespace mochi;
 
@@ -40,8 +39,8 @@ static void RemoveAllItemsFromCompound(entt::registry& reg, entt::entity compoun
       "Unexpected actor type.");
 
   auto& members = reg.get<CGroupMembers>(compound);
-  std::vector<entt::entity> actorsCopy = members.actors;
-  std::vector<entt::entity> constraintsCopy = members.constraints;
+  DynamicArray<entt::entity> actorsCopy(members.actors);
+  DynamicArray<entt::entity> constraintsCopy(members.constraints);
 
   // Remove constraints
   for (auto const& constraint : constraintsCopy) {
@@ -71,7 +70,7 @@ class MochiIsland : public test::MochiSceneTestBase {
     ActorHandle actorB;
     bool isSync = false;
   };
-  std::vector<FakePotentialCollider> _fakePotentialColliders;
+  DynamicArray<FakePotentialCollider> _fakePotentialColliders;
 
   void SetUp() override {
     BaseClass::SetUp();
@@ -541,7 +540,7 @@ TEST_F(MochiIsland, MergeSplitSameStep) {
 
 TEST_F(MochiIsland, SplitMultiple) {
   // Create 10 islands with 2 actors each
-  std::vector<ActorHandle> actors(20);
+  DynamicArray<ActorHandle> actors(20);
   for (auto& handle : actors) {
     handle = CreateRigidActor();
   }
@@ -570,7 +569,7 @@ TEST_F(MochiIsland, SplitPermutation) {
 
   // Create multiple dynamic actors in one island
   int constexpr kNumActors = 4;
-  std::vector<ActorHandle> actors(kNumActors);
+  DynamicArray<ActorHandle> actors(kNumActors);
   for (auto& a : actors) {
     a = CreateRigidActor();
   }

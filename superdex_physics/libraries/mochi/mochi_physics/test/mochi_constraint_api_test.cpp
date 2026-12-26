@@ -16,6 +16,8 @@
 
 #include "mochi_constraint_test.h"
 
+#include <mochi_core/utils/dynamic_array.h>
+
 using namespace mochi;
 using namespace mochi::test;
 using namespace mochi::constraint_test;
@@ -25,7 +27,7 @@ using namespace mochi::constraint_test;
 ********************************************************************************/
 class ConstraintAPI : public MochiSceneTestBase {
  protected:
-  std::vector<ActorHandle> _actors;
+  DynamicArray<ActorHandle> _actors;
   ConstraintParams _conParams{1.0_r};
 
  public:

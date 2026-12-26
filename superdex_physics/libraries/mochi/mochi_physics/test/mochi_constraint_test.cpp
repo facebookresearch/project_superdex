@@ -17,6 +17,7 @@
 #include "mochi_constraint_test.h"
 
 #include <mochi_core/test/log_suppression.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_rigid.h>
 
 #include <functional>
@@ -240,9 +241,9 @@ void ConstraintTestBase::RunTest_DRes() {
   }
 
   // For debugging purposes
-  std::vector<real> dresSpan;
+  DynamicArray<real> dresSpan;
   dresSpan.resize(resSize * resSize);
-  std::vector<real> dresFDSpan;
+  DynamicArray<real> dresFDSpan;
   dresFDSpan.resize(resSize * resSize);
   for (int i = 0; i < resSize; i++) {
     for (int j = 0; j < resSize; j++) {

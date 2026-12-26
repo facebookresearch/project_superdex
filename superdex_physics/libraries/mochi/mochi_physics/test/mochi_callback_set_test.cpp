@@ -18,6 +18,7 @@
 
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <gtest/gtest.h>
 
@@ -25,7 +26,6 @@
 #include <atomic>
 #include <stdexcept>
 #include <thread>
-#include <vector>
 
 using namespace mochi;
 
@@ -45,7 +45,7 @@ static void StartBarrier(std::atomic<int>& ready, int expected) {
 
 static void RunConcurrently(int numThreads, int iters, std::function<void(int)> fn) {
   std::atomic<int> ready{0};
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(numThreads);
   for (int t = 0; t < numThreads; ++t) {
     threads.emplace_back([&, t]() {
@@ -110,25 +110,25 @@ TEST(CallbackSet, PriorityOrdering) {
   // Basic ordering: High < Normal < Low
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     cs.Register(1, [&]() { order.push_back(1); }, kCallbackPriorityLow);
     cs.Register(2, [&]() { order.push_back(2); }, kCallbackPriorityHigh);
     cs.Register(3, [&]() { order.push_back(3); }, kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{2, 3, 1}));
+    EXPECT_EQ(order, (DynamicArray<int>{2, 3, 1}));
   }
 
   // Extremes: Max < High < Normal < Low < Lowest
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     cs.Register(1, [&]() { order.push_back(1); }, kCallbackPriorityLowest);
     cs.Register(2, [&]() { order.push_back(2); }, kCallbackPriorityMax);
     cs.Register(3, [&]() { order.push_back(3); }, kCallbackPriorityNormal);
     cs.Register(4, [&]() { order.push_back(4); }, kCallbackPriorityHigh);
     cs.Register(5, [&]() { order.push_back(5); }, kCallbackPriorityLow);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{2, 4, 3, 5, 1}));
+    EXPECT_EQ(order, (DynamicArray<int>{2, 4, 3, 5, 1}));
   }
 
   // Same priority: all fire (order is not specified)
@@ -172,9 +172,9 @@ TEST(CallbackSet, PredicateCall) {
     cs.Register(1, [](int v) { return v * 1; }, kCallbackPriorityHigh);
     cs.Register(2, [](int v) { return v * 2; }, kCallbackPriorityNormal);
     cs.Register(3, [](int v) { return v * 3; }, kCallbackPriorityLow);
-    std::vector<int> results;
+    DynamicArray<int> results;
     cs.Call(5, [&](int r) { results.push_back(r); });
-    EXPECT_EQ(results, (std::vector<int>{5, 10, 15}));
+    EXPECT_EQ(results, (DynamicArray<int>{5, 10, 15}));
   }
 
   // operator() with predicate
@@ -182,9 +182,9 @@ TEST(CallbackSet, PredicateCall) {
     CallbackSet<int(int const&)> cs;
     cs.Register(1, [](int v) { return v * 2; }, kCallbackPriorityHigh);
     cs.Register(2, [](int v) { return v * 3; }, kCallbackPriorityNormal);
-    std::vector<int> results;
+    DynamicArray<int> results;
     cs(5, [&](int r) { results.push_back(r); });
-    EXPECT_EQ(results, (std::vector<int>{10, 15}));
+    EXPECT_EQ(results, (DynamicArray<int>{10, 15}));
   }
 
   // Predicate skips deregistered callback
@@ -201,7 +201,7 @@ TEST(CallbackSet, PredicateCall) {
   // Predicate with reentrant call: nested plain Call does not invoke outer predicate
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     bool nestedDone = false;
     cs.Register(
         1,
@@ -216,7 +216,7 @@ TEST(CallbackSet, PredicateCall) {
     cs.Register(2, [&]() { order.push_back(20); }, kCallbackPriorityNormal);
     int predCount = 0;
     cs.Call([&]() { ++predCount; });
-    EXPECT_EQ(order, (std::vector<int>{10, 10, 20, 20}));
+    EXPECT_EQ(order, (DynamicArray<int>{10, 10, 20, 20}));
     EXPECT_EQ(predCount, 2);
   }
 }
@@ -262,7 +262,7 @@ TEST(CallbackSet, Deregister) {
   // Self-deregister inside callback: runs to completion, skipped on next call
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     CallbackId id1 = 1, id2 = 2;
     cs.Register(
         id1,
@@ -273,17 +273,17 @@ TEST(CallbackSet, Deregister) {
         kCallbackPriorityHigh);
     cs.Register(id2, [&]() { order.push_back(2); }, kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{1, 2}));
+    EXPECT_EQ(order, (DynamicArray<int>{1, 2}));
     EXPECT_EQ(id1, kInvalidCallbackId);
     order.clear();
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{2}));
+    EXPECT_EQ(order, (DynamicArray<int>{2}));
   }
 
   // Deregister other inside callback: other is skipped in same call
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     CallbackId id2 = 2;
     cs.Register(
         1,
@@ -294,7 +294,7 @@ TEST(CallbackSet, Deregister) {
         kCallbackPriorityHigh);
     cs.Register(id2, [&]() { order.push_back(2); }, kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{1}));
+    EXPECT_EQ(order, (DynamicArray<int>{1}));
     EXPECT_EQ(id2, kInvalidCallbackId);
   }
 }
@@ -328,7 +328,7 @@ TEST(CallbackSet, ClearAndIsEmpty) {
   // Clear inside callback: cb2 skipped; set empty after call
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     cs.Register(
         1,
         [&]() {
@@ -338,7 +338,7 @@ TEST(CallbackSet, ClearAndIsEmpty) {
         kCallbackPriorityHigh);
     cs.Register(2, [&]() { order.push_back(2); }, kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{1}));
+    EXPECT_EQ(order, (DynamicArray<int>{1}));
     EXPECT_TRUE(cs.IsEmpty());
   }
 
@@ -442,7 +442,7 @@ TEST(CallbackSet, ReentrantCalls) {
   // Simple reentry: depth-first traversal
   {
     CallbackSet<void(int const&)> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     cs.Register(1, [&](int depth) {
       order.push_back(depth);
       if (depth > 0) {
@@ -450,13 +450,13 @@ TEST(CallbackSet, ReentrantCalls) {
       }
     });
     cs.Call(2);
-    EXPECT_EQ(order, (std::vector<int>{2, 1, 0}));
+    EXPECT_EQ(order, (DynamicArray<int>{2, 1, 0}));
   }
 
   // Double nesting: A0 → A1 → A2/B2 → B1 → B0
   {
     CallbackSet<void()> cs;
-    std::vector<std::string> order;
+    DynamicArray<std::string> order;
     int level = 0;
     cs.Register(
         1,
@@ -472,13 +472,13 @@ TEST(CallbackSet, ReentrantCalls) {
     cs.Register(
         2, [&]() { order.push_back("B" + std::to_string(level)); }, kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<std::string>{"A0", "A1", "A2", "B2", "B1", "B0"}));
+    EXPECT_EQ(order, (DynamicArray<std::string>{"A0", "A1", "A2", "B2", "B1", "B0"}));
   }
 
   // Register inside callback: not in current snapshot; visible on next call
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     bool registered = false;
     cs.Register(1, [&]() {
       order.push_back(1);
@@ -488,7 +488,7 @@ TEST(CallbackSet, ReentrantCalls) {
       }
     });
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{1}));
+    EXPECT_EQ(order, (DynamicArray<int>{1}));
     order.clear();
     cs.Call();
     EXPECT_EQ(order.size(), 2u);
@@ -544,7 +544,7 @@ TEST(CallbackSet, ReentrantCalls) {
   // Nested call: Clear marks outer callbacks inactive; set empty and reusable after
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     bool nestedDone = false;
     cs.Register(
         1,
@@ -564,7 +564,7 @@ TEST(CallbackSet, ReentrantCalls) {
         },
         kCallbackPriorityNormal);
     cs.Call();
-    EXPECT_EQ(order, (std::vector<int>{10, 10, 20})); // outer cb2 skipped after nested Clear
+    EXPECT_EQ(order, (DynamicArray<int>{10, 10, 20})); // outer cb2 skipped after nested Clear
     EXPECT_TRUE(cs.IsEmpty());
     int postCount = 0;
     cs.Register(3, [&]() { ++postCount; });
@@ -626,7 +626,7 @@ TEST(CallbackSet, ExceptionSafety) {
   // Exception in nested call propagates through both levels; _callDepth returns to 0
   {
     CallbackSet<void()> cs;
-    std::vector<int> order;
+    DynamicArray<int> order;
     bool nestedDone = false;
     CallbackId id2 = 2;
     cs.Register(
@@ -647,7 +647,7 @@ TEST(CallbackSet, ExceptionSafety) {
         },
         kCallbackPriorityNormal);
     EXPECT_THROW(cs.Call(), std::runtime_error);
-    EXPECT_EQ(order, (std::vector<int>{1, 1, 2}));
+    EXPECT_EQ(order, (DynamicArray<int>{1, 1, 2}));
     cs.Deregister(id2);
     int count = 0;
     cs.Register(3, [&]() { ++count; });
@@ -712,11 +712,11 @@ TEST(CallbackSet, NonVoidReturn) {
           return 2;
         },
         kCallbackPriorityNormal);
-    std::vector<int> results;
+    DynamicArray<int> results;
     cs.Call([&](int v) { results.push_back(v); });
     EXPECT_EQ(cb1Count, 1);
     EXPECT_EQ(cb2Count, 0);
-    EXPECT_EQ(results, (std::vector<int>{1}));
+    EXPECT_EQ(results, (DynamicArray<int>{1}));
     EXPECT_EQ(id2, kInvalidCallbackId);
   }
 }
@@ -799,7 +799,7 @@ TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentCallAndDeregister) {
   CallbackSet<void()> cs;
   std::atomic<int> totalCalls{0};
   cs.Register(kCallbackCount + 1, [&]() { ++totalCalls; }); // permanent
-  std::vector<CallbackId> ids(kCallbackCount);
+  DynamicArray<CallbackId> ids(kCallbackCount);
   for (uint64_t i = 0; i < kCallbackCount; ++i) {
     ids[i] = i + 1;
     cs.Register(ids[i], [&]() { ++totalCalls; });
@@ -822,7 +822,7 @@ TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentMixedStress) {
   CallbackSet<void()> cs;
   constexpr int kStressIterations = 1000;
   std::atomic<int> ready{0};
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kNumThreads);
   for (int t = 0; t < kNumThreads; ++t) {
     threads.emplace_back([&, t]() {

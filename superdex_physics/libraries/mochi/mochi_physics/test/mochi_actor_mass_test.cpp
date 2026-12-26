@@ -18,6 +18,7 @@
 
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_actor.h>
@@ -26,7 +27,6 @@
 
 #include <functional>
 #include <limits>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::experimental;
@@ -399,8 +399,8 @@ TEST_P(ActorMassPhysicsTest, ValidateMassViaContactForces) {
   }
 }
 
-static std::vector<PhysicsValidationTestCase> CreateActorMassPhysicsTestCases() {
-  std::vector<PhysicsValidationTestCase> testCases = {
+static DynamicArray<PhysicsValidationTestCase> CreateActorMassPhysicsTestCases() {
+  DynamicArray<PhysicsValidationTestCase> testCases = {
       CreateRigidActorTestCase(),
       CreateSoftActorTestCase(),
       CreateShellActorTestCase(),

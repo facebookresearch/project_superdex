@@ -17,6 +17,7 @@
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/subset_map.h>
 #include <mochi_physics/mochi_physics_experimental.h>
@@ -37,7 +38,6 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -56,12 +56,12 @@ static std::shared_ptr<TetrahedralMesh const> LoadMeshFromAsset(std::string cons
 
 using Trace = tetrahedral::Pk3DElementTrace<1, 1>;
 
-static std::vector<int> CollectGoldNodesFromSelectedVolumes(
+static DynamicArray<int> CollectGoldNodesFromSelectedVolumes(
     TetrahedralMesh const& mesh,
     Span<int const> selectedVolumes) {
   auto connec = mesh.GetElementConnectivity();
 
-  std::vector<int> result;
+  DynamicArray<int> result;
   for (auto e : selectedVolumes) {
     auto const thisElemConnec = connec[e];
     for (int v : thisElemConnec) {
@@ -72,7 +72,7 @@ static std::vector<int> CollectGoldNodesFromSelectedVolumes(
   return result;
 }
 
-static std::vector<int> CollectGoldNodesFromSelectedFaces(
+static DynamicArray<int> CollectGoldNodesFromSelectedFaces(
     TetrahedralMesh const& mesh,
     Span<int const> selectedIndices) {
   DynamicArray<int> parents;
@@ -83,13 +83,13 @@ static std::vector<int> CollectGoldNodesFromSelectedFaces(
 }
 
 static void CheckNodes(Span<int const> nodes, Span<int const> goldNodes) {
-  std::vector<int> nodesVec(nodes.begin(), nodes.end());
+  DynamicArray<int> nodesVec(nodes.begin(), nodes.end());
   sort(nodesVec);
   EXPECT_SPAN_EQ(nodesVec, goldNodes);
 }
 
-static std::vector<int> MergeVectors(Span<int const> v1, Span<int const> v2) {
-  std::vector<int> r;
+static DynamicArray<int> MergeVectors(Span<int const> v1, Span<int const> v2) {
+  DynamicArray<int> r;
   r.reserve(v1.size() + v2.size());
   for (auto val : v1) {
     r.push_back(val);
@@ -124,7 +124,7 @@ static void CheckContainsMethodForActiveVol(
 TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements0) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
 
-  std::vector<int> activeElems = {};
+  DynamicArray<int> activeElems = {};
   CActiveVolumeElements actEl(mesh, activeElems);
 
   // check active elements
@@ -136,7 +136,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements0) {
 
   // check active nodes
   auto uniqueNodes = actEl.ViewUniqueNodes();
-  std::vector<int> goldActiveNodes{};
+  DynamicArray<int> goldActiveNodes{};
   EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
   CheckContainsMethodForActiveVol(*mesh, actEl, activeElems);
@@ -147,7 +147,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements1) {
 
   // note that the element IDs are chosen so that we have duplicates in the node IDs
   // that should be hanlded automatically internally
-  std::vector<int> activeElems = {4, 81, 113};
+  DynamicArray<int> activeElems = {4, 81, 113};
   CActiveVolumeElements actEl(mesh, activeElems);
 
   EXPECT_FALSE(actEl.empty());
@@ -162,7 +162,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements1) {
 
   // check active nodes
   auto uniqueNodes = actEl.ViewUniqueNodes();
-  std::vector<int> goldActiveNodes{480, 245, 569, 716, 308, 587, 127, 634, 196, 262, 471};
+  DynamicArray<int> goldActiveNodes{480, 245, 569, 716, 308, 587, 127, 634, 196, 262, 471};
   EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
   CheckContainsMethodForActiveVol(*mesh, actEl, activeElems);
@@ -172,7 +172,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
 
   // now, we construct it with activeElemsA
-  std::vector<int> activeElemsA = {4, 81, 113};
+  DynamicArray<int> activeElemsA = {4, 81, 113};
   CActiveVolumeElements actEl(mesh, activeElemsA);
 
   {
@@ -188,14 +188,14 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
 
     // check active nodes
     auto uniqueNodes = actEl.ViewUniqueNodes();
-    std::vector<int> goldActiveNodes{480, 245, 569, 716, 308, 587, 127, 634, 196, 262, 471};
+    DynamicArray<int> goldActiveNodes{480, 245, 569, 716, 308, 587, 127, 634, 196, 262, 471};
     EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
     CheckContainsMethodForActiveVol(*mesh, actEl, activeElemsA);
   }
 
   // and we replace the active elements activeElemsB which are FEWER than before
-  std::vector<int> activeElemsB = {67, 657};
+  DynamicArray<int> activeElemsB = {67, 657};
   actEl.Recompute(activeElemsB);
 
   {
@@ -210,14 +210,14 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
 
     // check active nodes
     auto uniqueNodes = actEl.ViewUniqueNodes();
-    std::vector<int> goldActiveNodes{189, 375, 139, 610, 191, 186};
+    DynamicArray<int> goldActiveNodes{189, 375, 139, 610, 191, 186};
     EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
     CheckContainsMethodForActiveVol(*mesh, actEl, activeElemsB);
   }
 
   // and we replace the active elements activeElemsC which are MORE than before
-  std::vector<int> activeElemsC = {1145, 2033, 33, 1911};
+  DynamicArray<int> activeElemsC = {1145, 2033, 33, 1911};
   actEl.Recompute(activeElemsC);
 
   {
@@ -234,7 +234,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
 
     // check active nodes
     auto uniqueNodes = actEl.ViewUniqueNodes();
-    std::vector<int> goldActiveNodes{
+    DynamicArray<int> goldActiveNodes{
         182, 26, 176, 465, 383, 301, 531, 126, 414, 437, 710, 9, 421, 20, 618, 204};
     EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
@@ -242,7 +242,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
   }
 
   // then make it empty
-  std::vector<int> activeElemsD = {};
+  DynamicArray<int> activeElemsD = {};
   actEl.Recompute(activeElemsD);
 
   {
@@ -254,12 +254,12 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
 
     // check active nodes
     auto uniqueNodes = actEl.ViewUniqueNodes();
-    std::vector<int> goldActiveNodes{};
+    DynamicArray<int> goldActiveNodes{};
     EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
   }
 
   // and then set again non-trivial active elements
-  std::vector<int> activeElemsE = {67, 657};
+  DynamicArray<int> activeElemsE = {67, 657};
   actEl.Recompute(activeElemsE);
 
   {
@@ -274,7 +274,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveVolumeElements2) {
 
     // check active nodes
     auto uniqueNodes = actEl.ViewUniqueNodes();
-    std::vector<int> goldActiveNodes{189, 375, 139, 610, 191, 186};
+    DynamicArray<int> goldActiveNodes{189, 375, 139, 610, 191, 186};
     EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
     CheckContainsMethodForActiveVol(*mesh, actEl, activeElemsE);
@@ -285,7 +285,7 @@ TEST(MochiDiscretization, ActiveVolumeElements3) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
 
-  std::vector<int> activeElems = {0, 1, 4};
+  DynamicArray<int> activeElems = {0, 1, 4};
   CActiveVolumeElements actEl(mesh, activeElems);
 
   EXPECT_FALSE(actEl.empty());
@@ -300,7 +300,7 @@ TEST(MochiDiscretization, ActiveVolumeElements3) {
 
   // check active nodes
   auto uniqueNodes = actEl.ViewUniqueNodes();
-  std::vector<int> goldActiveNodes{0, 1, 2, 4, 6, 7};
+  DynamicArray<int> goldActiveNodes{0, 1, 2, 4, 6, 7};
   EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 
   CheckContainsMethodForActiveVol(*mesh, actEl, activeElems);
@@ -365,7 +365,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
 
   //
   // do test
-  std::vector<int> active = {};
+  DynamicArray<int> active = {};
   CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
 
   EXPECT_TRUE(actBdFaces.empty());
@@ -381,7 +381,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
 
   // check active nodes
   auto uniqueNodes = actBdFaces.ViewUniqueVolumeNodes();
-  std::vector<int> goldActiveNodes{};
+  DynamicArray<int> goldActiveNodes{};
   EXPECT_SPAN_EQ(uniqueNodes, goldActiveNodes);
 }
 
@@ -389,7 +389,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces1) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> active = {5, 58};
+  DynamicArray<int> active = {5, 58};
   CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
 
   EXPECT_FALSE(actBdFaces.empty());
@@ -448,22 +448,22 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
   };
 
   // now, we construct it with active set A
-  std::vector<int> activeA = {0, 1, 366, 377, 178};
+  DynamicArray<int> activeA = {0, 1, 366, 377, 178};
   CActiveBoundaryFaces actBdFaces(mesh, activeA, MakeConstSpan(tracesVec));
   testLambda(activeA, actBdFaces, /*goldCount = */ 5, /*goldIsEmpty = */ false);
 
   // and we replace the active elements active set B which are FEWER than before
-  std::vector<int> activeB = {7, 713, 680};
+  DynamicArray<int> activeB = {7, 713, 680};
   actBdFaces.Recompute(activeB, MakeConstSpan(tracesVec));
   testLambda(activeB, actBdFaces, /*goldCount = */ 3, /*goldIsEmpty = */ false);
 
   // and we replace the active elements active set C which are MORE than set B
-  std::vector<int> activeC = {33, 801, 45, 902};
+  DynamicArray<int> activeC = {33, 801, 45, 902};
   actBdFaces.Recompute(activeC, MakeConstSpan(tracesVec));
   testLambda(activeC, actBdFaces, /*goldCount = */ 4, /*goldIsEmpty = */ false);
 
   // then set empty
-  std::vector<int> activeD = {};
+  DynamicArray<int> activeD = {};
   actBdFaces.Recompute(activeD, MakeConstSpan(tracesVec));
   {
     EXPECT_TRUE(actBdFaces.empty());
@@ -479,7 +479,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
   }
 
   // and then set again non-trivial active elements
-  std::vector<int> activeE = {7, 713, 680};
+  DynamicArray<int> activeE = {7, 713, 680};
   actBdFaces.Recompute(activeE, MakeConstSpan(tracesVec));
   testLambda(activeE, actBdFaces, /*goldCount = */ 3, /*goldIsEmpty = */ false);
 }
@@ -489,7 +489,7 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> active = {0, 1, 6, 7, 8};
+  DynamicArray<int> active = {0, 1, 6, 7, 8};
   CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
 
   EXPECT_FALSE(actBdFaces.empty());
@@ -680,10 +680,10 @@ TEST(MochiDiscretization, ActiveUniqueNodes0) {
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> activeVols = {1, 4};
+  DynamicArray<int> activeVols = {1, 4};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  std::vector<int> activeTraces = {0, 7, 8};
+  DynamicArray<int> activeTraces = {0, 7, 8};
   CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
@@ -700,10 +700,10 @@ TEST(MochiDiscretization, ActiveUniqueNodes1) {
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> activeVols = {};
+  DynamicArray<int> activeVols = {};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  std::vector<int> activeTraces = {0, 7, 8};
+  DynamicArray<int> activeTraces = {0, 7, 8};
   CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
@@ -720,10 +720,10 @@ TEST(MochiDiscretization, ActiveUniqueNodes2) {
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> activeVols = {1, 4};
+  DynamicArray<int> activeVols = {1, 4};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  std::vector<int> activeTraces = {};
+  DynamicArray<int> activeTraces = {};
   CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
@@ -740,9 +740,9 @@ TEST(MochiDiscretization, ActiveUniqueNodes3) {
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
   auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
 
-  std::vector<int> activeVols = {};
+  DynamicArray<int> activeVols = {};
   CActiveVolumeElements actVolElems(mesh, activeVols);
-  std::vector<int> activeTraces = {};
+  DynamicArray<int> activeTraces = {};
   CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);

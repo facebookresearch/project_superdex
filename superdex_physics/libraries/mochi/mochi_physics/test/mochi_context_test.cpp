@@ -55,7 +55,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::test;
@@ -508,7 +507,7 @@ void MochiContextTest::TestFileCacheConcurrency(std::initializer_list<std::strin
   // These must be JSON files. HDF5 is not internally thread-safe, so there is a mutex that causes
   // all async HDF5 file requests to be serialized. That would greatly reduce the value of this
   // test.
-  std::vector<std::string> filePaths;
+  DynamicArray<std::string> filePaths;
   filePaths.reserve(paths.size());
   for (auto const path : paths) {
     filePaths.push_back(test::GetAssetPath(path));
@@ -523,8 +522,8 @@ void MochiContextTest::TestFileCacheConcurrency(std::initializer_list<std::strin
   std::mutex mutex;
   std::condition_variable cv;
   TaskSemaphore ready(kNumThreads);
-  std::vector<ResultPair> allResults;
-  std::vector<std::thread> threads;
+  DynamicArray<ResultPair> allResults;
+  DynamicArray<std::thread> threads;
 
   // Worker thread procedure
   auto threadProc = [&]() {
@@ -539,7 +538,7 @@ void MochiContextTest::TestFileCacheConcurrency(std::initializer_list<std::strin
       }
 
       // Run a batch of loads
-      std::vector<ResultPair> localResults;
+      DynamicArray<ResultPair> localResults;
       localResults.reserve(kNumLoadsPerFile * isize(filePaths));
       for (int i = 0; i < kNumLoadsPerFile; ++i) {
         for (auto const& path : filePaths) {
@@ -551,7 +550,7 @@ void MochiContextTest::TestFileCacheConcurrency(std::initializer_list<std::strin
       // Share our results at the end
       {
         std::scoped_lock lock(mutex);
-        allResults.insert(allResults.end(), localResults.begin(), localResults.end());
+        allResults.append(localResults.begin(), localResults.end());
       }
 
       // Signal the main thread.
@@ -831,7 +830,7 @@ TEST_IF_P(MOCHI_USE_HDF5, MochiContextTest, LoadShapeFromFile_Sdf) {
         EXPECT_NEAR_TOL(Real3(0.1_r, 0.2_r, 0.3_r), newSdfBounds.GetMax(), 0.01_r); // scaled bounds
 
         // Check some points on the (scaled) surface.
-        std::vector<Real3> surfacePoints(isize(kRefSurfacePoints));
+        DynamicArray<Real3> surfacePoints(isize(kRefSurfacePoints));
         for (int i = 0; i < isize(kRefSurfacePoints); ++i) {
           surfacePoints[i] = kRefSurfacePoints[i] * scale;
         }
@@ -983,7 +982,7 @@ void MochiContextTest::TestLoadShapeFromFileConcurrent(
   auto threadProc = [this, filePaths]() {
     constexpr int kNumLoads = 50;
     constexpr int kReleaseAge = 5;
-    std::vector<ShapeHandle> shapes;
+    DynamicArray<ShapeHandle> shapes;
     for (int i = 0; i < kNumLoads; ++i) {
       // Load the next shape.
       std::string_view const filePath = filePaths.begin()[i % isize(filePaths)];
@@ -1015,7 +1014,7 @@ void MochiContextTest::TestLoadShapeFromFileConcurrent(
   };
 
   constexpr int kNumThreads = 4;
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kNumThreads);
   for (int i = 0; i < kNumThreads; ++i) {
     threads.emplace_back(threadProc);
@@ -1354,7 +1353,7 @@ TEST(Context, ReleaseShapeAfterContext) {
 
 // Helper function. Call a function multiple times from multiple threads
 static void RepeatMultithreaded(Context* context, std::function<void()> const& fn, int numThreads) {
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(numThreads);
   for (int i = 0; i < numThreads; ++i) {
     threads.emplace_back([&]() {
@@ -1476,8 +1475,8 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, GetSceneWhileOtherThreadsCreateAn
   constexpr int kChurners = 2;
   constexpr int kMinChurnsPerThread = 20;
   constexpr int kMinReaderPasses = 20;
-  std::vector<Scene*> liveScenes;
-  std::vector<SceneHandle> liveHandles;
+  DynamicArray<Scene*> liveScenes;
+  DynamicArray<SceneHandle> liveHandles;
   for (int i = 0; i < kLiveScenes; ++i) {
     liveScenes.push_back(_mochiContext->CreateScene("Live"));
     liveHandles.push_back(liveScenes.back()->GetHandle());
@@ -1488,7 +1487,7 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, GetSceneWhileOtherThreadsCreateAn
   std::atomic<int> readerPasses{0};
   std::atomic<int> wrongLiveLookups{0};
   std::atomic<int> wrongChurnLookups{0};
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kReaders + kChurners);
   for (int r = 0; r < kReaders; ++r) {
     threads.emplace_back([&] {
@@ -2766,7 +2765,7 @@ TEST(Context, EnableLogChannel) {
   }
 
   // Disabled channel suppresses log callback
-  std::vector<LogChannel> received;
+  DynamicArray<LogChannel> received;
   auto prevFn = Context::GetLogCallback();
   MOCHI_DEFER(Context::SetLogCallback(prevFn));
   Context::SetLogCallback(
@@ -2788,7 +2787,7 @@ TEST(Context, EnableLogChannel) {
 
 // ExpectLoggingInScope absorbs its channel, forwards the others, then restores the callback.
 TEST(ExpectLoggingInScope, ForwardsOtherChannels) {
-  std::vector<LogChannel> received;
+  DynamicArray<LogChannel> received;
   auto prevFn = Context::GetLogCallback();
   MOCHI_DEFER(Context::SetLogCallback(prevFn));
   Context::SetLogCallback(
@@ -2800,9 +2799,9 @@ TEST(ExpectLoggingInScope, ForwardsOtherChannels) {
     MOCHI_LOG_WARNING("absorbed");
     MOCHI_LOG_ERROR("forwarded");
   }
-  EXPECT_EQ(std::vector{LogChannel::Error}, received);
+  EXPECT_EQ(DynamicArray{LogChannel::Error}, received);
   MOCHI_LOG_WARNING("restored");
-  EXPECT_EQ((std::vector{LogChannel::Error, LogChannel::Warning}), received);
+  EXPECT_EQ((DynamicArray{LogChannel::Error, LogChannel::Warning}), received);
 }
 
 // Verify GetShapeMesh returns correct volume mesh data (4 nodes/element) for a tet mesh shape.

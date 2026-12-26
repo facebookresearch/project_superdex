@@ -16,8 +16,9 @@
 
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_core/utils/dynamic_array.h>
+
 #include <string>
-#include <vector>
 
 using namespace mochi;
 
@@ -31,7 +32,7 @@ TEST_F(SceneCallback, PrePostStepCallbacks) {
   EXPECT_FALSE(CallbackHandle{}.IsValid());
 
   // Register some post-step and post-step callbacks
-  std::vector<CallbackHandle> handles;
+  DynamicArray<CallbackHandle> handles;
   handles.reserve(6);
   handles.push_back(_scene->RegisterPostStepCallback("Callback A", [&](auto const& step) {
     EXPECT_EQ(_scene, step.scene);
@@ -143,7 +144,7 @@ static void TestCallbackPriorityOrder(
   std::string log;
 
   // Register several callbacks with various priority settings
-  std::vector<CallbackHandle> handles;
+  DynamicArray<CallbackHandle> handles;
   handles.reserve(6);
   handles.push_back(registerCallback([&](StepInfo const&) { log += "A"; }, 100));
   handles.push_back(registerCallback([&](StepInfo const&) { log += "B"; }, 10));

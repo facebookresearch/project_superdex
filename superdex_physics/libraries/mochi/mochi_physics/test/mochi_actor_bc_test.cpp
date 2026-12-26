@@ -21,6 +21,7 @@
 #include "mochi_physics_test_fixture.h"
 #include "mochi_test_scene_builders.h"
 
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_ecs.h>
@@ -30,7 +31,6 @@
 #include <limits>
 #include <numeric>
 #include <string>
-#include <vector>
 
 using namespace mochi;
 
@@ -446,11 +446,11 @@ TEST_F(MochiActorBC, SoftNodeTranslation) {
   auto shape = actor->GetReferenceShape(test::ExpectOK{});
   auto const& mesh = _mochiContext->GetShapeMesh(shape, test::ExpectOK{});
   int const numNodes = mesh.GetNumNodes();
-  std::vector<int> nodeIndices(numNodes);
+  DynamicArray<int> nodeIndices(numNodes);
   std::iota(nodeIndices.begin(), nodeIndices.end(), 0);
-  std::vector<int> dofIndices(numNodes * 3);
+  DynamicArray<int> dofIndices(numNodes * 3);
   std::iota(dofIndices.begin(), dofIndices.end(), 0);
-  std::vector<Real3> startingWorldPositions(numNodes);
+  DynamicArray<Real3> startingWorldPositions(numNodes);
   for (int i = 0; i < numNodes; ++i) {
     auto pt = Load<3, Vec4r>(&mesh.coordinates[3 * i]);
     startingWorldPositions[i] = ToReal3(params.worldFromLocal.TransformPoint(pt));
@@ -519,7 +519,7 @@ TEST_F(MochiActorBC, SoftNodeTranslation) {
 
   // Get the updated world-space positions
   auto newLocalPositions = Unflatten<Real3 const>(actor->GetNodePositionsLocal(test::ExpectOK{}));
-  std::vector<Real3> newWorldPositions(newLocalPositions.size());
+  DynamicArray<Real3> newWorldPositions(newLocalPositions.size());
   for (int i = 0; i < isize(newLocalPositions); ++i) {
     newWorldPositions[i] = params.worldFromLocal.TransformPoint(newLocalPositions[i]);
   }
@@ -591,7 +591,7 @@ TEST_F(MochiActorBC, AddBoundaryConditionConstrainedNodesAtRest) {
     }
 
     auto localPositions = Unflatten<Real3 const>(actor->GetNodePositionsLocal(test::ExpectOK{}));
-    std::vector<Real3> worldPositions(localPositions.size());
+    DynamicArray<Real3> worldPositions(localPositions.size());
     for (int i = 0; i < isize(localPositions); ++i) {
       worldPositions[i] = params.worldFromLocal.TransformPoint(localPositions[i]);
     }

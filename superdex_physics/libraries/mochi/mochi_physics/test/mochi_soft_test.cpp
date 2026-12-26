@@ -37,7 +37,6 @@
 #include <string>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -69,8 +68,8 @@ class MochiSoftActorScene : public test::MochiSceneTestBase {
   ColumnVector<real> _predPos;
   ColumnVector<real> _currVel;
   TransformRT _transform;
-  std::vector<Real3> _coords;
-  std::vector<Int4> _connect;
+  DynamicArray<Real3> _coords;
+  DynamicArray<Int4> _connect;
 
   ContactDetectionParams _collParams;
   ContactDetectionResult _collResult;

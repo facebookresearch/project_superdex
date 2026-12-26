@@ -20,11 +20,11 @@
 #include <gtest/gtest.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/mochi_physics_capi.generated.h>
 #include <mochi_physics/src/mochi_scene.h>
 
 #include <cmath>
-#include <vector>
 
 using namespace mochi;
 
@@ -41,7 +41,7 @@ using namespace mochi;
 
 // Helper functions for creating test meshes
 namespace {
-std::vector<MochiReal> CreateSmallCubeTetMeshCoords() {
+DynamicArray<MochiReal> CreateSmallCubeTetMeshCoords() {
   return {
       -0.1f, -0.1f, -0.1f, // 0
       +0.1f, -0.1f, -0.1f, // 1
@@ -54,7 +54,7 @@ std::vector<MochiReal> CreateSmallCubeTetMeshCoords() {
   };
 }
 
-std::vector<int> CreateSmallCubeTetMeshConnectivity() {
+DynamicArray<int> CreateSmallCubeTetMeshConnectivity() {
   return {
       0, 1, 2, 4, // corner vert 0
       6, 7, 4, 2, // corner vert 6

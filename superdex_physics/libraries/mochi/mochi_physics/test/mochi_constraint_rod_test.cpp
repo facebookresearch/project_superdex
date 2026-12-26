@@ -22,6 +22,7 @@
 #include <array>
 #include <limits>
 #include <utility>
+#include <vector>
 
 using namespace mochi;
 using namespace mochi::test;

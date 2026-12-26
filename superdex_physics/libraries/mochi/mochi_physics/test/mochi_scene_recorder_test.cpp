@@ -18,6 +18,7 @@
 #include "mochi_test_scene_builders.h"
 
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_capture.h>
@@ -882,7 +883,7 @@ static void TestPoseController(Context* mochiContext, IntegrationMethod integrat
     Actor* agentFrom = restoreT.actorFrom;
     Actor* agentTo = restoreT.actorTo;
 
-    std::vector<real> target(agentFrom->GetNumDofs());
+    DynamicArray<real> target(agentFrom->GetNumDofs());
 
     auto applyTargetAndAdvance = [&](Scene* scene, Actor* agent, int stepBegin, int stepEnd) {
       for (int i = stepBegin; i < stepEnd; ++i) {

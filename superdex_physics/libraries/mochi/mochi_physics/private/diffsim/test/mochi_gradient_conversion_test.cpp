@@ -18,6 +18,7 @@
 
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_physics/diffsim/mochi_gradient_conversion.h>
 #include <mochi_physics/mochi_physics.h>
@@ -27,7 +28,6 @@
 #include <gtest/gtest.h>
 
 #include <array>
-#include <vector>
 
 // These tests exercise the differentiable-simulation gradient-conversion utilities declared in
 // <mochi_physics/diffsim/mochi_gradient_conversion.h>. They live in the dedicated differentiable
@@ -124,7 +124,7 @@ static void Compare(MatrixView<real const> a, MatrixView<real const> b, real tol
 }
 
 namespace {
-std::array<std::vector<ArticulatedJointType>, 7> const kBodies = {
+std::array<DynamicArray<ArticulatedJointType>, 7> const kBodies = {
     {{ArticulatedJointType::Spherical},
      {ArticulatedJointType::Free},
      {ArticulatedJointType::Free, ArticulatedJointType::Revolute},
@@ -182,8 +182,8 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
         GetRegistry().get<CArticulatedBodyShape const>(GetEntity(actor)).shape->GetJointsData();
 
     auto rng = RandomGenerator(42);
-    std::vector<real> pose(numDofs);
-    std::vector<real> weights(numDofs);
+    DynamicArray<real> pose(numDofs);
+    DynamicArray<real> weights(numDofs);
     SetRandom(rng, -0.5_r, 0.5_r, MakeSpan(pose));
     SetRandom(rng, -1_r, 1_r, MakeSpan(weights));
     for (int joint = 0; joint < isize(joints); ++joint) {
@@ -203,8 +203,8 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
 
     ColumnVector<real> gradRegularFD(numDofs);
     ColumnVector<real> gradLieFD(numDofs);
-    std::vector<real> poseNew(numDofs);
-    std::vector<real> delta(numDofs, 0_r);
+    DynamicArray<real> poseNew(numDofs);
+    DynamicArray<real> delta(numDofs, 0_r);
     for (int i = 0; i < numDofs; ++i) {
       auto evalMerit = [&](real eps, bool useLieFD) {
         if (useLieFD) {
