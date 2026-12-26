@@ -29,8 +29,12 @@ using namespace mochi::mesh;
 
 namespace {
 
-// Converts a mesh to the neutral wire type and serializes it into @p writer.
+// Converts a triangle mesh to the neutral wire type and serializes it into @p writer.
 void WriteMesh(MeshDataView const& mesh, cli::PayloadWriter& writer, Error& error) {
+  MOCHI_ERROR_IF(
+      mesh.nodesPerElement != 3,
+      error,
+      "Input mesh must be a triangle mesh (nodesPerElement == 3).");
   cli::MeshData const cliMesh = cli_adapter::ToCliMeshData(mesh, error);
   MOCHI_ERROR_RETURN(error);
   writer.WriteMeshData(cliMesh);

@@ -65,3 +65,17 @@ TEST(CleanupMesh, KeepsEveryVertexWithoutAlmostDegenerateRemoval) {
   EXPECT_EQ(cleaned.GetNumNodes(), 5);
   EXPECT_EQ(cleaned.GetNumElements(), 3);
 }
+
+TEST(StepMeshStages, RejectTetrahedralMeshes) {
+  MeshData const triangles = SquareWithNeedle();
+  MeshData tets;
+  tets.nodesPerElement = 4;
+  tets.coordinates = {0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 1_r, 1_r, 1_r};
+  tets.connectivity = {0, 1, 2, 3, 1, 2, 3, 4};
+
+  (void)CleanupMesh(tets, {}, ExpectNotOK{});
+  (void)CloseMesh(tets, {}, ExpectNotOK{});
+  (void)EdgeSwapMesh(tets, triangles, {}, ExpectNotOK{});
+  (void)EdgeSwapMesh(triangles, tets, {}, ExpectNotOK{});
+  (void)DecimateMesh(tets, {}, ExpectNotOK{});
+}
