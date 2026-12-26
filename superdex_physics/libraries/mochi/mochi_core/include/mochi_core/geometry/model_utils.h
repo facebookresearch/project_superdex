@@ -443,9 +443,9 @@ void BakeSdf(ModelData& data, GridSdfParams const& params, Error& error);
  * frame.
  *
  * @param[in] tetMesh Tetrahedral mesh (nodesPerElement == 4) to embed into.
- * @param[in,out] outMesh Mesh to embed; must have coordinates. On success, its skinning is
+ * @param[in,out] outMesh Mesh to embed; must have elements. On success, its skinning is
  * populated.
- * @param[in,out] error Set if either mesh is invalid or @p tetMesh has no elements.
+ * @param[in,out] error Set if either mesh is invalid.
  */
 void EmbedInTetrahedralMesh(MeshDataView const& tetMesh, MeshData& outMesh, Error& error);
 
@@ -484,7 +484,7 @@ void EmbedInTetrahedralMesh(MeshDataView const& tetMesh, MeshData& outMesh, Erro
  *            values blend more widely, with more volume loss at bends. Must be at least 1.
  * @param[in] maxWeightsPerNode Most elements any node binds to, e.g. near a bend's center of
  *            curvature. Must exceed @p nominalWeightsPerNode.
- * @param[in,out] outMesh Mesh to skin; must have coordinates. On success, its skinning is
+ * @param[in,out] outMesh Mesh to skin; must have elements. On success, its skinning is
  *                populated, with indices referring to polyline elements.
  * @param[in,out] error Set if any input is invalid or a point-to-element distance is not finite.
  */

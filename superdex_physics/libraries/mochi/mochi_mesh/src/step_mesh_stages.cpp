@@ -77,7 +77,14 @@ MeshUnionResult mochi::mesh::UnionMeshes(
   std::vector<cli::MeshData> cliMeshes;
   cliMeshes.reserve(meshes.size());
   for (MeshDataView const& mesh : meshes) {
-    cliMeshes.push_back(cli_adapter::ToCliMeshData(mesh, error));
+    MOCHI_ERROR_IF(
+        mesh.nodesPerElement != 3,
+        error,
+        "Input meshes must be triangle meshes (nodesPerElement == 3).");
+
+    if (!mesh.connectivity.empty()) {
+      cliMeshes.push_back(cli_adapter::ToCliMeshData(mesh, error));
+    }
   }
   MOCHI_ERROR_RETURN(error, {});
   cli::PayloadWriter writer;

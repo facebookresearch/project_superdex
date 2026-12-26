@@ -492,6 +492,7 @@ static void ValidateMesh(MeshDataView const& data, int numSkinningSources, Error
         (isize(data.connectivity) % data.nodesPerElement) != 0,
         error,
         "Mesh connectivity array length must be a multiple of the element size (example: 3 indices per triangle).");
+    MOCHI_ERROR_IF(data.GetNumElements() == 0, error, "Mesh must have at least one element.");
     if (!data.connectivity.empty()) {
       auto const [minIdx, maxIdx] = MinMax(MakeConstSpan(data.connectivity));
       MOCHI_ERROR_IF(
@@ -1605,7 +1606,6 @@ void mochi::model::EmbedInTetrahedralMesh(
       tetMesh.nodesPerElement == 4,
       error,
       "EmbedInTetrahedralMesh requires a tetrahedral mesh to embed into.");
-  MOCHI_ERROR_IF(tetMesh.connectivity.empty(), error, "Tetrahedral mesh has no elements.");
   MOCHI_ERROR_RETURN(error);
   // Any existing skinning is about to be replaced, so it need not match the current nodes.
   MeshDataView meshWithoutSkinning = outMesh;

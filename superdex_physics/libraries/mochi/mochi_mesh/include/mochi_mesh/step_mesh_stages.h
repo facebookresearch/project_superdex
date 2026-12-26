@@ -89,7 +89,7 @@ struct MeshUnionResult {
 /// @details Each input is repaired and hole-filled first; one still open or self-intersecting is
 /// alpha-wrapped on its own, and one enclosing no volume is dropped.
 ///
-/// @param[in] meshes Input triangle meshes, in a shared frame. Empty meshes are ignored.
+/// @param[in] meshes Input triangle meshes, in a shared frame. Those without triangles are ignored.
 /// @param[in] params Union parameters.
 /// @param[in,out] error Error status.
 /// @return The union; its mesh is empty on error.

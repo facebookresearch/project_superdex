@@ -437,8 +437,11 @@ TEST(ModelUtils, Validate_PolylineMesh_Coordinates) {
   ModelData model;
   model.mesh = MeshData{};
   model.mesh->nodesPerElement = 2;
+  EXPECT_EQ(0, model.mesh->GetNumElements()); // No nodes yet
+  EXPECT_EQ(0, MeshDataView{*model.mesh}.GetNumElements());
   model.mesh->coordinates =
       DynamicArray<real>{0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.2, 0.0, 0.0, 0.3, 0.0, 0.0};
+  EXPECT_EQ(3, model.mesh->GetNumElements());
   model::Validate(model, test::ExpectOK{}); // Starts valid
 
   // Each element (line segment) must have non-zero length.
@@ -470,9 +473,10 @@ static void TestValidateMeshConnectivity(ModelData const& model, MeshData& mesh)
   model::Validate(model, test::ExpectOK{}); // Valid again
 
   // Now modify nodesPerElement
-  mesh.nodesPerElement++;
-  model::Validate(model, test::ExpectNotOK{}); // connectivity array not a multiple of this value
-  mesh.nodesPerElement--;
+  int const prevNodesPerElement = mesh.nodesPerElement;
+  mesh.nodesPerElement = 5;
+  model::Validate(model, test::ExpectNotOK{}); // Must be 2, 3 or 4
+  mesh.nodesPerElement = prevNodesPerElement; // Restore
   model::Validate(model, test::ExpectOK{}); // Valid again
 
   // Any of these out-of-bounds node indices should fail validation
@@ -486,11 +490,20 @@ static void TestValidateMeshConnectivity(ModelData const& model, MeshData& mesh)
       model::Validate(model, test::ExpectOK{}); // Valid again
     }
   }
+
+  // There must be at least one element
+  DynamicArray<int> const prevConnectivity = mesh.connectivity;
+  mesh.connectivity.clear();
+  model::Validate(model, test::ExpectNotOK{});
+  mesh.connectivity = prevConnectivity; // Restore
+  model::Validate(model, test::ExpectOK{}); // Valid again
 }
 
 TEST(ModelUtils, Validate_Mesh_Connectivity) {
-  ModelData model = model::LoadFromBytes(kTetMeshCubeJson, test::ExpectOK{});
-  TestValidateMeshConnectivity(model, *model.mesh);
+  for (std::string_view const json : {kTetMeshCubeJson, kTriMeshCubeJson}) {
+    ModelData model = model::LoadFromBytes(json, test::ExpectOK{});
+    TestValidateMeshConnectivity(model, *model.mesh);
+  }
 }
 
 TEST(ModelUtils, Validate_PolylineMesh_Connectivity) {
@@ -2905,14 +2918,11 @@ TEST(ModelUtils, ReorderForLocality_ExactOrders) {
   // A unit tet on the origin and the unit points of x, y and z, whose nodes are 0, 3, 2, 1 in
   // coordinate order. They all have degree 3, so RCM searches from 0, then from 3, the first node
   // of the last level, with as many levels, numbers the tet 3, 0, 2, 1 and reverses that order to
-  // 1, 2, 0, 3, which gives connectivity 2, 0, 1, 3. Without elements, each node is its own
-  // component, so the order is reverse coordinate order.
+  // 1, 2, 0, 3, which gives connectivity 2, 0, 1, 3.
   MeshData unitTet;
   unitTet.nodesPerElement = 4;
   unitTet.coordinates = {0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r};
   unitTet.connectivity = {0, 1, 2, 3};
-  MeshData noElements = unitTet;
-  noElements.connectivity.clear();
 
   struct Case {
     MeshData mesh;
@@ -2921,8 +2931,7 @@ TEST(ModelUtils, ReorderForLocality_ExactOrders) {
   for (Case const& testCase :
        {Case{.mesh = split, .oldFromNew = splitOrder},
         Case{.mesh = swappedSplit, .oldFromNew = splitOrder},
-        Case{.mesh = unitTet, .oldFromNew = {1, 2, 0, 3}},
-        Case{.mesh = noElements, .oldFromNew = {1, 2, 3, 0}}}) {
+        Case{.mesh = unitTet, .oldFromNew = {1, 2, 0, 3}}}) {
     // Tag the nodes with their input indices by their skinning, which tells coincident nodes apart,
     // so that the reordered tags must match the returned order.
     MeshData tagged = testCase.mesh;
@@ -2960,6 +2969,8 @@ TEST(ModelUtils, ReorderForLocality_LeavesPolylinesAndInvalidMeshesUnchanged) {
   MeshData const tets = *MakeUnitCubeTetModel().mesh;
   MeshData outOfRangeNode = tets;
   outOfRangeNode.connectivity[0] = tets.GetNumNodes();
+  MeshData noElements = tets;
+  noElements.connectivity.clear();
 
   // Valid polylines are left as they are, so their nodes keep their indices. Invalid meshes,
   // polylines included, are reported, and a call with an error already set returns without changes.
@@ -2974,6 +2985,7 @@ TEST(ModelUtils, ReorderForLocality_LeavesPolylinesAndInvalidMeshesUnchanged) {
        {Case{.mesh = polyline, .isOK = true, .oldFromNew = {0, 1, 2}},
         Case{.mesh = nonSequentialPolyline},
         Case{.mesh = outOfRangeNode},
+        Case{.mesh = noElements},
         Case{.mesh = tets, .hasPriorError = true}}) {
     MeshData mesh = testCase.mesh;
     Error error;

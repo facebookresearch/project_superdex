@@ -119,6 +119,21 @@ TEST(MeshUnionTest, DisjointBoxesKeepBothVolumes) {
   EXPECT_NEAR(Volume(result.mesh), 2_r, 1e-4_r);
 }
 
+TEST(MeshUnionTest, IgnoresTriangleMeshesWithoutTriangles) {
+  std::vector<MeshData> meshes = {CreateCubeTriMesh(), CreateCubeTriMesh()};
+  meshes[0].connectivity.clear();
+  MeshUnionResult const result = Union(meshes, {});
+  EXPECT_FALSE(result.usedFallback);
+  EXPECT_NEAR(Volume(result.mesh), 1_r, 1e-4_r);
+
+  // Polylines and tetrahedral meshes are rejected, even without a connectivity array
+  for (int const nodesPerElement : {2, 4}) {
+    meshes[0].nodesPerElement = nodesPerElement;
+    std::vector<MeshDataView> const views(meshes.begin(), meshes.end());
+    (void)UnionMeshes(MakeConstSpan(views), {}, ExpectNotOK{});
+  }
+}
+
 TEST(MeshUnionTest, HoleFillingClosesAnOpenInput) {
   MeshUnionResult const result = Union({CreateCubeTriMeshWithHole()}, {});
   EXPECT_FALSE(result.usedFallback);

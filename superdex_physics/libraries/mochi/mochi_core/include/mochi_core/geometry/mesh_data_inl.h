@@ -49,6 +49,9 @@ inline int MeshData::GetNumNodes() const {
 }
 
 inline int MeshData::GetNumElements() const {
+  if (connectivity.empty() && (nodesPerElement == 2)) {
+    return Max(0, GetNumNodes() - 1); // An open polyline can omit the connectivity
+  }
   return (!connectivity.empty() && (nodesPerElement > 0)) ? isize(connectivity) / nodesPerElement
                                                           : 0;
 }
@@ -63,6 +66,9 @@ inline int MeshDataView::GetNumNodes() const {
 }
 
 inline int MeshDataView::GetNumElements() const {
+  if (connectivity.empty() && (nodesPerElement == 2)) {
+    return Max(0, GetNumNodes() - 1); // An open polyline can omit the connectivity
+  }
   return (!connectivity.empty() && (nodesPerElement > 0)) ? isize(connectivity) / nodesPerElement
                                                           : 0;
 }
