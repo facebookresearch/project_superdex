@@ -17,8 +17,7 @@
 #include <mochi_core/linear_algebra/block_one_d_view.h>
 #include <mochi_core/linear_algebra/block_view_vector.h>
 #include <mochi_core/test/mochi_test_helpers.h>
-
-#include <vector>
+#include <mochi_core/utils/dynamic_array.h>
 
 using namespace mochi;
 
@@ -29,7 +28,7 @@ using namespace mochi;
 TEST(BlockRowView, Dimensions) {
   constexpr int nRow = 3;
   int nCol = 9; // nCol must be a multiple of nrow
-  std::vector<real> values(nRow * nCol);
+  DynamicArray<real> values(nRow * nCol);
   for (int i = 0; i < nRow; ++i) {
     for (int j = 0; j < nCol; ++j) {
       values[j + i * nCol] = real(i + j + 1);
@@ -53,7 +52,7 @@ void BlockRowColView_Data_Test() {
   constexpr int nCol = kByRow ? kLeadDim : kBlockSize;
   constexpr int kColStride = kByRow ? 1 : kLeadDim;
   constexpr int kRowStride = kByRow ? kLeadDim : 1;
-  std::vector<real> values(nRow * nCol);
+  DynamicArray<real> values(nRow * nCol);
   for (int r = 0; r < nRow; ++r) {
     for (int c = 0; c < nCol; ++c) {
       values[c * kColStride + r * kRowStride] = static_cast<real>(r + c + 1);
@@ -92,7 +91,7 @@ TEST(BlockRowColView, Values) {
 TEST(BlockRowView, Values) {
   constexpr int nRow = 3;
   int nCol = 9; // nCol must be a multiple of nrow
-  std::vector<real> values(nRow * nCol);
+  DynamicArray<real> values(nRow * nCol);
   for (int i = 0; i < nRow; ++i) {
     for (int j = 0; j < nCol; ++j) {
       values[j + i * nCol] = real(i + j + 1);
@@ -180,7 +179,7 @@ TEST(BlockRowView, Values) {
 TEST(BlockViewVector, Dimension) {
   constexpr int kBlockSize = 3;
   int nRows = kBlockSize * 4;
-  std::vector<real> values(nRows);
+  DynamicArray<real> values(nRows);
   for (int i = 0; i < nRows; ++i) {
     values[i] = i + 1;
   }
@@ -191,7 +190,7 @@ TEST(BlockViewVector, Dimension) {
 TEST(BlockViewVector, Values) {
   constexpr int kBlockSize = 3;
   int nRows = kBlockSize * 4;
-  std::vector<real> values(nRows);
+  DynamicArray<real> values(nRows);
   for (int i = 0; i < nRows; ++i) {
     values[i] = i + 1;
   }

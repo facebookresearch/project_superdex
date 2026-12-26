@@ -363,7 +363,7 @@ template <bool kSingleThreaded>
 static void TestArrayTransformPoints() {
   // Generate several arbitrary points
   int constexpr kNumPoints = 101;
-  std::vector<Real3> points;
+  DynamicArray<Real3> points;
   points.resize(kNumPoints);
   for (int i = 0; i < kNumPoints; ++i) {
     points[i] = Real3{(real)(i % 7), -1.23_r * (real)(i % 13), 2.34_r * (real)(i % 19)};
@@ -390,14 +390,14 @@ static void TestArrayTransformPoints() {
 
   // zero points
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     ArrayTransformPoints<kSingleThreaded>(
         MakeSpan(results), Span<Real3 const>{points.data(), 0}, transform); // don't crash
   }
 
   // 1 point
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(2);
     results[1] = sentinel;
     ArrayTransformPoints<kSingleThreaded>(
@@ -408,7 +408,7 @@ static void TestArrayTransformPoints() {
 
   // many points
   for (size_t count = 1; count < points.size(); ++count) {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(count + 1, sentinel);
     ArrayTransformPoints<kSingleThreaded>(
         Span<Real3>{results.data(), count}, Span<Real3 const>{points.data(), count}, transform);
@@ -418,7 +418,7 @@ static void TestArrayTransformPoints() {
 
   // in-place
   {
-    std::vector<Real3> results = points;
+    DynamicArray<Real3> results = points;
     ArrayTransformPoints<kSingleThreaded>(
         Span<Real3>{results}, Span<Real3 const>{results}, transform);
     expectResults(results, isize(points));
@@ -434,14 +434,14 @@ template <bool kSingleThreaded>
 static void TestArrayTransformDisplacements() {
   // Generate several arbitrary displacements
   int constexpr kNumPoints = 101;
-  std::vector<Real3> displacements;
+  DynamicArray<Real3> displacements;
   displacements.resize(kNumPoints);
   for (int i = 0; i < kNumPoints; ++i) {
     displacements[i] = Real3{(real)(i % 7), -1.23_r * (real)(i % 13), 2.34_r * (real)(i % 19)};
   }
 
   // Generate an equal number of arbitrary coordinates (our reference mesh)
-  std::vector<Real3> refCoords;
+  DynamicArray<Real3> refCoords;
   refCoords.resize(kNumPoints);
   for (int i = 0; i < kNumPoints; ++i) {
     refCoords[i] = Real3{(real)(i % 9), 1.45_r * (real)(i % 27), -2.56_r * (real)(i % 31)};
@@ -470,7 +470,7 @@ static void TestArrayTransformDisplacements() {
 
   // zero points
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     ArrayTransformDisplacements<kSingleThreaded>(
         Span<Real3>{results},
         Span<Real3 const>{displacements.data(), 0},
@@ -480,7 +480,7 @@ static void TestArrayTransformDisplacements() {
 
   // 1 point
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(2);
     results[1] = sentinel;
     ArrayTransformDisplacements<kSingleThreaded>(
@@ -494,7 +494,7 @@ static void TestArrayTransformDisplacements() {
 
   // many points
   for (size_t count = 1; count < displacements.size(); ++count) {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(count + 1, sentinel);
     ArrayTransformDisplacements<kSingleThreaded>(
         Span<Real3>{results.data(), count},
@@ -507,7 +507,7 @@ static void TestArrayTransformDisplacements() {
 
   // in-place
   {
-    std::vector<Real3> results = displacements;
+    DynamicArray<Real3> results = displacements;
     ArrayTransformDisplacements<kSingleThreaded>(
         Span<Real3>{results}, Span<Real3 const>{results}, Span<Real3 const>{refCoords}, transform);
     expectResults(results, isize(displacements));
@@ -523,7 +523,7 @@ template <bool kSingleThreaded>
 static void TestArrayRotateVectors() {
   // Generate several arbitrary points
   int constexpr kNumPoints = 101;
-  std::vector<Real3> points;
+  DynamicArray<Real3> points;
   points.resize(kNumPoints);
   for (int i = 0; i < kNumPoints; ++i) {
     points[i] = Real3{(real)(i % 7), -1.23_r * (real)(i % 13), 2.34_r * (real)(i % 19)};
@@ -547,14 +547,14 @@ static void TestArrayRotateVectors() {
 
   // zero points
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     ArrayRotateVectors<kSingleThreaded>(
         Span<Real3>{results}, Span<Real3 const>{points.data(), 0}, rotation); // don't crash
   }
 
   // 1 point
   {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(2);
     results[1] = sentinel;
     ArrayRotateVectors<kSingleThreaded>(
@@ -565,7 +565,7 @@ static void TestArrayRotateVectors() {
 
   // many points
   for (size_t count = 1; count < points.size(); ++count) {
-    std::vector<Real3> results;
+    DynamicArray<Real3> results;
     results.resize(count + 1, sentinel);
     ArrayRotateVectors<kSingleThreaded>(
         Span<Real3>{results.data(), count}, Span<Real3 const>{points.data(), count}, rotation);
@@ -575,7 +575,7 @@ static void TestArrayRotateVectors() {
 
   // in-place
   {
-    std::vector<Real3> results = points;
+    DynamicArray<Real3> results = points;
     ArrayRotateVectors<kSingleThreaded>(Span<Real3>{results}, Span<Real3 const>{results}, rotation);
     expectResults(results, isize(points));
   }
@@ -725,7 +725,7 @@ TEST(ArrayUtils, MinMax) {
 
 TEST(ArrayUtils, MaxAbs) {
   for (int sz : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 31, 32, 33}) {
-    std::vector<real> vec(sz, 0_r);
+    DynamicArray<real> vec(sz, 0_r);
     EXPECT_EQ(0_r, MaxAbs(MakeConstSpan(vec)));
     for (int i = 0; i < sz; ++i) {
       for (int j = 0; j < sz; ++j) {
@@ -754,7 +754,7 @@ static void TestMaxPackedVector3Norm() {
   int constexpr kMaxCount = 129;
   std::mt19937 rng(123);
   std::uniform_real_distribution<real> dist(-1_r, 1_r);
-  std::vector<real> values;
+  DynamicArray<real> values;
   for (int count = 0; count <= kMaxCount; ++count) {
     values.resize(count * kStride);
     for (int i = 0; i < count * kStride; ++i) {
@@ -763,7 +763,7 @@ static void TestMaxPackedVector3Norm() {
     }
     // Make each point the largest in turn, so every SIMD lane, including tail lanes, is checked.
     for (int iMax = 0; iMax < count; ++iMax) {
-      std::vector<real> modified = values;
+      DynamicArray<real> modified = values;
       modified[iMax * kStride + 0] = 2_r;
       modified[iMax * kStride + 1] = -3_r;
       modified[iMax * kStride + 2] = 6_r;
@@ -804,42 +804,42 @@ TEST(ArrayUtils, HSum) {
 TEST(ArrayUtils, ArgSort) {
   {
     // Already sorted array
-    std::vector<int> data = {1, 2, 3, 4, 5};
+    DynamicArray<int> data = {1, 2, 3, 4, 5};
     auto result = ArgSort(MakeConstSpan(data));
-    EXPECT_SPAN_EQ(result, (std::vector<size_t>{0, 1, 2, 3, 4}));
+    EXPECT_SPAN_EQ(result, (DynamicArray<size_t>{0, 1, 2, 3, 4}));
   }
 
   {
     // Reverse sorted array
-    std::vector<int> data = {5, 4, 3, 2, 1};
+    DynamicArray<int> data = {5, 4, 3, 2, 1};
     auto result = ArgSort(MakeConstSpan(data));
-    EXPECT_SPAN_EQ(result, (std::vector<size_t>{4, 3, 2, 1, 0}));
+    EXPECT_SPAN_EQ(result, (DynamicArray<size_t>{4, 3, 2, 1, 0}));
   }
 
   {
     // Array with negative numbers
-    std::vector<int> data = {-10, 0, 5, -3, 2};
+    DynamicArray<int> data = {-10, 0, 5, -3, 2};
     auto result = ArgSort(MakeConstSpan(data));
-    EXPECT_SPAN_EQ(result, (std::vector<size_t>{0, 3, 1, 4, 2}));
+    EXPECT_SPAN_EQ(result, (DynamicArray<size_t>{0, 3, 1, 4, 2}));
   }
 
   {
     // Empty array
-    std::vector<int> data = {};
+    DynamicArray<int> data = {};
     auto result = ArgSort(MakeConstSpan(data));
     EXPECT_TRUE(result.empty());
   }
 
   {
     // Single-element array
-    std::vector<int> data = {42};
+    DynamicArray<int> data = {42};
     auto result = ArgSort(MakeConstSpan(data));
-    EXPECT_SPAN_EQ(result, (std::vector<size_t>{0}));
+    EXPECT_SPAN_EQ(result, (DynamicArray<size_t>{0}));
   }
 
   {
     // Large randomly shuffled array
-    std::vector<int> data(100000);
+    DynamicArray<int> data(100000);
     std::iota(data.begin(), data.end(), 0);
     std::mt19937 rng(42); // Fixed seed for reproducibility
     std::shuffle(data.begin(), data.end(), rng);
@@ -848,7 +848,7 @@ TEST(ArrayUtils, ArgSort) {
 
     // Reconstruct the data in sorted order using argsort result
     // This should yield a sorted sequence from the shuffled input
-    std::vector<int> sorted;
+    DynamicArray<int> sorted;
     sorted.reserve(data.size());
     for (auto idx : result) {
       sorted.push_back(data[idx]);
@@ -856,7 +856,7 @@ TEST(ArrayUtils, ArgSort) {
     EXPECT_TRUE(std::ranges::is_sorted(sorted));
 
     // Check that result is a valid permutation: no duplicates or missing indices
-    std::vector<size_t> expected(result.size());
+    DynamicArray<size_t> expected(result.size());
     std::iota(expected.begin(), expected.end(), 0);
     std::ranges::sort(result);
     EXPECT_SPAN_EQ(result, expected);
@@ -865,7 +865,7 @@ TEST(ArrayUtils, ArgSort) {
 
 TEST(ArrayUtils, InversePermutation) {
   std::vector<int> const perm = {2, 0, 3, 1};
-  EXPECT_SPAN_EQ(InversePermutation(perm), (std::vector<int>{1, 3, 0, 2}));
+  EXPECT_SPAN_EQ(InversePermutation(perm), (DynamicArray<int>{1, 3, 0, 2}));
   EXPECT_TRUE(InversePermutation({}).empty());
 }
 

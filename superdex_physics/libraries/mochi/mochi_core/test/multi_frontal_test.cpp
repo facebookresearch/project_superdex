@@ -31,6 +31,7 @@
 #include <mochi_core/linear_algebra/multi_frontal/truncated_tree.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -163,7 +164,7 @@ namespace {
 void TestMultifrontal(int elemsPerSide) {
   auto [graph, order, position, eTree] = MakeMFStructure(elemsPerSide);
   size_t count = 0;
-  std::vector<bool> isUsed((elemsPerSide + 1) * (elemsPerSide + 1), false);
+  DynamicArray<bool> isUsed((elemsPerSide + 1) * (elemsPerSide + 1), false);
   for (auto n : order) {
     if (!isUsed[n]) {
       ++count;
@@ -236,7 +237,7 @@ void TestMultifrontal(int elemsPerSide) {
 template <typename Scalar, size_t kColumnBlock, bool kPackSmall>
 void TestFront(size_t numDofs) {
   using Fr = Front<kColumnBlock, kPackSmall>;
-  std::vector<Scalar> values(Fr::StorageSize(numDofs));
+  DynamicArray<Scalar> values(Fr::StorageSize(numDofs));
   auto v = values.data();
   auto vEnd = v + values.size();
   Fr front(vEnd, numDofs);
@@ -281,7 +282,7 @@ void TestFront(size_t numDofs) {
 template <typename Scalar, size_t kColumnBlock, size_t kNodeSize>
 void TestStairs(size_t rows, size_t columns) {
   auto sz = StairMatrixSize(rows, columns, kColumnBlock);
-  std::vector<Scalar> v(sz, Scalar{-1});
+  DynamicArray<Scalar> v(sz, Scalar{-1});
   StairMatrixView<Scalar, kColumnBlock> mat(v.data(), rows, columns);
   Scalar* last_end = &v[0];
   for (auto ndCol : mat.template NodalColumns<kNodeSize>()) {
@@ -400,7 +401,7 @@ void TestAssembly(int elemsPerSide) {
   frontStack.PopFront(sn);
   auto childFrontIndices = eTree.LowerIndices(sn);
   // Fill the child front with data:
-  std::vector<bool> isInChild(eTree.NumNodes(), false);
+  DynamicArray<bool> isInChild(eTree.NumNodes(), false);
   auto fillFront = [&isInChild](auto& childFront, auto const& childFrontIndices, auto&& value) {
     for (int ndIdx = 0; auto nodeCol : childFront.template NodalColumns<Scalar, kNodeSize>()) {
       isInChild[childFrontIndices[ndIdx]] = true;
@@ -463,7 +464,7 @@ void TestAssembly(int elemsPerSide) {
   };
   checkValues(value);
 
-  std::vector<Scalar> buffer(frontSpace.size());
+  DynamicArray<Scalar> buffer(frontSpace.size());
   auto nonOverlappingChildFront =
       Front<kColumnBlock>(buffer.data() + buffer.size(), childL.Rows() - childL.Cols());
   fillFront(nonOverlappingChildFront, childFrontIndices, [](int r, int c) {
@@ -479,7 +480,7 @@ void TestLOperations(int numRows, int numCols) {
   MOCHI_ASSERT_VERBOSE(numCols % kNodeSize == 0, "numCols must be a multiple of kNodeSize");
   MOCHI_ASSERT_VERBOSE(numRows > numCols, "The matrix must have more rows than columns.");
   auto size = StairMatrixSize(numRows, numCols, kColumnBlock);
-  std::vector<Scalar> v(size, Scalar{-1});
+  DynamicArray<Scalar> v(size, Scalar{-1});
   StairMatrixView<Scalar, kColumnBlock> mat(v.data(), numRows, numCols);
   // Create a test matrix. It is full but we only care about the numCols first columns.
   // This is because LDLt does not handle partial factorization of a matrix.
@@ -516,7 +517,7 @@ void TestLOperations(int numRows, int numCols) {
   }
 
   auto frontSize = FrontStorageSize(numRows - numCols, kColumnBlock);
-  std::vector<Scalar> frontStorage(frontSize, Scalar{0});
+  DynamicArray<Scalar> frontStorage(frontSize, Scalar{0});
   Front<kColumnBlock> front(frontStorage.data() + frontSize, numRows - numCols);
 
   fm.RankNUpdate(mat, front, false);
@@ -555,7 +556,7 @@ void TestRootedFactor(
 
   // Allocate memory for the front of all children and factor each subtree.
   auto const& costs = organizer.GetCosts();
-  std::vector<std::vector<Scalar>> childrenFronts;
+  DynamicArray<DynamicArray<Scalar>> childrenFronts;
   for (auto child : children) {
     childrenFronts.emplace_back(costs[child].frontSize, Scalar(0));
     FactorSubtree<kDofsPerNode>(
@@ -615,7 +616,7 @@ void TestPanelBasedWork(
 
     // Allocate memory for the front of all children and factor each subtree.
     auto const& costs = organizer.GetCosts();
-    std::vector<std::vector<Scalar>> childrenFronts;
+    DynamicArray<DynamicArray<Scalar>> childrenFronts;
     for (auto child : children) {
       childrenFronts.emplace_back(costs[child].frontSize, Scalar(0));
       FactorSubtree<kDofsPerNode>(
@@ -632,7 +633,7 @@ void TestPanelBasedWork(
 
     // Allocate front buffer for the root
     auto rootFrontDOFs = snL.Rows() - snL.Cols();
-    std::vector<Scalar> rootFrontBuffer(Front<kBlockSize>::StorageSize(rootFrontDOFs), Scalar(0));
+    DynamicArray<Scalar> rootFrontBuffer(Front<kBlockSize>::StorageSize(rootFrontDOFs), Scalar(0));
 
     // Construct TrunkWork
     TrunkWork<Scalar, kBlockSize> work(
@@ -647,7 +648,7 @@ void TestPanelBasedWork(
 
     // Allocate buffer for EliminatePanel
     auto maxPanelCols = kBlockSize;
-    std::vector<Scalar> uBuffer(maxPanelCols * maxPanelCols);
+    DynamicArray<Scalar> uBuffer(maxPanelCols * maxPanelCols);
 
     // Process each panel
     for (int p = 0; p < work.GetNumPanels(); ++p) {
@@ -1304,7 +1305,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRes
   std::atomic<int> successfulEnters{0};
   constexpr int kNumThreads = 8;
 
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kNumThreads);
 
   for (int t = 0; t < kNumThreads; ++t) {
@@ -1334,7 +1335,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeav
   std::atomic<int> enterCount{0};
   std::atomic<int> leaveCount{0};
 
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kNumThreads);
 
   // Half the threads try to enter, half try to leave
@@ -1383,7 +1384,7 @@ TEST_IF_F(
   constexpr int kNumThreads = 4;
   std::atomic<bool> stopFlag{false};
 
-  std::vector<std::thread> threads;
+  DynamicArray<std::thread> threads;
   threads.reserve(kNumThreads);
 
   // Workers continuously try to enter/leave based on work availability

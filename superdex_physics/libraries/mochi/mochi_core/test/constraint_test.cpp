@@ -22,6 +22,7 @@
 #include <mochi_core/test/fem_rod_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constraints.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/rodrigues_utils.h>
 
@@ -31,7 +32,6 @@
 #include <memory>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -90,8 +90,8 @@ TEST(Constraints, DeformableNodeValue) {
     return TransformRT(q.GetConjugate(), -r).TransformPoint(p + v - t);
   };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -150,8 +150,8 @@ TEST(Constraints, DeformableNodeJacobian) {
         EXPECT_LT((RowMatrix<real, 3, 3>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
       };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -206,8 +206,8 @@ TEST(Constraints, DeformableNodeJacobianTarget) {
         EXPECT_LT((RowMatrix<real, 3, 3>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
       };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -249,7 +249,7 @@ TEST(Constraints, RotationValue) {
     }
   };
 
-  std::vector<Real2> angles = {
+  DynamicArray<Real2> angles = {
       {ToRads(0_r), ToRads(0_r)},
       {ToRads(15_r), ToRads(15_r)},
       {ToRads(90_r), ToRads(90_r)},
@@ -270,7 +270,7 @@ TEST(Constraints, RotationValue) {
   };
 
   using FQ = Quaternion(real);
-  std::vector<FQ*> quatFs = {quatx, quaty, quatz};
+  DynamicArray<FQ*> quatFs = {quatx, quaty, quatz};
   for (auto quatF : quatFs) {
     testCVal(quatF(0_r), quatF(0_r), quatF(0_r), {}); // Rest conditions
     for (auto angle : angles) {
@@ -351,7 +351,7 @@ TEST(Constraints, RotationJacobian) {
     EXPECT_LT((RowMatrix<real, 3, 3>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<real> angles = {
+  DynamicArray<real> angles = {
       ToRads(0_r),
       ToRads(15_r),
       ToRads(90_r),
@@ -369,7 +369,7 @@ TEST(Constraints, RotationJacobian) {
       ToRads(-270_r),
       ToRads(-345_r),
       ToRads(-359_r)};
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
   Quaternion ql = Quaternion::FromAxisAngle(Normalize(kv123), ToRads(15_r));
   for (auto angle_s : angles) {
     for (auto axis_s : axes) {
@@ -412,7 +412,7 @@ TEST(Constraints, RotationJacobianTarget) {
     EXPECT_LT((RowMatrix<real, 3, 3>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<real> angles = {
+  DynamicArray<real> angles = {
       ToRads(0_r),
       ToRads(15_r),
       ToRads(90_r),
@@ -430,7 +430,7 @@ TEST(Constraints, RotationJacobianTarget) {
       ToRads(-270_r),
       ToRads(-345_r),
       ToRads(-359_r)};
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
   Quaternion ql = Quaternion::FromAxisAngle(Normalize(kv123), ToRads(15_r));
   for (auto angle_s : angles) {
     for (auto axis_s : axes) {
@@ -466,8 +466,8 @@ TEST(Constraints, RigidSphericalJointValue) {
     }
   };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -579,9 +579,9 @@ TEST(Constraints, RigidSphericalJointJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 12>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<Real3> vs = {kv0, kvy + kvz, kv123};
-  std::vector<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
-  std::vector<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy + kvz, kv123};
+  DynamicArray<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
+  DynamicArray<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
   for (auto tA : vs) {
     for (auto angleA : angles) {
       for (auto axisA : axes) {
@@ -666,8 +666,8 @@ TEST(Constraints, RigidPrismaticJointValue) {
     }
   };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, -kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, -kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -765,9 +765,9 @@ TEST(Constraints, RigidPrismaticJointJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 9>(Jac_FD - Jac)).Norm(), kTol * Jac_FD.Norm());
   };
 
-  std::vector<Real3> vs = {kv0, kvy + kvz, -kv123};
-  std::vector<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
-  std::vector<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy + kvz, -kv123};
+  DynamicArray<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
+  DynamicArray<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
   for (auto tA : vs) {
     for (auto angleA : angles) {
       for (auto axisA : axes) {
@@ -853,10 +853,10 @@ TEST(Constraints, DeformableNodeToDeformableNodeValue) {
   testCVal(kv0, kv0, kv123, kqI, kvz, kv0, -kv123, quatz(ToRads(180_r)), 2_r * 3_r * kvz - kvz);
 
   // Systematic tests
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kvx + kvy, kvx + kvz, kvx + kvy + kvz};
-  std::vector<Real3> ts = {kv0, kv123};
-  std::vector<Real3> rs = {kv123, -kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kvx + kvy, kvx + kvz, kvx + kvy + kvz};
+  DynamicArray<Real3> ts = {kv0, kv123};
+  DynamicArray<Real3> rs = {kv123, -kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(60_r)),
       quatx(ToRads(-120_r)),
@@ -936,10 +936,10 @@ TEST(Constraints, DeformableNodeToDeformableNodeJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kvx + kvy + kvz};
-  std::vector<Real3> ts = {kv0, kv123};
-  std::vector<Real3> rs = {kv123, -kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kvx + kvy + kvz};
+  DynamicArray<Real3> ts = {kv0, kv123};
+  DynamicArray<Real3> rs = {kv123, -kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(60_r)),
       quatx(ToRads(-120_r)),
@@ -992,17 +992,17 @@ TEST(Constraints, JointRotationRangeValue) {
   };
 
   // Arbritary angles that cover different ranges and combinations
-  std::vector<Quaternion> q0s = {
+  DynamicArray<Quaternion> q0s = {
       Quaternion::FromAxisAngle(kvx, ToRads(50_r)),
       Quaternion::FromAxisAngle(kvy, ToRads(125_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r))};
-  std::vector<Quaternion> qrs = {
+  DynamicArray<Quaternion> qrs = {
       Quaternion::FromAxisAngle(kvx, ToRads(-10_r)),
       Quaternion::FromAxisAngle(kvz, ToRads(66_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-110_r))};
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
-  std::vector<real> angles = {ToRads(15_r), ToRads(105_r), ToRads(-105_r), ToRads(-15_r)};
-  std::vector<real> diffs = {ToRads(30_r), ToRads(135_r), ToRads(-30_r), ToRads(-135_r)};
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
+  DynamicArray<real> angles = {ToRads(15_r), ToRads(105_r), ToRads(-105_r), ToRads(-15_r)};
+  DynamicArray<real> diffs = {ToRads(30_r), ToRads(135_r), ToRads(-30_r), ToRads(-135_r)};
   Real2 range_X = {ToRads(-35_r), ToRads(20_r)}; // Non-trivial angle ranges
   Real2 range_Y = {ToRads(-125_r), ToRads(80_r)};
   Real2 range_Z = {ToRads(10_r), ToRads(160_r)};
@@ -1092,16 +1092,16 @@ TEST(Constraints, JointRotationRangeJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<Quaternion> q0s = {
+  DynamicArray<Quaternion> q0s = {
       Quaternion::FromAxisAngle(kvx, ToRads(50_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r))};
-  std::vector<Quaternion> qrs = {
+  DynamicArray<Quaternion> qrs = {
       Quaternion::FromAxisAngle(kvx, ToRads(-10_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-110_r))};
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)}; // Angles for A in all 4 quadrants
-  std::vector<real> angles = {
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)}; // Angles for A in all 4 quadrants
+  DynamicArray<real> angles = {
       ToRads(15_r), ToRads(105_r), ToRads(-105_r)}; // Angles for A in all 4 quadrants
-  std::vector<real> diffs = {
+  DynamicArray<real> diffs = {
       ToRads(30_r), ToRads(135_r), ToRads(-30_r), ToRads(-135_r)}; // Angle differences in [-pi,pi]
   Real2 range_X = {ToRads(-35_r), ToRads(20_r)};
   Real2 range_Y = {ToRads(-125_r), ToRads(80_r)};
@@ -1147,12 +1147,12 @@ TEST(Constraints, JointRotationTargetValue) {
   };
 
   // Arbritary angles that cover different ranges and combinations
-  std::vector<Quaternion> q0s = {
+  DynamicArray<Quaternion> q0s = {
       Quaternion::FromAxisAngle(kvx, ToRads(50_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r))};
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
-  std::vector<real> angles = {ToRads(15_r), ToRads(-105_r)};
-  std::vector<real> diffs = {ToRads(30_r), ToRads(-135_r)};
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
+  DynamicArray<real> angles = {ToRads(15_r), ToRads(-105_r)};
+  DynamicArray<real> diffs = {ToRads(30_r), ToRads(-135_r)};
   for (auto q0 : q0s) {
     for (auto axis_A : axes) {
       for (auto angle_A : angles) {
@@ -1236,14 +1236,14 @@ TEST(Constraints, JointRotationTargetJacobian) {
   // c = abs(rd) is non-differentiable at rd_i = 0. We ensure all test combinations produce
   // non-zero rd_i by using non-zero angles and axes that are not aligned with the coord.
   // system axes.
-  std::vector<Quaternion> q0s = {
+  DynamicArray<Quaternion> q0s = {
       kqI,
       Quaternion::FromAxisAngle(kvx, ToRads(50_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r))};
   real constexpr kEps = 1.0e-1_r;
-  std::vector<Real3> axes = {Normalize(Real3{1_r, kEps, kEps}), Normalize(kv123)};
-  std::vector<real> angles = {ToRads(15_r), ToRads(-105_r)};
-  std::vector<real> diffs = {ToRads(30_r), ToRads(-135_r)};
+  DynamicArray<Real3> axes = {Normalize(Real3{1_r, kEps, kEps}), Normalize(kv123)};
+  DynamicArray<real> angles = {ToRads(15_r), ToRads(-105_r)};
+  DynamicArray<real> diffs = {ToRads(30_r), ToRads(-135_r)};
   for (auto q0 : q0s) {
     for (auto axis_A : axes) {
       for (auto angle_A : angles) {
@@ -1310,14 +1310,14 @@ TEST(Constraints, JointRotationTargetJacobianTarget) {
   // c = abs(rd) is non-differentiable at rd_i = 0. We ensure all test combinations produce
   // non-zero rd_i by using non-zero angles and axes that are not aligned with the coord.
   // system axes.
-  std::vector<Quaternion> q0s = {
+  DynamicArray<Quaternion> q0s = {
       kqI,
       Quaternion::FromAxisAngle(kvx, ToRads(50_r)),
       Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r))};
   real constexpr kEps = 1.0e-1_r;
-  std::vector<Real3> axes = {Normalize(Real3{1_r, kEps, kEps}), Normalize(kv123)};
-  std::vector<real> angles = {ToRads(15_r), ToRads(-105_r)};
-  std::vector<real> diffs = {ToRads(30_r), ToRads(-135_r)};
+  DynamicArray<Real3> axes = {Normalize(Real3{1_r, kEps, kEps}), Normalize(kv123)};
+  DynamicArray<real> angles = {ToRads(15_r), ToRads(-105_r)};
+  DynamicArray<real> diffs = {ToRads(30_r), ToRads(-135_r)};
   for (auto q0 : q0s) {
     for (auto axis_A : axes) {
       for (auto angle_A : angles) {
@@ -1366,7 +1366,7 @@ TEST(Constraints, RigidPositionValue) {
     }
   };
 
-  std::vector<real> angles = {
+  DynamicArray<real> angles = {
       ToRads(0_r),
       ToRads(-15_r),
       ToRads(90_r),
@@ -1377,8 +1377,8 @@ TEST(Constraints, RigidPositionValue) {
       ToRads(-345_r),
       ToRads(360_r),
   };
-  std::vector<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Real3> axes = {kvx, kvy, kvz, Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
 
   for (auto axis : axes) {
     for (auto ts : vs) {
@@ -1450,14 +1450,14 @@ TEST(Constraints, RigidPositionJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<real> angles = {
+  DynamicArray<real> angles = {
       ToRads(15_r),
       ToRads(-90_r),
       ToRads(120_r),
       ToRads(-345_r),
   };
-  std::vector<Real3> axes = {kvx, Normalize(kv123)};
-  std::vector<Real3> vs = {kv0, kvy, kv123};
+  DynamicArray<Real3> axes = {kvx, Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy, kv123};
 
   for (auto const& axis : axes) {
     for (auto const& ts : vs) {
@@ -1502,14 +1502,14 @@ TEST(Constraints, RigidPositionJacobianTarget) {
     EXPECT_LE((RowMatrix<real, 3, 3>(jacFD - jacTarget)).Norm(), kTol * jacFD.Norm());
   };
 
-  std::vector<real> angles = {
+  DynamicArray<real> angles = {
       ToRads(15_r),
       ToRads(-90_r),
       ToRads(120_r),
       ToRads(-345_r),
   };
-  std::vector<Real3> axes = {kvx, Normalize(kv123)};
-  std::vector<Real3> vs = {kv0, kvy, kv123};
+  DynamicArray<Real3> axes = {kvx, Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy, kv123};
 
   for (auto const& axis : axes) {
     for (auto const& ts : vs) {
@@ -1544,8 +1544,8 @@ TEST(Constraints, RigidPositionToRigidTargetValue) {
     }
   };
 
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
-  std::vector<Quaternion> qs = {
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Quaternion> qs = {
       kqI,
       quatx(ToRads(90_r)),
       quatx(ToRads(180_r)),
@@ -1631,9 +1631,9 @@ TEST(Constraints, RigidPositionToRigidTargetJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<Real3> vs = {kv0, kvy + kvz, kv123};
-  std::vector<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
-  std::vector<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy + kvz, kv123};
+  DynamicArray<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
+  DynamicArray<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
   for (auto t : vs) {
     for (auto angle : angles) {
       for (auto axis : axes) {
@@ -1704,9 +1704,9 @@ TEST(Constraints, RigidPositionToRigidTargetJacobianTarget) {
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - jacTarget)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<Real3> vs = {kv0, kvy + kvz, kv123};
-  std::vector<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
-  std::vector<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
+  DynamicArray<Real3> vs = {kv0, kvy + kvz, kv123};
+  DynamicArray<real> angles = {ToRads(0_r), ToRads(-15_r), ToRads(179_r), ToRads(359_r)};
+  DynamicArray<Real3> axes = {kvx, Normalize(kvy + kvz), Normalize(kv123)};
   for (auto t : vs) {
     for (auto angle : angles) {
       for (auto axis : axes) {
@@ -1756,19 +1756,19 @@ TEST(Constraints, DeformableNodeToRigidValue) {
          Real3 X,
          Real3 u) { return txRigid.TransformPoint(rr) - txDeformable.TransformPoint(X + u); };
 
-  std::vector<TransformRT> txsRigid = {
+  DynamicArray<TransformRT> txsRigid = {
       TransformRT(kqI, kv0),
       TransformRT(Quaternion::FromAxisAngle(kvx, ToRads(30_r)), kv0),
       TransformRT(Quaternion::FromAxisAngle(kvz, ToRads(120_r)), kvy),
       TransformRT(Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r)), kv123),
   };
-  std::vector<TransformRT> txsDeformable = {
+  DynamicArray<TransformRT> txsDeformable = {
       TransformRT(kqI, kv0),
       TransformRT(Quaternion::FromAxisAngle(kvy, ToRads(-30_r)), kv0),
       TransformRT(Quaternion::FromAxisAngle(kvz, ToRads(120_r)), -kvy),
       TransformRT(Quaternion::FromAxisAngle(Normalize(kv123), ToRads(60_r)), kv123),
   };
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
 
   for (auto txRigid : txsRigid) {
     for (auto rRigid : vs) {
@@ -1864,19 +1864,19 @@ TEST(Constraints, DeformableNodeToRigidJacobian) {
     EXPECT_LE((RowMatrix<real, 3, 9>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
-  std::vector<TransformRT> txsRigid = {
+  DynamicArray<TransformRT> txsRigid = {
       TransformRT(kqI, kv0),
       TransformRT(Quaternion::FromAxisAngle(kvx, ToRads(30_r)), kv0),
       TransformRT(Quaternion::FromAxisAngle(kvz, ToRads(120_r)), kvy),
       TransformRT(Quaternion::FromAxisAngle(Normalize(kv123), ToRads(-20_r)), kv123),
   };
-  std::vector<TransformRT> txsDeformable = {
+  DynamicArray<TransformRT> txsDeformable = {
       TransformRT(kqI, kv0),
       TransformRT(Quaternion::FromAxisAngle(kvy, ToRads(-30_r)), kv0),
       TransformRT(Quaternion::FromAxisAngle(kvz, ToRads(120_r)), -kvy),
       TransformRT(Quaternion::FromAxisAngle(Normalize(kv123), ToRads(60_r)), kv123),
   };
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123};
 
   for (auto txRigid : txsRigid) {
     for (auto rRigid : vs) {
@@ -2030,7 +2030,7 @@ TEST(Constraints, SingleDofTargetValue) {
   };
 
   // Test base cases with 3-dimensional vectors
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123, -kv123};
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123, -kv123};
   for (auto targetValues : vs) {
     for (auto dofValues : vs) {
       testCVal(targetValues, dofValues);
@@ -2039,11 +2039,11 @@ TEST(Constraints, SingleDofTargetValue) {
 
   // Test cases with variable number of dofs
   struct TestData {
-    std::vector<real> targetValues;
-    std::vector<real> dofValues;
+    DynamicArray<real> targetValues;
+    DynamicArray<real> dofValues;
   };
 
-  std::vector<TestData> testConfigs = {
+  DynamicArray<TestData> testConfigs = {
       {{-1_r}, {0.5_r}},
       {{-1_r, 0_r}, {-1.5_r, 0.5_r}},
       {{-1_r, -1_r, 0_r}, {-2_r, 0_r, 3_r}},
@@ -2094,7 +2094,7 @@ TEST(Constraints, SingleDofTargetJacobian) {
     EXPECT_LE((RowMatrix<real>(jacFD - jac)).Norm(), kTol * jacFD.Norm());
   };
 
-  std::vector<std::pair<std::vector<real>, std::vector<real>>> pairs = {
+  DynamicArray<std::pair<DynamicArray<real>, DynamicArray<real>>> pairs = {
       {{0_r}, {1_r}},
       {{0_r, 1_r}, {0_r, 0_r}},
       {{0_r, 1_r, 2_r}, {0_r, 0_r, 2_r}},
@@ -2146,7 +2146,7 @@ TEST(Constraints, SingleDofTargetJacobianTarget) {
     EXPECT_LE((RowMatrix<real>(jacFD - jac)).Norm(), kTol * jacFD.Norm());
   };
 
-  std::vector<std::pair<std::vector<real>, std::vector<real>>> pairs = {
+  DynamicArray<std::pair<DynamicArray<real>, DynamicArray<real>>> pairs = {
       {{0_r}, {1_r}},
       {{0_r, 1_r}, {0_r, 0_r}},
       {{0_r, 1_r, 2_r}, {0_r, 0_r, 2_r}},
@@ -2187,7 +2187,7 @@ TEST(Constraints, SingleDofRangeValue) {
       };
 
   // Test base cases with 3-dimensional vectors
-  std::vector<Real3> vs = {kv0, kvx, kvy, kvz, kv123, -kv123};
+  DynamicArray<Real3> vs = {kv0, kvx, kvy, kvz, kv123, -kv123};
   for (auto v0 : vs) {
     for (auto v1 : vs) {
       for (auto dofValues : vs) {
@@ -2200,12 +2200,12 @@ TEST(Constraints, SingleDofRangeValue) {
 
   // Test cases with variable number of dofs
   struct TestData {
-    std::vector<real> minValues;
-    std::vector<real> maxValues;
-    std::vector<real> dofValues;
+    DynamicArray<real> minValues;
+    DynamicArray<real> maxValues;
+    DynamicArray<real> dofValues;
   };
 
-  std::vector<TestData> testConfigs = {
+  DynamicArray<TestData> testConfigs = {
       {{-1_r}, {1_r}, {0.5_r}},
       {{-1_r, 0_r}, {1_r, 1_r}, {-1.5_r, 0.5_r}},
       {{-1_r, -1_r, 0_r}, {1_r, 1_r, 2_r}, {-2_r, 0_r, 3_r}},
@@ -2218,9 +2218,9 @@ TEST(Constraints, SingleDofRangeValue) {
 TEST(Constraints, SingleDofRangeJacobian) {
   real delta = 0.1_r;
   int ndim = 3;
-  std::vector<std::pair<real, real>> boundPairs = {{-1_r, 1_r}, {0_r, 1_r}, {-1_r, 0_r}};
-  std::vector<real> minValues(ndim);
-  std::vector<real> maxValues(ndim);
+  DynamicArray<std::pair<real, real>> boundPairs = {{-1_r, 1_r}, {0_r, 1_r}, {-1_r, 0_r}};
+  DynamicArray<real> minValues(ndim);
+  DynamicArray<real> maxValues(ndim);
   ColumnVector<real> dofValues(ndim);
   for (auto bp : boundPairs) {
     // Define method to evaluate Jacobian through finite differences

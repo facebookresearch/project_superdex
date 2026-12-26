@@ -16,11 +16,11 @@
 
 #include <mochi_core/ai/mlp.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <tuple>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::test;
@@ -179,7 +179,7 @@ void TestMlpTwoOrThreeLayersImpl(
     ActivationFunctor activation,
     int batchSize,
     int inputDim,
-    std::vector<int> const& hiddenDims,
+    DynamicArray<int> const& hiddenDims,
     int outputDim) {
   /*
     If hiddenDims has two entries, then we are doing:
@@ -256,35 +256,35 @@ void TestMlpTwoOrThreeLayersImpl(
   EXPECT_TRUE(NearEqualMatrices(goldJ, J, kTolerance));
 }
 
-std::vector<int> const batchSizesToTest = {1, 2, 4, 8};
-std::vector<int> const inputDimsToTest = {1, 2, 3};
-std::vector<int> const hiddenDimsToTest = {2, 3, 13, 57};
-std::vector<int> const outDimsToTest = {1, 2, 3};
+DynamicArray<int> const batchSizesToTest = {1, 2, 4, 8};
+DynamicArray<int> const inputDimsToTest = {1, 2, 3};
+DynamicArray<int> const hiddenDimsToTest = {2, 3, 13, 57};
+DynamicArray<int> const outDimsToTest = {1, 2, 3};
 
-#define MOCHI_RUN_LOOP_TEST_TWO_LAYERS(ACTIVATION)                          \
-  for (int batchSize : batchSizesToTest) {                                  \
-    for (int iDim : inputDimsToTest) {                                      \
-      for (int hDim : hiddenDimsToTest) {                                   \
-        for (int oDim : outDimsToTest) {                                    \
-          TestMlpTwoOrThreeLayersImpl(                                      \
-              ACTIVATION, batchSize, iDim, std::vector<int>({hDim}), oDim); \
-        }                                                                   \
-      }                                                                     \
-    }                                                                       \
+#define MOCHI_RUN_LOOP_TEST_TWO_LAYERS(ACTIVATION)                           \
+  for (int batchSize : batchSizesToTest) {                                   \
+    for (int iDim : inputDimsToTest) {                                       \
+      for (int hDim : hiddenDimsToTest) {                                    \
+        for (int oDim : outDimsToTest) {                                     \
+          TestMlpTwoOrThreeLayersImpl(                                       \
+              ACTIVATION, batchSize, iDim, DynamicArray<int>({hDim}), oDim); \
+        }                                                                    \
+      }                                                                      \
+    }                                                                        \
   }
 
-#define MOCHI_RUN_LOOP_TEST_THREE_LAYERS(ACTIVATION)                                  \
-  for (int batchSize : batchSizesToTest) {                                            \
-    for (int iDim : inputDimsToTest) {                                                \
-      for (int hDim1 : hiddenDimsToTest) {                                            \
-        for (int hDim2 : hiddenDimsToTest) {                                          \
-          for (int oDim : outDimsToTest) {                                            \
-            TestMlpTwoOrThreeLayersImpl(                                              \
-                ACTIVATION, batchSize, iDim, std::vector<int>({hDim1, hDim2}), oDim); \
-          }                                                                           \
-        }                                                                             \
-      }                                                                               \
-    }                                                                                 \
+#define MOCHI_RUN_LOOP_TEST_THREE_LAYERS(ACTIVATION)                                   \
+  for (int batchSize : batchSizesToTest) {                                             \
+    for (int iDim : inputDimsToTest) {                                                 \
+      for (int hDim1 : hiddenDimsToTest) {                                             \
+        for (int hDim2 : hiddenDimsToTest) {                                           \
+          for (int oDim : outDimsToTest) {                                             \
+            TestMlpTwoOrThreeLayersImpl(                                               \
+                ACTIVATION, batchSize, iDim, DynamicArray<int>({hDim1, hDim2}), oDim); \
+          }                                                                            \
+        }                                                                              \
+      }                                                                                \
+    }                                                                                  \
   }
 
 TEST(Mlp, MlpTwoLayersIdentityActivation) {

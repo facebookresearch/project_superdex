@@ -26,6 +26,7 @@
 #include <mochi_core/linear_algebra/matrix_operations.h>
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -33,7 +34,6 @@
 
 #include <array>
 #include <limits>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::test;
@@ -133,7 +133,7 @@ TEST(MatrixOperations, ParallelMatMatAlongK) {
   TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
   int const m = 100;
   int const n = 100;
-  std::vector<int> kList = {10}; // Tests the single-threaded implementation.
+  DynamicArray<int> kList = {10}; // Tests the single-threaded implementation.
 #if MOCHI_OPTIMIZED
   kList.push_back(269); // Tests the multi-threaded implementation. Prime number to ensure uneven
                         // load among workers so that that all codepaths are tested.

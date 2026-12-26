@@ -29,6 +29,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 
 #include <gtest/gtest.h>
@@ -40,7 +41,6 @@
 #include <cmath>
 #include <limits>
 #include <set>
-#include <vector>
 
 namespace mochi::test {
 
@@ -308,7 +308,7 @@ void TestSolveInPlace(Ftor&& makeSolver, bool isSymmetricSolver) {
   nList.insert(500);
   nList.insert(1000);
 #endif
-  std::vector<int> mList{1, 2, 3, 4, 7};
+  DynamicArray<int> mList{1, 2, 3, 4, 7};
 
   auto test = [&](auto& A, int n) {
     // Diagonally dominant with dense L and U.

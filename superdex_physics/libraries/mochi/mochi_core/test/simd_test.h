@@ -602,8 +602,8 @@ void TestStore(V v) {
 }
 
 // Build a list of values useful for testing functions like sin and cos.
-inline std::vector<double> GetTrigTestValues() {
-  std::vector<double> vals;
+inline DynamicArray<double> GetTrigTestValues() {
+  DynamicArray<double> vals;
   vals.reserve((32 + static_cast<int>(6 * kPI / 0.001)) * 2);
 
   // Start with angles on exact 45 degree boundaries
@@ -625,9 +625,8 @@ inline std::vector<double> GetTrigTestValues() {
   // Duplicate all values and flip the sign
   int n = isize(vals);
   vals.reserve(2 * n);
-  vals.insert(vals.end(), vals.begin(), vals.end());
-  for (int i = n; i < isize(vals); ++i) {
-    vals[i] = -vals[i];
+  for (int i = 0; i < n; ++i) {
+    vals.push_back(-vals[i]);
   }
 
   return vals;

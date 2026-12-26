@@ -45,7 +45,6 @@
 #include <limits>
 #include <string>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -1879,15 +1878,15 @@ TEST(AMG, Laplace2DRates) {
   {
     // Use the default weighted Jacobi iteration with auto-computed relaxation factor and {(1, 0),
     // (1, 1), (2, 1)} smoothing steps.
-    std::vector<int> preSteps({1, 1, 2});
-    std::vector<int> postSteps({0, 1, 1});
+    DynamicArray<int> preSteps({1, 1, 2});
+    DynamicArray<int> postSteps({0, 1, 1});
     //
     // Table 4.2 of "A multigrid tutorial" by W. Briggs, V. Henson, and S. McCormick
     // suggests, for fixed w = 2/3 weighted Jacobi, a geometric multigrid convergence factor of 0.49
     // for (1, 0), 0.35 for (1, 1), and 0.24 for (2, 1). Here we are using smoothed aggregation
     // with auto-damped block Jacobi, and the average convergence factor is slightly worse.
     //
-    std::vector<real> refRatio({0.55_r, 0.36_r, 0.25_r});
+    DynamicArray<real> refRatio({0.55_r, 0.36_r, 0.25_r});
     for (int i = 0; i < isize(preSteps); ++i) {
       krylov::AMGOptions<real> options;
       options.numPreSmoothingSteps = preSteps[i];
@@ -1910,8 +1909,8 @@ TEST(AMG, Laplace2DRates) {
   {
     // Use the weighted (w = 2/3) colored SSOR iteration with {(1, 0), (1, 1), (2, 1)}
     // smoothing steps
-    std::vector<int> preSteps({1, 1, 2});
-    std::vector<int> postSteps({0, 1, 1});
+    DynamicArray<int> preSteps({1, 1, 2});
+    DynamicArray<int> postSteps({0, 1, 1});
     //
     // Table 4.2 of "A multigrid tutorial" by W. Briggs, V. Henson, and S. McCormick
     // suggests for weighted (w = 2/3) G-S
@@ -1920,7 +1919,7 @@ TEST(AMG, Laplace2DRates) {
     // Here we are using smoothed aggregation with colored SSOR and the average convergence factor
     // is slightly worse
     //
-    std::vector<real> refRatio({0.37_r, 0.17_r, 0.08_r});
+    DynamicArray<real> refRatio({0.37_r, 0.17_r, 0.08_r});
     for (int i = 0; i < isize(preSteps); ++i) {
       krylov::AMGOptions<real> options;
       options.smoother = krylov::Smoother::SSOR;

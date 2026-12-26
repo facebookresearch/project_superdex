@@ -24,7 +24,6 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::simd_test;

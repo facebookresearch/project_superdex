@@ -21,7 +21,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <vector>
 
 using namespace mochi;
 
@@ -49,7 +48,7 @@ static void TestFiloAllocator_SingleByte(FiloAllocator* alloc) {
 static void TestFiloAllocator_VariousSizes(FiloAllocator* alloc) {
   alloc->Shrink();
   constexpr int kMaxSize = 25;
-  std::vector<void*> ptrs;
+  DynamicArray<void*> ptrs;
   ptrs.reserve(1 + kMaxSize);
   for (int i0 = 0; i0 <= kMaxSize; ++i0) {
     for (int i = 0; i <= kMaxSize; ++i) {
@@ -100,7 +99,7 @@ static void TestFiloAllocator_VariousAlignments(FiloAllocator* alloc) {
 static void TestFiloAllocator_PageOverflow(FiloAllocator* alloc) {
   alloc->Shrink();
   // Make many small allocations with various alignment.
-  std::vector<void*> ptrs;
+  DynamicArray<void*> ptrs;
   for (int align = 1; align <= FiloAllocator::kMaxAlignment; align <<= 1) {
     // Repeat enough times to overflow the page size multiple times
     int count = 2 * (int)alloc->GetBytesRemainingInPage() / (8 * align);
@@ -180,7 +179,7 @@ static void TestFiloAllocator_FreePages(FiloAllocator* alloc) {
   memset(b, 0xBB, bigSize);
 
   // Do several more allocations to empty the free list and start allocating new pages.
-  std::vector<void*> ptrs;
+  DynamicArray<void*> ptrs;
   for (int i = 0; i < 1000; ++i) {
     auto size = (i + 100) % 255;
     ptrs.push_back(alloc->allocate(size, 1));
@@ -249,7 +248,7 @@ TEST(FiloAllocator, UserMemory) {
   // For this constructor, the size must e a multiple of kMinAlignment.
   constexpr size_t kPageSizes[] = {48, 64, 128, 400, 800};
   for (auto sz : kPageSizes) {
-    std::vector<std::byte> memory(sz);
+    DynamicArray<std::byte> memory(sz);
     FiloAllocator alloc(memory.data(), memory.size());
     TestFiloAllocator(&alloc);
   }

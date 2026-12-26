@@ -28,6 +28,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 
 #include "matrix_expression_test.h"
@@ -35,7 +36,6 @@
 #include <gtest/gtest.h>
 
 #include <numbers>
-#include <vector>
 
 using namespace mochi;
 
@@ -153,7 +153,7 @@ static void TestLargeProduct() {
     int m, n, k;
   };
 
-  std::vector<Sizes> combinations = {
+  DynamicArray<Sizes> combinations = {
       {16, 16, 16},
       {16, 32, 16},
       {16, 16, 32},

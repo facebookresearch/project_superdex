@@ -23,7 +23,6 @@
 #include <gtest/gtest.h>
 
 #include <limits>
-#include <vector>
 
 #include "krylov_solver_test_helpers.h"
 

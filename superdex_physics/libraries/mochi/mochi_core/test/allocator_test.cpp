@@ -16,9 +16,9 @@
 
 #include <mochi_core/memory/allocator.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <string>
-#include <vector>
 
 using namespace mochi;
 
@@ -43,9 +43,9 @@ TEST(Allocator, DefaultAllocator) {
   EXPECT_FALSE(allocator->is_equal(DefaultAllocator{}));
 
   // Allocate aligned blocks, including sizes that aren't multiples of the alignment
-  std::vector<void*> ptrs;
-  std::vector<size_t> sizes;
-  std::vector<size_t> alignments;
+  DynamicArray<void*> ptrs;
+  DynamicArray<size_t> sizes;
+  DynamicArray<size_t> alignments;
   ptrs.reserve(kNumSizes * kNumAlignments);
   for (size_t halves = 0; halves < kNumSizes; ++halves) {
     for (size_t power = 0; power < kNumAlignments; ++power) {

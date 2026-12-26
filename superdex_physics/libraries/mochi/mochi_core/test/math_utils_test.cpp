@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/vmatrix.h>
@@ -24,7 +25,6 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
-#include <vector>
 
 using namespace mochi;
 
@@ -228,14 +228,14 @@ TEST(MathUtils, DotDynamic) {
   // Dot(span, NdArray)
   {
     constexpr NdArray<real, 5> a = {1_r, 2_r, 3_r, 4_r, 5_r};
-    std::vector<real> const b = {6_r, 7_r, 8_r, 9_r, 10_r};
+    DynamicArray<real> const b = {6_r, 7_r, 8_r, 9_r, 10_r};
     EXPECT_NEAR_EQ(130_r, Dot(Span(b.data(), b.size()), a));
   }
 
   // Dot(span, span)
   {
-    std::vector<real> const a = {1_r, 2_r, 3_r, 4_r, 5_r};
-    std::vector<real> const b = {6_r, 7_r, 8_r, 9_r, 10_r};
+    DynamicArray<real> const a = {1_r, 2_r, 3_r, 4_r, 5_r};
+    DynamicArray<real> const b = {6_r, 7_r, 8_r, 9_r, 10_r};
     EXPECT_NEAR_EQ(130_r, Dot(Span(a.data(), a.size()), Span(b.data(), b.size())));
   }
 }

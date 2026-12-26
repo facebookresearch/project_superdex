@@ -57,12 +57,12 @@ TEST(Graph, Reverse) {
   EXPECT_EQ(1, nToE.EdgeCount(15));
   EXPECT_EQ(1, nToE.EdgeCount(19));
   //
-  std::vector<int> border{1, 2, 3, 5, 9, 10, 14, 16, 17, 18};
+  DynamicArray<int> border{1, 2, 3, 5, 9, 10, 14, 16, 17, 18};
   for (auto node : border) {
     EXPECT_EQ(2, nToE.EdgeCount(node));
   }
   //
-  std::vector<int> interior{6, 7, 8, 11, 12, 13};
+  DynamicArray<int> interior{6, 7, 8, 11, 12, 13};
   for (auto node : interior) {
     EXPECT_EQ(4, nToE.EdgeCount(node));
   }
@@ -107,12 +107,12 @@ TEST(Graph, Traverse) {
     EXPECT_EQ(4, nToN.EdgeCount(15));
     EXPECT_EQ(4, nToN.EdgeCount(19));
     //
-    std::vector<int> border{1, 2, 3, 5, 9, 10, 14, 16, 17, 18};
+    DynamicArray<int> border{1, 2, 3, 5, 9, 10, 14, 16, 17, 18};
     for (auto node : border) {
       EXPECT_EQ(6, nToN.EdgeCount(node));
     }
     //
-    std::vector<int> interior{6, 7, 8, 11, 12, 13};
+    DynamicArray<int> interior{6, 7, 8, 11, 12, 13};
     for (auto node : interior) {
       EXPECT_EQ(9, nToN.EdgeCount(node));
     }
@@ -121,7 +121,7 @@ TEST(Graph, Traverse) {
     // nToN may not have sorted entries
     // Sort the list to simplify the comparison
     std::ranges::sort(nodeList);
-    std::vector<int> neighbors{5, 6, 7, 10, 11, 12, 15, 16, 17};
+    DynamicArray<int> neighbors{5, 6, 7, 10, 11, 12, 15, 16, 17};
     EXPECT_EQ(isize(neighbors), isize(nodeList));
     for (int i = 0; i < isize(neighbors); ++i) {
       EXPECT_EQ(neighbors[i], nodeList[i]);
@@ -137,12 +137,12 @@ TEST(Graph, Traverse) {
     EXPECT_EQ(4, eToE.EdgeCount(8));
     EXPECT_EQ(4, eToE.EdgeCount(11));
     //
-    std::vector<int> border{4, 7, 9, 10};
+    DynamicArray<int> border{4, 7, 9, 10};
     for (auto node : border) {
       EXPECT_EQ(6, eToE.EdgeCount(node));
     }
     //
-    std::vector<int> interior{5, 6};
+    DynamicArray<int> interior{5, 6};
     for (auto node : interior) {
       EXPECT_EQ(9, eToE.EdgeCount(node));
     }
@@ -150,7 +150,7 @@ TEST(Graph, Traverse) {
     // eToE may not have sorted entries
     // Sort the list to simplify the comparison
     std::ranges::sort(eleList);
-    std::vector<int> neighbors{0, 1, 2, 4, 5, 6, 8, 9, 10};
+    DynamicArray<int> neighbors{0, 1, 2, 4, 5, 6, 8, 9, 10};
     EXPECT_EQ(isize(neighbors), isize(eleList));
     for (int i = 0; i < isize(neighbors); ++i) {
       EXPECT_EQ(neighbors[i], eleList[i]);
@@ -255,7 +255,7 @@ TEST(GraphUtils, Color9pt) {
   Graph<int, int> g(pointer, targets);
   auto color = mochi::GreedyColoring(g);
   // Flatten color-graph
-  std::vector<int> nodeToColor(n);
+  DynamicArray<int> nodeToColor(n);
   auto colPtr = color.GetPointers();
   // Check that we use 4 colors
   EXPECT_EQ(4 + 1, isize(colPtr));

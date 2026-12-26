@@ -16,10 +16,10 @@
 
 #include <mochi_core/ai/mlp.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <cmath>
 #include <type_traits>
-#include <vector>
 
 using namespace mochi;
 
@@ -30,9 +30,9 @@ constexpr real kTolerance = std::is_same_v<real, float> ? 1e-3 : 1e-10;
 template <typename ActivationType>
 void ActivationTestImpl(
     ActivationType f,
-    std::vector<real> const& z,
-    std::vector<real> const& gold_z,
-    std::vector<real> const& gold_dfdz) {
+    DynamicArray<real> const& z,
+    DynamicArray<real> const& gold_z,
+    DynamicArray<real> const& gold_dfdz) {
   MOCHI_ASSERT_VERBOSE((z.size() == gold_z.size()) && (z.size() == gold_dfdz.size()));
   for (int i = 0; i < z.size(); ++i) {
     {
@@ -92,9 +92,9 @@ void ActivationSIMDApply(ActivationFunctor f) {
 
 TEST(MlpActivation, Identity) {
   ai::IdentityActivation<real> f;
-  std::vector<real> z{-1.2_r, 0_r, 2_r};
-  std::vector<real> gold_z{-1.2_r, 0_r, 2_r};
-  std::vector<real> gold_dfdz{1_r, 1_r, 1_r};
+  DynamicArray<real> z{-1.2_r, 0_r, 2_r};
+  DynamicArray<real> gold_z{-1.2_r, 0_r, 2_r};
+  DynamicArray<real> gold_dfdz{1_r, 1_r, 1_r};
   ActivationTestImpl(f, z, gold_z, gold_dfdz);
   //
   ActivationSIMDApply<19, 3, krylov::Direction::ColMajor>(f);
@@ -106,9 +106,9 @@ TEST(MlpActivation, Identity) {
 TEST(MlpActivation, ELU) {
   for (real alpha : {-0.5_r, 0_r, 2_r}) {
     ai::ELUActivation<real> f{alpha};
-    std::vector<real> z{-1.2_r, 0_r, 2_r};
-    std::vector<real> gold_z{alpha * std::exp(-1.2_r) - alpha, 0_r, 2_r};
-    std::vector<real> gold_dfdz{alpha * std::exp(-1.2_r), 1_r, 1_r};
+    DynamicArray<real> z{-1.2_r, 0_r, 2_r};
+    DynamicArray<real> gold_z{alpha * std::exp(-1.2_r) - alpha, 0_r, 2_r};
+    DynamicArray<real> gold_dfdz{alpha * std::exp(-1.2_r), 1_r, 1_r};
     ActivationTestImpl(f, z, gold_z, gold_dfdz);
     //
     ActivationSIMDApply<19, 3, krylov::Direction::ColMajor>(f);
@@ -120,9 +120,9 @@ TEST(MlpActivation, ELU) {
 
 TEST(MlpActivation, ReLU) {
   ai::ReLUActivation<real> f;
-  std::vector<real> z{-1.2_r, 0_r, 2_r};
-  std::vector<real> gold_z{0_r, 0_r, 2_r};
-  std::vector<real> gold_dfdz{0_r, 1_r, 1_r};
+  DynamicArray<real> z{-1.2_r, 0_r, 2_r};
+  DynamicArray<real> gold_z{0_r, 0_r, 2_r};
+  DynamicArray<real> gold_dfdz{0_r, 1_r, 1_r};
   ActivationTestImpl(f, z, gold_z, gold_dfdz);
   //
   ActivationSIMDApply<19, 3, krylov::Direction::ColMajor>(f);
@@ -137,8 +137,8 @@ TEST(MlpActivation, SiLU) {
   // f'(z) = sigmoid(z) * (1 + z * (1 - sigmoid(z))). The +-30 entries exercise
   // both saturated tails.
   auto const sigmoid = [](real x) { return 1_r / (1_r + std::exp(-x)); };
-  std::vector<real> z{-30_r, -1.2_r, 0_r, 2_r, 30_r};
-  std::vector<real> gold_z, gold_dfdz;
+  DynamicArray<real> z{-30_r, -1.2_r, 0_r, 2_r, 30_r};
+  DynamicArray<real> gold_z, gold_dfdz;
   for (real const v : z) {
     real const s = sigmoid(v);
     gold_z.push_back(v * s);
@@ -174,7 +174,7 @@ TEST(MlpActivation, SiLU) {
 TEST(MlpActivation, SiLUSaturation) {
   ai::SiLUActivation<real> f;
 
-  for (real const z0 : std::vector<real>{-1000_r, -750_r, -100_r}) {
+  for (real const z0 : DynamicArray<real>{-1000_r, -750_r, -100_r}) {
     real z = z0;
     real dfdz = 1_r; // sentinel that must be overwritten
     f(z, dfdz);
@@ -183,7 +183,7 @@ TEST(MlpActivation, SiLUSaturation) {
     EXPECT_NEAR(dfdz, 0_r, 1e-30_r); // f'(z) -> 0
   }
 
-  for (real const z0 : std::vector<real>{100_r, 750_r, 1000_r}) {
+  for (real const z0 : DynamicArray<real>{100_r, 750_r, 1000_r}) {
     real z = z0;
     real dfdz = 0_r;
     f(z, dfdz);
@@ -204,7 +204,7 @@ TEST(MlpActivation, SiLUSaturation) {
 // values in [-2.3, 2], so the vectorized tail would otherwise be untested.
 TEST(MlpActivation, SiLUSimdSaturation) {
   ai::SiLUActivation<real> f;
-  std::vector<real> const vals{-100_r, -88_r, -30_r, -5_r, -1_r, 0_r, 1_r, 5_r, 30_r, 88_r, 100_r};
+  DynamicArray<real> const vals{-100_r, -88_r, -30_r, -5_r, -1_r, 0_r, 1_r, 5_r, 30_r, 88_r, 100_r};
   // 41x4 = 164 contiguous entries -> SIMD bulk (width 8) + a 4-element remainder.
   constexpr int kRows = 41, kCols = 4;
   Matrix<real> z0(kRows, kCols);
@@ -249,8 +249,8 @@ TEST(MlpActivation, SiLUSimdSaturation) {
 
 TEST(MlpActivation, Tanh) {
   ai::TanhActivation<real> f;
-  std::vector<real> z{-30_r, -1.2_r, 0_r, 1_r, 2_r, 30_r};
-  std::vector<real> gold_z, gold_dfdz;
+  DynamicArray<real> z{-30_r, -1.2_r, 0_r, 1_r, 2_r, 30_r};
+  DynamicArray<real> gold_z, gold_dfdz;
   for (real const v : z) {
     real const t = std::tanh(v);
     gold_z.push_back(t);
@@ -284,7 +284,7 @@ TEST(MlpActivation, Tanh) {
 
 TEST(MlpActivation, TanhSimdSaturation) {
   ai::TanhActivation<real> f;
-  std::vector<real> const vals{-100_r, -30_r, -5_r, -1_r, 0_r, 1_r, 5_r, 30_r, 100_r};
+  DynamicArray<real> const vals{-100_r, -30_r, -5_r, -1_r, 0_r, 1_r, 5_r, 30_r, 100_r};
   constexpr int kRows = 41, kCols = 4;
   Matrix<real> z0(kRows, kCols);
   for (int i = 0; i < kRows; ++i) {

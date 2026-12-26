@@ -32,6 +32,7 @@
 #include <mochi_core/test/allocator_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 
 #include <gtest/gtest.h>
@@ -40,7 +41,6 @@
 #include <limits>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 // TODO[T217402682]
 #if MOCHI_COMPILER_GCC
@@ -721,7 +721,7 @@ TEST(Matrix, MatrixHoldsData) {
   //--- Matrix view
   MatrixView<real> F;
   EXPECT_FALSE(F);
-  std::vector<real> values(6);
+  DynamicArray<real> values(6);
   MatrixView<real> G(values.data(), 2, 3);
   EXPECT_TRUE(G);
 }

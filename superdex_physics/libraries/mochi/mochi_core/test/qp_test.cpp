@@ -17,14 +17,15 @@
 #include <mochi_core/solvers/qp_solver.h>
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 using namespace mochi;
 
 namespace {
 template <int d, typename T>
-std::vector<NdArray<T, d>> GenerateTargetList() {
+DynamicArray<NdArray<T, d>> GenerateTargetList() {
   // Use the same QPSolver to solve a series of QP with different targets
-  std::vector<NdArray<T, d>> targets;
+  DynamicArray<NdArray<T, d>> targets;
   // Corner points with 1 active constraint
   for (int i = 0; i < d; i++) {
     for (int j : {-2, 2}) {

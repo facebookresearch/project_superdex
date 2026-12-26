@@ -17,12 +17,11 @@
 #include <mochi_core/linear_algebra/matrix_fwd.h>
 #include <mochi_core/linear_algebra/matrix_operations.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 
 #include <gtest/gtest.h>
-
-#include <vector>
 
 using namespace mochi;
 
@@ -403,7 +402,7 @@ TEST(MatrixUtils, DotMatVecDynamic) {
     }
   }
   NdArray<real, N> bstatic;
-  std::vector<real> bdynamic(N);
+  DynamicArray<real> bdynamic(N);
   for (int i = 0; i < N; i++) {
     bstatic[i] = (real)i;
     bdynamic[i] = (real)i;
@@ -422,7 +421,7 @@ TEST(MatrixUtils, DotMatVecDynamic) {
 
   // DotMatVec(NdArray_2d, span, span& out)
   {
-    std::vector<real> res2(M);
+    DynamicArray<real> res2(M);
     Span<real> res2span = MakeSpan(res2);
     DotMatVec(Astatic, bdynamicspan, res2span);
     for (int i = 0; i < M; i++) {

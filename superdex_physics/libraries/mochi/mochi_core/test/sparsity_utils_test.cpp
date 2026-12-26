@@ -43,8 +43,8 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoords) {
           {0, 0}, {0, 1}, {2, 2}, {1, 1}, {2, 0}, {1, 2}, {0, 0}, {1, 0}, {2, 2}, {1, 1}, {0, 0}});
 
   EXPECT_EQ(3, graph.size());
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 5, 7}, graph.GetPointers()));
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 1, 0, 1, 2, 0, 2}, graph.GetTargets()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 5, 7}, graph.GetPointers()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 1, 0, 1, 2, 0, 2}, graph.GetTargets()));
 }
 
 TEST(SparsityUtils, MakeSparsityGraphFromCoordsWithEmptyRows) {
@@ -60,8 +60,8 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoordsWithEmptyRows) {
       std::vector<Int2>{{0, 0}, {0, 1}, {2, 2}, {2, 0}, {2, 2}, {3, 0}, {4, 0}, {4, 3}, {4, 2}});
 
   EXPECT_EQ(5, graph.size());
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 2, 4, 5, 8}, graph.GetPointers()));
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 1, 0, 2, 0, 0, 2, 3}, graph.GetTargets()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 2, 4, 5, 8}, graph.GetPointers()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 1, 0, 2, 0, 0, 2, 3}, graph.GetTargets()));
 }
 
 TEST(SparsityUtils, MakeSparsityGraphFromCoordsWithEmptyRowsAndSpecifiedNumRows) {
@@ -79,8 +79,8 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoordsWithEmptyRowsAndSpecifiedNumRows)
       std::vector<Int2>{{0, 0}, {0, 1}, {2, 2}, {2, 0}, {3, 0}, {2, 2}}, forcedNumRows);
 
   EXPECT_EQ(forcedNumRows, graph.size());
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 2, 4, 5, 5, 5}, graph.GetPointers()));
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 1, 0, 2, 0}, graph.GetTargets()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 2, 4, 5, 5, 5}, graph.GetPointers()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 1, 0, 2, 0}, graph.GetTargets()));
 }
 
 TEST(SparsityUtils, MakeSparsityGraphFromCoordsMatrixFormat) {
@@ -92,8 +92,8 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoordsMatrixFormat) {
   auto graph = MakeSparsityGraph(std::move(coords));
 
   EXPECT_EQ(3, graph.size());
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 5, 7}, graph.GetPointers()));
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 1, 0, 1, 2, 0, 2}, graph.GetTargets()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 5, 7}, graph.GetPointers()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 1, 0, 1, 2, 0, 2}, graph.GetTargets()));
 }
 
 TEST(SparsityUtils, MakeSparsityGraphFromCoordsMatrixFormat2) {
@@ -121,10 +121,10 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoordsMatrixFormat2) {
   auto graph = MakeSparsityGraph(std::move(coords));
 
   EXPECT_EQ(6, graph.size());
-  std::vector<int> const goldPtrs = {0, 3, 5, 7, 10, 13, 14};
+  DynamicArray<int> const goldPtrs = {0, 3, 5, 7, 10, 13, 14};
   EXPECT_TRUE(test::EqualSpan(goldPtrs, graph.GetPointers()));
 
-  std::vector<int> const goldTargets = {0, 1, 4, 0, 2, 0, 4, 2, 4, 5, 0, 1, 4, 4};
+  DynamicArray<int> const goldTargets = {0, 1, 4, 0, 2, 0, 4, 2, 4, 5, 0, 1, 4, 4};
   EXPECT_TRUE(test::EqualSpan(goldTargets, graph.GetTargets()));
 }
 
@@ -147,10 +147,10 @@ TEST(SparsityUtils, MakeSparsityGraphFromCoordsMatrixFormatWithSpecifiedNumRows)
   auto graph = MakeSparsityGraph(std::move(coords), forcedNumRows);
 
   EXPECT_EQ(forcedNumRows, graph.size());
-  std::vector<int> const goldPtrs = {0, 3, 5, 7, 10, 13, 14, 14, 14};
+  DynamicArray<int> const goldPtrs = {0, 3, 5, 7, 10, 13, 14, 14, 14};
   EXPECT_TRUE(test::EqualSpan(goldPtrs, graph.GetPointers()));
 
-  std::vector<int> const goldTargets = {0, 1, 4, 0, 2, 0, 4, 2, 4, 5, 0, 1, 4, 4};
+  DynamicArray<int> const goldTargets = {0, 1, 4, 0, 2, 0, 4, 2, 4, 5, 0, 1, 4, 4};
   EXPECT_TRUE(test::EqualSpan(goldTargets, graph.GetTargets()));
 }
 
@@ -940,8 +940,8 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
   SparseMatrix<real> const mat{MakeSparsityGraph(coords)};
 
   // Verify the sparsity pattern matches our expectations
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 4, 8, 10, 11}, mat.Pointers()));
-  EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 2, 1, 2, 0, 1, 2, 3, 2, 3, 4}, mat.Indices()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 4, 8, 10, 11}, mat.Pointers()));
+  EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 2, 1, 2, 0, 1, 2, 3, 2, 3, 4}, mat.Indices()));
 
   // Test empty input: should not modify the cache
   {
@@ -961,7 +961,7 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
     int constexpr kCols[] = {2};
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols), cache);
     // Expected: value indices for (0,2), (1,2), (2,2), (3,2) = {1, 3, 6, 8}
-    EXPECT_TRUE(test::EqualSpan(std::vector<int>{1, 3, 6, 8}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{1, 3, 6, 8}, cache));
   }
 
   // Test single column with single non-zero (col 4 has entry only in row 4)
@@ -971,7 +971,7 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
     DynamicArray<int> cache;
     int constexpr kCols[] = {4};
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols), cache);
-    EXPECT_TRUE(test::EqualSpan(std::vector<int>{10}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{10}, cache));
   }
 
   // Test multiple columns
@@ -983,7 +983,7 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
     int constexpr kCols[] = {0, 3};
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols), cache);
     // Expected: {0, 4, 7, 9} (col 0 indices first, then col 3 indices)
-    EXPECT_TRUE(test::EqualSpan(std::vector<int>{0, 4, 7, 9}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{0, 4, 7, 9}, cache));
   }
 
   // Test append behavior: calling twice should append to existing cache
@@ -993,10 +993,10 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
     int constexpr kCols2[] = {4};
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols1), cache);
     // Col 1: rows {1, 2} -> value indices 2, 5
-    EXPECT_TRUE(test::EqualSpan(std::vector<int>{2, 5}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{2, 5}, cache));
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols2), cache);
     // After appending col 4: {2, 5, 10}
-    EXPECT_TRUE(test::EqualSpan(std::vector<int>{2, 5, 10}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray<int>{2, 5, 10}, cache));
   }
 
   // Test all columns at once
@@ -1005,7 +1005,7 @@ TEST(SparsityUtils, AppendColValueIndexCache) {
     int constexpr kCols[] = {0, 1, 2, 3, 4};
     AppendColValueIndexCache(AsConstView(mat), MakeSpan(kCols), cache);
     // All value indices should be present (and sorted).
-    EXPECT_TRUE(test::EqualSpan(std::vector{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, cache));
+    EXPECT_TRUE(test::EqualSpan(DynamicArray{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, cache));
   }
 }
 

@@ -153,11 +153,11 @@ void TestBlockDiagonal(ActorPseudoMatrix<real> const& ops, RowMatrix<real, 24, 2
     }
   }
 
-  std::vector<real> dref(ref.Rows());
+  DynamicArray<real> dref(ref.Rows());
   auto dspan = MakeSpan(dref);
   krylov::ExtractDiagonal(ref, dspan);
 
-  std::vector<real> odiag(Min(ops.Rows(), ops.Cols()));
+  DynamicArray<real> odiag(Min(ops.Rows(), ops.Cols()));
   krylov::ExtractDiagonal(ops, MakeSpan(odiag));
 
   EXPECT_TRUE(NearEqualSpan(MakeSpan(odiag), dspan.subspan(ops.offset, odiag.size())));
@@ -825,10 +825,10 @@ TEST(ActorPseudoMatrix, MultipleInteractionMatrices) {
       }
     }
 
-    std::vector<real> refDiag(ref.Rows());
+    DynamicArray<real> refDiag(ref.Rows());
     krylov::ExtractDiagonal(ref, MakeSpan(refDiag));
 
-    std::vector<real> apmDiag(Min(apm.Rows(), apm.Cols()));
+    DynamicArray<real> apmDiag(Min(apm.Rows(), apm.Cols()));
     krylov::ExtractDiagonal(apm, MakeSpan(apmDiag));
 
     EXPECT_TRUE(NearEqualSpan(apmDiag, refDiag));
