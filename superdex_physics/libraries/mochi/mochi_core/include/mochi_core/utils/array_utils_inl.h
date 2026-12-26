@@ -25,6 +25,7 @@
 #include <mochi_core/utils/profile.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <numeric>
 #include <type_traits>
 #include <unordered_set>
@@ -664,20 +665,62 @@ template <typename IndexType, typename T>
   return inverse;
 }
 
+namespace details {
+
+// The exponent bits of a float, or of the upper half of a double. Infinity and NaN set all of them,
+// and finite values don't.
+template <typename T>
+  requires(std::is_same_v<T, float> || std::is_same_v<T, double>)
+inline constexpr int kExponentMask = std::is_same_v<T, float> ? 0x7F800000 : 0x7FF00000;
+
+// Returns the exponent bits as an integer that grows with the exponent and is never negative.
+template <typename T>
+[[nodiscard]] MOCHI_FORCE_INLINE int GetExponentBits(T x) {
+  if constexpr (std::is_same_v<T, float>) {
+    return ReinterpretCast<int>(x) & kExponentMask<T>;
+  } else {
+    return static_cast<int>(ReinterpretCast<int64_t>(x) >> 32) & kExponentMask<T>;
+  }
+}
+
+// SIMD overload. Each double yields its exponent bits and a zero.
+template <typename T, int N>
+[[nodiscard]] MOCHI_FORCE_INLINE auto GetExponentBits(Simd<T, N> x) {
+  if constexpr (std::is_same_v<T, float>) {
+    return ReinterpretCast<Simd<int, N>>(x) & Simd<int, N>{kExponentMask<T>};
+  } else {
+    using VecI64 = Simd<int64_t, N>;
+    return ReinterpretCast<Simd<int, 2 * N>>(
+        ReinterpretCast<VecI64>(x) & VecI64{int64_t{kExponentMask<T>} << 32});
+  }
+}
+
+} // namespace details
+
 template <class T, typename SizeT>
 [[nodiscard]] bool IsFinite(Span<T, SizeT> const& a) {
-  SizeT i = 0;
-  bool isFinite = true;
-  using VecT = Simd<std::remove_const_t<T>>;
-  if constexpr (VecT::kIsSupported) {
-    for (; i + VecT::kSize <= a.size(); i += VecT::kSize) {
-      isFinite &= IsFinite(Load<VecT>(&a[i]));
+  using ValueT = std::remove_const_t<T>;
+  if constexpr (kIsNdArray<ValueT>) {
+    return IsFinite(Flatten(Span<T>{a}));
+  } else if constexpr (std::is_floating_point_v<ValueT>) {
+    if (a.empty()) {
+      return true;
     }
+    // If any value isn't finite, then the largest exponent bits are those of infinity.
+    int const maxExponentBits = mochi::details::ReduceIdempotent(
+        Span<ValueT const>{a},
+        [](auto x) MOCHI_FORCE_INLINE_LAMBDA { return mochi::details::GetExponentBits(x); },
+        [](auto exponent0, auto exponent1)
+            MOCHI_FORCE_INLINE_LAMBDA { return Max(exponent0, exponent1); },
+        [](auto exponents) MOCHI_FORCE_INLINE_LAMBDA { return HMax(exponents); });
+    return maxExponentBits != mochi::details::kExponentMask<ValueT>;
+  } else {
+    bool isFinite = true;
+    for (auto const& x : a) {
+      isFinite &= IsFinite(x);
+    }
+    return isFinite;
   }
-  for (; i < a.size(); ++i) {
-    isFinite &= IsFinite(a[i]);
-  }
-  return isFinite;
 }
 
 template <class T>

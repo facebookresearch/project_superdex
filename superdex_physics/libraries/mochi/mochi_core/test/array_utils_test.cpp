@@ -27,10 +27,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace mochi;
@@ -918,54 +920,46 @@ TEST(ArrayUtils, IsUnique) {
 }
 
 TEST(ArrayUtils, IsFinite) {
-  constexpr size_t kMaxTestSize = 5 * Simd<real>::kSize + /* ±min, ±max, ±lowest */ 6;
-
-  // Empty span.
-  DynamicArray<real> emptyArray;
-  EXPECT_TRUE(IsFinite(MakeSpan(emptyArray)));
-
-  // Test a type with SIMD support using different sizes and different non-finite values at
-  // different indices.
-  DynamicArray<real> array;
-  array.reserve(kMaxTestSize);
-  array.push_back(std::numeric_limits<real>::min());
-  array.push_back(-std::numeric_limits<real>::min());
-  array.push_back(std::numeric_limits<real>::max());
-  array.push_back(-std::numeric_limits<real>::max());
-  array.push_back(std::numeric_limits<real>::lowest());
-  array.push_back(-std::numeric_limits<real>::lowest());
-  while (array.size() < kMaxTestSize) {
+  using Limits = std::numeric_limits<real>;
+  constexpr int kMaxTestSize = 10 * Simd<real>::kSize;
+  DynamicArray<real> array{
+      Limits::min(), -Limits::min(), Limits::max(), -Limits::max(), Limits::denorm_min(), 0_r};
+  while (isize(array) <= kMaxTestSize) {
     array.push_back(static_cast<real>(array.size()));
   }
-  EXPECT_TRUE(IsFinite(MakeSpan(array)));
-  EXPECT_TRUE(IsFinite(MakeConstSpan(array))); // Also const overload
 
-  for (int i = 0; i < isize(array); ++i) {
-    for (int j = 0; j < i; ++j) {
-      real const prevValue = array[j];
-
-      auto testArray = array;
-      testArray[j] = -std::numeric_limits<real>::infinity();
-      EXPECT_FALSE(IsFinite(MakeSpan(testArray)));
-
-      testArray[j] = prevValue;
-      EXPECT_TRUE(IsFinite(MakeSpan(testArray)));
-
-      testArray[j] = std::numeric_limits<real>::signaling_NaN();
-      EXPECT_FALSE(IsFinite(MakeSpan(testArray)));
-
-      testArray[j] = prevValue;
-      EXPECT_TRUE(IsFinite(MakeSpan(testArray)));
-
-      testArray[j] = std::numeric_limits<real>::quiet_NaN();
-      EXPECT_FALSE(IsFinite(MakeSpan(testArray)));
+  // Test every size with non-finite values at every index, in spans with a non-default size type.
+  // An infinity right after the span must not count.
+  for (int size = 0; size <= kMaxTestSize; ++size) {
+    Span<real, int> const span{array.data(), size};
+    real const valueAfterSpan = std::exchange(array[size], Limits::infinity());
+    EXPECT_TRUE(IsFinite(span));
+    for (real& x : span) {
+      real const finiteValue = x;
+      for (real const value :
+           {Limits::infinity(),
+            -Limits::infinity(),
+            Limits::quiet_NaN(),
+            Limits::signaling_NaN()}) {
+        x = value;
+        EXPECT_FALSE(IsFinite(span));
+      }
+      x = finiteValue;
     }
+    array[size] = valueAfterSpan;
   }
 
+  // Test nested NdArrays.
+  Matrix3x3r matrices[2] = {};
+  Span<Matrix3x3r const, int> const matrixSpan{matrices, 2};
+  EXPECT_TRUE(IsFinite(matrixSpan));
+  matrices[1][2][2] = Limits::infinity();
+  EXPECT_FALSE(IsFinite(matrixSpan));
+
   // Test a type without SIMD support.
-  DynamicArray<TransformRT> transformArray(kMaxTestSize, TransformRT{});
+  DynamicArray<TransformRT> transformArray(3, TransformRT{});
   EXPECT_TRUE(IsFinite(MakeSpan(transformArray)));
-  transformArray[0].SetTranslation(Real3{0_r, 0_r, std::numeric_limits<real>::infinity()});
+  transformArray[0].SetTranslation(Real3{0_r, 0_r, Limits::infinity()});
   EXPECT_FALSE(IsFinite(MakeSpan(transformArray)));
 }
 
