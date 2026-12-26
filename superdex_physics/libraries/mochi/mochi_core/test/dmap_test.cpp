@@ -17,6 +17,7 @@
 #include <mochi_core/contact/dmap.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 
@@ -248,8 +249,8 @@ static ColumnVector<real> CreateVectorState(int size) {
   return result;
 }
 
-static std::vector<int> CreateArticulatedDofs(int size) {
-  std::vector<int> result(size);
+static DynamicArray<int> CreateArticulatedDofs(int size) {
+  DynamicArray<int> result(size);
   std::iota(result.begin(), result.end(), 0);
   return result;
 }
@@ -333,28 +334,28 @@ static ContactDetectionResult CreateDetectionResultAfterSoftMap(
   return result;
 }
 
-static std::vector<Real3> CreatePointsAfterRom(
+static DynamicArray<Real3> CreatePointsAfterRom(
     ColumnVectorView<real const> state,
     MatrixView<real const> basis,
     Span<Real3 const> points) {
-  std::vector<Real3> result(points.size());
+  DynamicArray<Real3> result(points.size());
   ApplyRom(state, basis, points, result);
   return result;
 }
 
-static std::vector<Real3> CreatePointsAfterSoft(
+static DynamicArray<Real3> CreatePointsAfterSoft(
     ColumnVectorView<real const> state,
     Span<Real3 const> points) {
-  std::vector<Real3> result(points.size());
+  DynamicArray<Real3> result(points.size());
   ApplySoft(state, points, result);
   return result;
 }
 
-static std::vector<Real3> CreatePointsAfterBlending(
+static DynamicArray<Real3> CreatePointsAfterBlending(
     BlendingDataSourceMesh blending,
     Span<Real3 const> rest,
     Span<Real3 const> input) {
-  std::vector<Real3> result(rest.size());
+  DynamicArray<Real3> result(rest.size());
   ApplyBlending(blending, rest, input, result);
   return result;
 }
@@ -400,8 +401,8 @@ static VMatrix3x3r CreateToRigidCollider(TransformRT const& transform) {
 }
 
 // Create a different to-collider matrix for each contact
-static std::vector<VMatrix3x3r> CreateToSoftCollider(int numContacts) {
-  std::vector<VMatrix3x3r> result(numContacts);
+static DynamicArray<VMatrix3x3r> CreateToSoftCollider(int numContacts) {
+  DynamicArray<VMatrix3x3r> result(numContacts);
   for (int i = 0; i < numContacts; i++) {
     // Create different matrices per contact by varying the coefficients
     real scale = 0.8_r + 0.4_r * (static_cast<real>(i) / numContacts);
@@ -431,10 +432,10 @@ class DMapTest : public testing::Test {
   Matrix<real> const kBasis{CreateRomBasis(isize(kPoints))};
   DMapRom::VariantJacobian const kRomJacobian{kBasis};
   ColumnVector<real> const kRomState{CreateVectorState(kRomSize)};
-  std::vector<Real3> const kPointsAfterRom{CreatePointsAfterRom(kRomState, kBasis, kPoints)};
+  DynamicArray<Real3> const kPointsAfterRom{CreatePointsAfterRom(kRomState, kBasis, kPoints)};
 
   ColumnVector<real, kArticulatedSize> const kArticulatedState{CreateVectorState(kArticulatedSize)};
-  std::vector<int> const kArticulatedDofs{CreateArticulatedDofs(kArticulatedSize)};
+  DynamicArray<int> const kArticulatedDofs{CreateArticulatedDofs(kArticulatedSize)};
   std::array<int, RigidSize::kDAll> const kBone0Dofs{0, 1, 2, 3, 4, 5};
   // Offsets of the bone DoFs in the articulation DoFs that the bone Jacobians map to.
   std::array<int, kBones> const kBoneInternalDofOffsets{6, 18};
@@ -450,7 +451,7 @@ class DMapTest : public testing::Test {
   std::array<int, kBones> const kActiveBoneIds{1, 0};
 
   ColumnVector<real> const kSoftState{CreateVectorState(kSoftSize)};
-  std::vector<Real3> const kPointsAfterSoft{CreatePointsAfterSoft(kSoftState, kPoints)};
+  DynamicArray<Real3> const kPointsAfterSoft{CreatePointsAfterSoft(kSoftState, kPoints)};
   std::array<Int4, kOutput> const kSoftColliderInds{{
       {0, 1, 2, 4},
       {1, 3, 2, 5},
@@ -472,7 +473,7 @@ class DMapTest : public testing::Test {
 
   // To-collider transforms for rigid and soft colliders
   VMatrix3x3r const kToRigidCollider = CreateToRigidCollider(kRigidState);
-  std::vector<VMatrix3x3r> const kToSoftCollider{CreateToSoftCollider(kOutput)};
+  DynamicArray<VMatrix3x3r> const kToSoftCollider{CreateToSoftCollider(kOutput)};
   std::array<Span<VMatrix3x3r const>, 2> const kToCollider{
       MakeSingletonConstSpan(kToRigidCollider),
       MakeConstSpan(kToSoftCollider)};
@@ -551,9 +552,9 @@ class DMapTest : public testing::Test {
     // Test per state
     for (int state = 0; state < kNumStates; state++) {
       // Evaluate the Jacobian through finite differences
-      std::vector<Real3> resultp(kOutput);
-      std::vector<Real3> resultm(kOutput);
-      std::vector<Matrix<real, 3>> jacFD(kOutput, Matrix<real, 3>(3, dstateSizes[state]));
+      DynamicArray<Real3> resultp(kOutput);
+      DynamicArray<Real3> resultm(kOutput);
+      DynamicArray<Matrix<real, 3>> jacFD(kOutput, Matrix<real, 3>(3, dstateSizes[state]));
       for (int i = 0; i < dstateSizes[state]; i++) {
         addEpsAndMap[state](i, kEps, kPoints, resultp);
         TransformToCollider(toCollider, resultp);
@@ -593,7 +594,7 @@ class DMapTest : public testing::Test {
         int dst = 0;
         for (int ind : testInds) {
           jacASelect.Col(dst) = jacA.Col(ind);
-          jacBSelect.Col(dst) = jacFD.at(i).Col(ind);
+          jacBSelect.Col(dst) = jacFD[i].Col(ind);
           ++dst;
         }
 
@@ -634,7 +635,7 @@ TEST_F(DMapTest, RigidCollider) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     TransformRT state = kRigidState;
     AddEpsRigid(i, eps, state);
-    std::vector<Real3> afterRigid(points.size());
+    DynamicArray<Real3> afterRigid(points.size());
     ApplyRigid(state, points, afterRigid);
     SelectOutput(afterRigid, kInds, out, true);
   };
@@ -643,7 +644,7 @@ TEST_F(DMapTest, RigidCollider) {
   DMapRTOutput dtransform(0, kRigidState.GetRotation(), Vec4r{}, 0);
   DMap<DMapRTOutput> dmap(&dtransform);
   dtransform.SetData(&detectionResultAfterRigid);
-  std::vector<int> inds(detectionResultAfterRigid.posColliding.size());
+  DynamicArray<int> inds(detectionResultAfterRigid.posColliding.size());
   std::iota(inds.begin(), inds.end(), 0);
   TestConsistency<1>(
       dmap, {RigidSize::kDAll}, inds, {addEpsAndMap}, MakeSingletonConstSpan(kToRigidCollider));
@@ -655,7 +656,7 @@ TEST_F(DMapTest, RigidColliding) {
   auto addEpsAndMap = [&](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     TransformRT state = DMapTest::kRigidState;
     AddEpsRigid(i, eps, state);
-    std::vector<Real3> afterRigid(points.size());
+    DynamicArray<Real3> afterRigid(points.size());
     ApplyRigid(state * TransformRT{-comLocal}, points, afterRigid);
     SelectOutput(afterRigid, kInds, out);
   };
@@ -675,7 +676,7 @@ TEST_F(DMapTest, LinkCollider) {
     auto addEpsAndMap = [this, boneId](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
       ColumnVector<real, kArticulatedSize> state = kArticulatedState;
       AddEpsArticulated(i, eps, state);
-      std::vector<Real3> afterLink(points.size());
+      DynamicArray<Real3> afterLink(points.size());
       ApplyRigid(ArticulatedToSkeleton(state)[boneId], points, afterLink);
       SelectOutput(afterLink, kInds, out, true);
     };
@@ -686,7 +687,7 @@ TEST_F(DMapTest, LinkCollider) {
     DMapRTOutput dtransform(0, linkState.GetRotation(), Vec4r{}, 0);
     DMap<DMapRTOutput> dmap(&dtransform);
     dtransform.SetData(&detectionResultAfterLink);
-    std::vector<int> inds(detectionResultAfterLink.posColliding.size());
+    DynamicArray<int> inds(detectionResultAfterLink.posColliding.size());
     std::iota(inds.begin(), inds.end(), 0);
     std::array<int, 1> const linkIds{boneId};
     TestConsistency<1>(
@@ -706,7 +707,7 @@ TEST_F(DMapTest, LinkColliding) {
     auto addEpsAndMap = [&, boneId](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
       ColumnVector<real, kArticulatedSize> state = kArticulatedState;
       AddEpsArticulated(i, eps, state);
-      std::vector<Real3> afterLink(points.size());
+      DynamicArray<Real3> afterLink(points.size());
       ApplyRigid(ArticulatedToSkeleton(state)[boneId] * TransformRT{-comLocal}, points, afterLink);
       SelectOutput(afterLink, kInds, out);
     };
@@ -726,7 +727,7 @@ TEST_F(DMapTest, Rom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
     SelectOutput(afterRom, kInds, out);
   };
@@ -740,9 +741,9 @@ TEST_F(DMapTest, TransformRom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterRigid(afterRom.size());
+    DynamicArray<Real3> afterRigid(afterRom.size());
     ApplyRigid(kRigidTransform, afterRom, afterRigid);
     SelectOutput(afterRigid, kInds, out);
   };
@@ -757,9 +758,9 @@ TEST_F(DMapTest, QuadratureRom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterRom, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -776,11 +777,11 @@ TEST_F(DMapTest, QuadratureTransformRom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterRigid(afterRom.size());
+    DynamicArray<Real3> afterRigid(afterRom.size());
     ApplyRigid(kRigidTransform, afterRom, afterRigid);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterRigid, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -821,9 +822,9 @@ TEST_F(DMapTest, QuadratureSkinning) {
   auto addEpsAndMap = [&](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real, kArticulatedSize> state = kArticulatedState;
     AddEpsArticulated(i, eps, state);
-    std::vector<Real3> afterSkinning(points.size());
+    DynamicArray<Real3> afterSkinning(points.size());
     ApplySkinning(state, skinningTransform, points, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -861,11 +862,11 @@ TEST_F(DMapTest, QuadratureSkinningRom) {
   auto addEpsAndMapRom = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterSkinning(points.size());
+    DynamicArray<Real3> afterSkinning(points.size());
     ApplySkinning(kArticulatedState, kSkinningTransform, afterRom, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -873,11 +874,11 @@ TEST_F(DMapTest, QuadratureSkinningRom) {
   auto addEpsAndMapSkeleton = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real, kArticulatedSize> state = kArticulatedState;
     AddEpsArticulated(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(kRomState, kBasis, points, afterRom);
-    std::vector<Real3> afterSkinning(points.size());
+    DynamicArray<Real3> afterSkinning(points.size());
     ApplySkinning(state, kSkinningTransform, afterRom, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -902,7 +903,7 @@ TEST_F(DMapTest, Soft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
     SelectOutput(afterSoft, kInds, out);
   };
@@ -916,9 +917,9 @@ TEST_F(DMapTest, TransformSoft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterRigid(afterSoft.size());
+    DynamicArray<Real3> afterRigid(afterSoft.size());
     ApplyRigid(kRigidTransform, afterSoft, afterRigid);
     SelectOutput(afterRigid, kInds, out);
   };
@@ -933,9 +934,9 @@ TEST_F(DMapTest, QuadratureSoft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterQuadrature(afterSoft.size());
+    DynamicArray<Real3> afterQuadrature(afterSoft.size());
     ApplyQuadrature(kFemElements, afterSoft, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -952,11 +953,11 @@ TEST_F(DMapTest, QuadratureTransformSoft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterRigid(afterSoft.size());
+    DynamicArray<Real3> afterRigid(afterSoft.size());
     ApplyRigid(kRigidTransform, afterSoft, afterRigid);
-    std::vector<Real3> afterQuadrature(afterRigid.size());
+    DynamicArray<Real3> afterQuadrature(afterRigid.size());
     ApplyQuadrature(kFemElements, afterRigid, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -974,11 +975,11 @@ TEST_F(DMapTest, QuadratureSkinningSoft) {
   auto addEpsAndMapSoft = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterSkinning(afterSoft.size());
+    DynamicArray<Real3> afterSkinning(afterSoft.size());
     ApplySkinning(kArticulatedState, kSkinningTransform, afterSoft, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -986,11 +987,11 @@ TEST_F(DMapTest, QuadratureSkinningSoft) {
   auto addEpsAndMapSkeleton = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real, kArticulatedSize> state = kArticulatedState;
     AddEpsArticulated(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(kSoftState, points, afterSoft);
-    std::vector<Real3> afterSkinning(afterSoft.size());
+    DynamicArray<Real3> afterSkinning(afterSoft.size());
     ApplySkinning(state, kSkinningTransform, afterSoft, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -1015,9 +1016,9 @@ TEST_F(DMapTest, BlendingSoft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterBlending(afterSoft.size());
+    DynamicArray<Real3> afterBlending(afterSoft.size());
     ApplyBlending(kBlending, points, afterSoft, afterBlending);
     SelectOutput(afterBlending, kInds, out);
   };
@@ -1032,9 +1033,9 @@ TEST_F(DMapTest, BlendingRom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterBlending(afterRom.size());
+    DynamicArray<Real3> afterBlending(afterRom.size());
     ApplyBlending(kBlending, points, afterRom, afterBlending);
     SelectOutput(afterBlending, kInds, out);
   };
@@ -1049,13 +1050,13 @@ TEST_F(DMapTest, QuadratureSkinningBlendingSoft) {
   auto addEpsAndMapSoft = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
-    std::vector<Real3> afterBlending(afterSoft.size());
+    DynamicArray<Real3> afterBlending(afterSoft.size());
     ApplyBlending(kBlending, points, afterSoft, afterBlending);
-    std::vector<Real3> afterSkinning(afterBlending.size());
+    DynamicArray<Real3> afterSkinning(afterBlending.size());
     ApplySkinning(kArticulatedState, kSkinningTransform, afterBlending, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -1063,13 +1064,13 @@ TEST_F(DMapTest, QuadratureSkinningBlendingSoft) {
   auto addEpsAndMapSkeleton = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real, kArticulatedSize> state = kArticulatedState;
     AddEpsArticulated(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(kSoftState, points, afterSoft);
-    std::vector<Real3> afterBlending(afterSoft.size());
+    DynamicArray<Real3> afterBlending(afterSoft.size());
     ApplyBlending(kBlending, points, afterSoft, afterBlending);
-    std::vector<Real3> afterSkinning(afterBlending.size());
+    DynamicArray<Real3> afterSkinning(afterBlending.size());
     ApplySkinning(state, kSkinningTransform, afterBlending, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -1098,13 +1099,13 @@ TEST_F(DMapTest, QuadratureSkinningBlendingRom) {
   auto addEpsAndMapRom = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
-    std::vector<Real3> afterBlending(afterRom.size());
+    DynamicArray<Real3> afterBlending(afterRom.size());
     ApplyBlending(kBlending, points, afterRom, afterBlending);
-    std::vector<Real3> afterSkinning(afterBlending.size());
+    DynamicArray<Real3> afterSkinning(afterBlending.size());
     ApplySkinning(kArticulatedState, kSkinningTransform, afterBlending, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -1112,13 +1113,13 @@ TEST_F(DMapTest, QuadratureSkinningBlendingRom) {
   auto addEpsAndMapSkeleton = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real, kArticulatedSize> state = kArticulatedState;
     AddEpsArticulated(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(kRomState, kBasis, points, afterRom);
-    std::vector<Real3> afterBlending(afterRom.size());
+    DynamicArray<Real3> afterBlending(afterRom.size());
     ApplyBlending(kBlending, points, afterRom, afterBlending);
-    std::vector<Real3> afterSkinning(afterBlending.size());
+    DynamicArray<Real3> afterSkinning(afterBlending.size());
     ApplySkinning(state, kSkinningTransform, afterBlending, afterSkinning);
-    std::vector<Real3> afterQuadrature(3 * kFemElements.size());
+    DynamicArray<Real3> afterQuadrature(3 * kFemElements.size());
     ApplyQuadrature(kFemElements, afterSkinning, afterQuadrature);
     SelectOutput(afterQuadrature, kInds, out);
   };
@@ -1145,7 +1146,7 @@ TEST_F(DMapTest, InverseRom) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kRomState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterRom(points.size());
+    DynamicArray<Real3> afterRom(points.size());
     ApplyRom(state, kBasis, points, afterRom);
     SelectOutput(afterRom, kInds, out, true);
   };
@@ -1161,7 +1162,7 @@ TEST_F(DMapTest, InverseSoft) {
   auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     ColumnVector<real> state = kSoftState;
     AddEpsEuclidean(i, eps, state);
-    std::vector<Real3> afterSoft(points.size());
+    DynamicArray<Real3> afterSoft(points.size());
     ApplySoft(state, points, afterSoft);
     ApplyBarycentricWeighting(afterSoft, kSoftColliderInds, kSoftColliderWeights, out, true);
   };

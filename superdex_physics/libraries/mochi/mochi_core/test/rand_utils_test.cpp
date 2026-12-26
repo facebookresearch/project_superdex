@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/rand_utils.h>
 
 #include <mochi_core/test/mochi_test_helpers.h>
@@ -23,7 +24,6 @@
 #include <cstdint>
 #include <limits>
 #include <unordered_set>
-#include <vector>
 
 using namespace mochi;
 
@@ -31,7 +31,7 @@ template <typename UIntT, typename RngT>
 static void TestRng(RngT&& rng) {
   // Generate a large sample of random numbers.
   constexpr size_t kSampleSize = 10000;
-  std::vector<UIntT> samples;
+  DynamicArray<UIntT> samples;
   samples.reserve(kSampleSize);
   for (size_t i = 0; i < kSampleSize; ++i) {
     samples.push_back(static_cast<UIntT>(rng()));
@@ -45,7 +45,7 @@ static void TestRng(RngT&& rng) {
 
   // Test 2: Uniformity using chi-square test.
   constexpr int kNumBins = 10;
-  std::vector<size_t> bins(kNumBins, 0);
+  DynamicArray<size_t> bins(kNumBins, 0);
   for (auto value : samples) {
     auto binIndex = static_cast<size_t>(
         (static_cast<double>(value) / std::numeric_limits<UIntT>::max()) * kNumBins);
@@ -139,7 +139,7 @@ TEST(RandUtils, SetRandom) {
       EXPECT_LE(-1_r, values[i]);
       EXPECT_GT(1_r, values[i]);
     }
-    std::vector<real> sortedValues(values.begin(), values.end());
+    DynamicArray<real> sortedValues(values.begin(), values.end());
     std::sort(sortedValues.begin(), sortedValues.end());
     EXPECT_TRUE(
         std::unique(sortedValues.begin(), sortedValues.end()) ==
@@ -157,12 +157,12 @@ TEST(RandUtils, SetRandom) {
   expectRandomValues(Flatten(m));
 
   // Span
-  std::vector<real> values(100);
+  DynamicArray<real> values(100);
   SetRandom(rng, -1_r, 1_r, MakeSpan(values));
   expectRandomValues(values);
 
   // Span of NdArray
-  std::vector<Real3> points(100);
+  DynamicArray<Real3> points(100);
   SetRandom(rng, -1_r, 1_r, MakeSpan(points));
   expectRandomValues(Span{&points[0][0], 300});
 }

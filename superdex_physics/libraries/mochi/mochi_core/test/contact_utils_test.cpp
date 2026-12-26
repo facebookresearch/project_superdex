@@ -37,7 +37,6 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -1987,8 +1986,8 @@ static void TestPointContactsBox(
 }
 
 // Generate a list of rotations to test
-static std::vector<Quaternion> GetRotationsToTest() {
-  std::vector<Quaternion> rotations;
+static DynamicArray<Quaternion> GetRotationsToTest() {
+  DynamicArray<Quaternion> rotations;
   constexpr real kAnglesDeg[] = {30_r, 60_r};
   constexpr size_t kNumAngles = std::size(kAnglesDeg);
   rotations.reserve(kNumAngles * kNumAngles * kNumAngles);
@@ -2012,7 +2011,7 @@ static void TestPointContactsBoxVariations(
     std::function<ShapeT(Quaternion rotation, Real3 center, Real3 halfExt)> const& factory,
     real maxAngleEpsilon,
     bool testCenterAndCorners,
-    std::vector<Quaternion> rotationsToTest) {
+    DynamicArray<Quaternion> rotationsToTest) {
   // No points
   {
     ShapeT box = factory(Quaternion{}, Real3{}, Real3{1_r, 1_r, 1_r});
@@ -2294,7 +2293,7 @@ TEST_IF(MOCHI_INTERNAL, MochiContact, FindPointContacts_DuckMesh) {
   Aabb const gridBounds = ExpandShape(tetMesh->GetAabb(), kPadding);
   Real3 const gridMin = gridBounds.GetMin();
   Real3 const delta = gridBounds.GetSize() / static_cast<real>(kGridSize - 1);
-  std::vector<Real3> points(kNumPoints);
+  DynamicArray<Real3> points(kNumPoints);
   Real3 pt = {};
   int idx = 0;
   for (int x = 0; x < kGridSize; ++x) {
@@ -2350,7 +2349,7 @@ TEST_IF(MOCHI_INTERNAL, MochiContact, FindPointContacts_DuckMesh) {
   ExpectEqualResults(result, result2);
 
   // Now, find the tetrahedron index that each sample point is in or -1 if outside.
-  std::vector<int> tetIndices(kNumPoints, -1);
+  DynamicArray<int> tetIndices(kNumPoints, -1);
   FindElementsContainingPoints(*tetMesh, points, tetIndices);
 
   // Make sure the reported distance is always positive outside the mesh and negative inside

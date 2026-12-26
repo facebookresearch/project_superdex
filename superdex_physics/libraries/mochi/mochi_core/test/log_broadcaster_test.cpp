@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/log_broadcaster.h>
 
 #include <mochi_core/test/mochi_test_helpers.h>
@@ -30,7 +31,6 @@
 #include <string>
 #include <thread>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -55,14 +55,14 @@ class ScopedLogCallback {
 } // namespace
 
 // Returns a logging function that appends "<name>: <message>" to events.
-static LogFn RecordAs(std::vector<std::string>& events, std::string name) {
+static LogFn RecordAs(DynamicArray<std::string>& events, std::string name) {
   return [&events, name = std::move(name)](LogChannel, char const* message, char const*, int) {
     events.push_back(name + ": " + message);
   };
 }
 
 TEST(LogBroadcaster, AllCallbacksRunBeforeMainCallback) {
-  std::vector<std::string> events;
+  DynamicArray<std::string> events;
   ScopedLogCallback const mainLog{RecordAs(events, "main")};
 
   auto const first = AddLogBroadcastCallback(RecordAs(events, "first"));
@@ -76,7 +76,7 @@ TEST(LogBroadcaster, AllCallbacksRunBeforeMainCallback) {
   EXPECT_EQ(events.back(), "main: msg");
   events.pop_back();
   std::ranges::sort(events);
-  std::vector<std::string> const expected{"first: msg", "second: msg"};
+  DynamicArray<std::string> const expected{"first: msg", "second: msg"};
   EXPECT_EQ(events, expected);
 }
 
@@ -105,19 +105,19 @@ TEST(LogBroadcaster, CallbackReceivesMessageDetails) {
 }
 
 TEST(LogBroadcaster, ReplacingMainCallbackDoesNotAffectBroadcast) {
-  std::vector<std::string> events;
+  DynamicArray<std::string> events;
   auto const handle = AddLogBroadcastCallback(RecordAs(events, "broadcast"));
   MOCHI_DEFER(RemoveLogBroadcastCallback(handle));
 
   ScopedLogCallback const mainLog{RecordAs(events, "main")};
   Log(LogChannel::Info, "msg", __FILE__, __LINE__, /*newline*/ false);
 
-  std::vector<std::string> const expected{"broadcast: msg", "main: msg"};
+  DynamicArray<std::string> const expected{"broadcast: msg", "main: msg"};
   EXPECT_EQ(events, expected);
 }
 
 TEST(LogBroadcaster, RemoveStopsDelivery) {
-  std::vector<std::string> events;
+  DynamicArray<std::string> events;
   ScopedLogCallback const mainLog{RecordAs(events, "main")};
 
   auto const removed = AddLogBroadcastCallback(RecordAs(events, "removed"));
@@ -129,7 +129,7 @@ TEST(LogBroadcaster, RemoveStopsDelivery) {
   RemoveLogBroadcastCallback({}); // Invalid: ignored
   Log(LogChannel::Info, "msg", __FILE__, __LINE__, /*newline*/ false);
 
-  std::vector<std::string> const expected{"kept: msg", "main: msg"};
+  DynamicArray<std::string> const expected{"kept: msg", "main: msg"};
   EXPECT_EQ(events, expected);
 }
 
@@ -142,8 +142,8 @@ TEST(LogBroadcaster, AllOfManyCallbacksReceiveMessage) {
 
   // More callbacks than the broadcaster keeps on the stack for each message.
   constexpr int kNumCallbacks = 40;
-  std::vector<int> callCounts(kNumCallbacks, 0);
-  std::vector<LogBroadcastHandle> handles;
+  DynamicArray<int> callCounts(kNumCallbacks, 0);
+  DynamicArray<LogBroadcastHandle> handles;
   handles.reserve(kNumCallbacks);
   for (int i = 0; i < kNumCallbacks; ++i) {
     handles.push_back(AddLogBroadcastCallback(
@@ -157,7 +157,7 @@ TEST(LogBroadcaster, AllOfManyCallbacksReceiveMessage) {
 
   Log(LogChannel::Info, "msg", __FILE__, __LINE__, /*newline*/ false);
 
-  EXPECT_EQ(callCounts, std::vector<int>(kNumCallbacks, 1));
+  EXPECT_EQ(callCounts, DynamicArray<int>(kNumCallbacks, 1));
 }
 
 TEST_IF(MOCHI_HAS_THREADS, LogBroadcaster, RemoveWaitsForCallbackOnAnotherThread) {
@@ -231,7 +231,7 @@ TEST_IF(MOCHI_HAS_THREADS, LogBroadcaster, CallbacksRunConcurrentlyOnDifferentTh
 }
 
 TEST(LogBroadcaster, CallbackCanAddAnotherCallback) {
-  std::vector<std::string> events;
+  DynamicArray<std::string> events;
   ScopedLogCallback const mainLog{[](LogChannel, char const*, char const*, int) {}};
 
   LogBroadcastHandle added;
@@ -246,7 +246,7 @@ TEST(LogBroadcaster, CallbackCanAddAnotherCallback) {
   Log(LogChannel::Info, "first", __FILE__, __LINE__, /*newline*/ false);
   Log(LogChannel::Info, "second", __FILE__, __LINE__, /*newline*/ false);
 
-  std::vector<std::string> const expected{"added: second"};
+  DynamicArray<std::string> const expected{"added: second"};
   EXPECT_EQ(events, expected);
 }
 

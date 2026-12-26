@@ -84,7 +84,7 @@ TEST(TetrahedralMesh, Cube) {
 
   // Expect all 5 tets but expect the indicies within each tet to be
   // reordered to match the convention that: cross(v1-v0, v2-v0) should point toward v3
-  std::vector<Int4> const expectedConnectivity = {
+  DynamicArray<Int4> const expectedConnectivity = {
       Int4{6, 2, 3, 0}, // reordered
       Int4{3, 7, 6, 5}, // reordered
       Int4{3, 1, 5, 0}, // reordered
@@ -111,36 +111,36 @@ TEST(TetrahedralMesh, Cube) {
   {
     mesh.UniqueNodesInElements(std::vector<int>{0, 3, 4}, nodesInElems);
     std::ranges::sort(nodesInElems);
-    EXPECT_SPAN_EQ(MakeConstSpan(std::vector<int>{0, 2, 3, 4, 5, 6}), nodesInElems);
+    EXPECT_SPAN_EQ(MakeConstSpan(DynamicArray<int>{0, 2, 3, 4, 5, 6}), nodesInElems);
   }
 
   // Unsorted, unique subset of elements
   {
     mesh.UniqueNodesInElements(std::vector<int>{4, 0, 2}, nodesInElems);
     std::ranges::sort(nodesInElems);
-    EXPECT_SPAN_EQ(MakeConstSpan(std::vector<int>{0, 1, 2, 3, 5, 6}), nodesInElems);
+    EXPECT_SPAN_EQ(MakeConstSpan(DynamicArray<int>{0, 1, 2, 3, 5, 6}), nodesInElems);
   }
 
   // Unsorted, non-unique subset of elements
   {
     mesh.UniqueNodesInElements(std::vector<int>{4, 0, 4, 2, 4, 2}, nodesInElems);
     std::ranges::sort(nodesInElems);
-    EXPECT_SPAN_EQ(MakeConstSpan(std::vector<int>{0, 1, 2, 3, 5, 6}), nodesInElems);
+    EXPECT_SPAN_EQ(MakeConstSpan(DynamicArray<int>{0, 1, 2, 3, 5, 6}), nodesInElems);
   }
 
   // All elements
   {
     mesh.UniqueNodesInElements(std::vector<int>{0, 1, 2, 3, 4}, nodesInElems);
     std::ranges::sort(nodesInElems);
-    EXPECT_SPAN_EQ(MakeConstSpan(std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}), nodesInElems);
+    EXPECT_SPAN_EQ(MakeConstSpan(DynamicArray<int>{0, 1, 2, 3, 4, 5, 6, 7}), nodesInElems);
   }
 
   // Boundary nodes (all nodes are boundary nodes)
-  std::vector<int> const expectedBoundaryNodes = {0, 1, 2, 3, 4, 5, 6, 7};
+  DynamicArray<int> const expectedBoundaryNodes = {0, 1, 2, 3, 4, 5, 6, 7};
   EXPECT_TRUE(test::EqualSpanUnordered(expectedBoundaryNodes, mesh.GetBoundaryNodes()));
 
   // Edges, sorted, each with its nodes in ascending order
-  std::vector<Int2> expectedEdges = {
+  DynamicArray<Int2> expectedEdges = {
       Int2{0, 1},
       Int2{1, 5},
       Int2{4, 5},

@@ -15,12 +15,12 @@
  */
 
 #include <mochi_core/utils/debug.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <gtest/gtest.h>
 
 #include <iterator>
 #include <string>
-#include <vector>
 
 using namespace mochi;
 
@@ -35,7 +35,7 @@ struct MessageInfo {
 
 TEST(Log, SetLogCallback) {
   // Custom logging function:
-  std::vector<MessageInfo> messages;
+  DynamicArray<MessageInfo> messages;
   LogFn fn = [&](LogChannel chan, char const* msg, char const* file, int line) {
     messages.push_back(MessageInfo{chan, msg, file, line});
   };
@@ -73,7 +73,7 @@ TEST(Log, SetLogCallback) {
 
 TEST(Log, EnableLogChannel) {
   // Custom logging function:
-  std::vector<MessageInfo> messages;
+  DynamicArray<MessageInfo> messages;
   LogFn fn = [&](LogChannel chan, char const* msg, char const* file, int line) {
     messages.push_back(MessageInfo{chan, msg, file, line});
   };

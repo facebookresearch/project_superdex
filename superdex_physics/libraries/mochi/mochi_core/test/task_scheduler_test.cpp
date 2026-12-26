@@ -528,7 +528,7 @@ static void TestUtil_ScheduleBatches() {
 
 static void TestUtil_ParallelForN() {
   MOCHI_PROFILE_SCOPE();
-  std::vector<int> data;
+  DynamicArray<int> data;
   auto runTest = [&](int count, int minPerTask) {
     data.clear();
     data.resize(count + 1, 0);
@@ -643,7 +643,7 @@ static void TestUtil_ParallelForEach() {
 static void TestUtil_ParallelForRange() {
   MOCHI_PROFILE_SCOPE();
   auto const* scheduler = TaskScheduler::TryGet();
-  std::vector<int> data;
+  DynamicArray<int> data;
   auto runTest = [&](int rangeBegin, int rangeEnd, int minPerTask, int maxPerTask) {
     int count = rangeEnd - rangeBegin;
     data.clear();
@@ -697,7 +697,7 @@ static void TestUtil_ParallelSort() {
   std::uniform_int_distribution dist(
       std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
   static constexpr size_t kNumValues = 500; // arbitrary large size
-  std::vector<int> randomData(kNumValues);
+  DynamicArray<int> randomData(kNumValues);
   std::ranges::generate(randomData, [&]() { return dist(gen); });
 
   // Repeat this test for various data sizes

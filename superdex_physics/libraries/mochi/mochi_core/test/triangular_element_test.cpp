@@ -18,6 +18,7 @@
 #include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
@@ -25,7 +26,6 @@
 #include <gtest/gtest.h>
 
 #include <iterator>
-#include <vector>
 
 using namespace mochi;
 
@@ -218,7 +218,7 @@ TEST(Triangular, LocalToGlobalMap) {
   //     | /       | /
   //     0 ------- 1
   //
-  std::vector<Real3> const coordinates = {
+  DynamicArray<Real3> const coordinates = {
       Real3{0.0_r, 0.0_r, 0.0_r}, // 0
       Real3{1.0_r, 0.0_r, 0.0_r}, // 1
       Real3{0.0_r, 1.0_r, 0.0_r}, // 2
@@ -228,7 +228,7 @@ TEST(Triangular, LocalToGlobalMap) {
       Real3{0.0_r, 1.0_r, 1.0_r}, // 6
       Real3{1.0_r, 1.0_r, 1.0_r}, // 7
   };
-  std::vector<Int3> const connectivity = {
+  DynamicArray<Int3> const connectivity = {
       Int3{1, 3, 5}, // +x face
       Int3{3, 7, 5},
       Int3{5, 7, 4}, // +z face
@@ -265,7 +265,7 @@ TEST(Triangular, LocalToGlobalMap) {
   }
 
   // Evaluated
-  std::vector<int> expectedIndices = {
+  DynamicArray<int> expectedIndices = {
       3,  4,  5,  9,  10, 11, 15, 16, 17, // element 0
       9,  10, 11, 21, 22, 23, 15, 16, 17, // element 1
       15, 16, 17, 21, 22, 23, 12, 13, 14, // element 2

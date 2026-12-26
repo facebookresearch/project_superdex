@@ -17,6 +17,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/dtransform.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/transform_srt.h>
 
@@ -26,7 +27,6 @@
 #include <functional>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace krylov;
@@ -51,12 +51,13 @@ static TransformRT SampleTransform3() {
 
 // Creates an example with three bones and three vertices
 // Each vertex is attached to only one bone
-static std::tuple<DSkinningTransform, std::vector<TransformRT>, ColumnVector<real>>
+static std::tuple<DSkinningTransform, DynamicArray<TransformRT>, ColumnVector<real>>
 SampleOneBonePerVertex(DynamicArray<TransformRT> preTransforms) {
-  auto trans = std::vector<TransformRT>{SampleTransform1(), SampleTransform2(), SampleTransform3()};
+  auto trans =
+      DynamicArray<TransformRT>{SampleTransform1(), SampleTransform2(), SampleTransform3()};
 
-  std::vector<int> skinningIdx = {0, 1, 2};
-  std::vector<real> skinningWeights = {1.0_r, 1.0_r, 1.0_r};
+  DynamicArray<int> skinningIdx = {0, 1, 2};
+  DynamicArray<real> skinningWeights = {1.0_r, 1.0_r, 1.0_r};
 
   constexpr int kWeightsPerNode = 1;
 
@@ -78,12 +79,12 @@ SampleOneBonePerVertex(DynamicArray<TransformRT> preTransforms) {
 
 // Creates an example with two vertices attached to two different bones.
 // The skinning weights differ between the two vertices
-static std::tuple<DSkinningTransform, std::vector<TransformRT>, ColumnVector<real>>
+static std::tuple<DSkinningTransform, DynamicArray<TransformRT>, ColumnVector<real>>
 SampleTwoVerticesTwoBones(DynamicArray<TransformRT> preTransforms) {
-  auto trans = std::vector<TransformRT>{SampleTransform1(), SampleTransform2()};
+  auto trans = DynamicArray<TransformRT>{SampleTransform1(), SampleTransform2()};
 
-  std::vector<int> skinningIdx = {0, 1, 0, 1};
-  std::vector<real> skinningWeights = {0.25_r, 0.75_r, 0.75_r, 0.25_r};
+  DynamicArray<int> skinningIdx = {0, 1, 0, 1};
+  DynamicArray<real> skinningWeights = {0.25_r, 0.75_r, 0.75_r, 0.25_r};
 
   constexpr int kWeightsPerNode = 2;
   constexpr int kDim = kDSkinningDofsPerVertex;
@@ -368,7 +369,7 @@ TEST(DSkinning, ConsistencyTestDBones) {
   auto transCount = trans.size();
 
   dfunc_t func = [&](ColumnVectorView<real const> params) {
-    std::vector<TransformRT> inputTrans;
+    DynamicArray<TransformRT> inputTrans;
 
     inputTrans.reserve(transCount);
     for (int itrans = 0; itrans < transCount; ++itrans) {

@@ -20,13 +20,12 @@
 #include <mochi_core/elements/tetrahedral/simplex_quadrature.h>
 #include <mochi_core/elements/triangular/simplex_quadrature.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 
 #include <gtest/gtest.h>
-
-#include <vector>
 
 using namespace mochi;
 
@@ -336,7 +335,7 @@ TEST(Tetrahedral, Pk3DElement) {
   constexpr int kPolyOrder = 1;
   using FiniteElement = tetrahedral::Pk3DElement<kPolyOrder>;
 
-  std::vector<Real3> const coords = {
+  DynamicArray<Real3> const coords = {
       Real3{0.0_r, 0.0_r, 0.0_r}, // 0
       Real3{1.0_r, 0.0_r, 0.0_r}, // 1
       Real3{0.0_r, 1.0_r, 0.0_r}, // 2
@@ -346,7 +345,7 @@ TEST(Tetrahedral, Pk3DElement) {
       Real3{0.0_r, 1.0_r, 1.0_r}, // 6
       Real3{1.0_r, 1.0_r, 1.0_r}, // 7
   };
-  std::vector<Int4> const indices = {
+  DynamicArray<Int4> const indices = {
       Int4{2, 6, 3, 0}, // corner vert 2
       Int4{7, 3, 6, 5}, // corner vert 7
       Int4{1, 3, 5, 0}, // corner vert 1
@@ -358,7 +357,7 @@ TEST(Tetrahedral, Pk3DElement) {
   Span<Int4 const> connectivity = mesh.GetElementConnectivity();
 
   // Create the elements
-  std::vector<tetrahedral::Pk3DElement<kPolyOrder>> elements;
+  DynamicArray<tetrahedral::Pk3DElement<kPolyOrder>> elements;
   elements.reserve(mesh.GetNumElements());
   for (int i = 0; i < mesh.GetNumElements(); ++i) {
     elements.emplace_back(i, coordinates, connectivity);
@@ -591,13 +590,13 @@ void TestPk3DElementTraceIrregular() {
 
   // Create the one tet mesh
   auto generator = RandomGenerator(42);
-  std::vector<Real3> coordinates(4);
+  DynamicArray<Real3> coordinates(4);
   SetRandom(generator, -0.2_r, 0.2_r, MakeSpan(coordinates));
   coordinates[1][0] += 1_r;
   coordinates[2][1] += 1_r;
   coordinates[3][2] += 1_r;
 
-  std::vector<Int4> const connectivity = {
+  DynamicArray<Int4> const connectivity = {
       Int4{0, 1, 2, 3},
   };
   TetrahedralMesh mesh(coordinates, connectivity);

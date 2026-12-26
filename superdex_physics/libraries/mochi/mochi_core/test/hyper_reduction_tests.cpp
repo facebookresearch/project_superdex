@@ -19,6 +19,7 @@
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/rand_utils.h>
 
 #include <gtest/gtest.h>
@@ -26,7 +27,6 @@
 #include <algorithm>
 #include <numeric>
 #include <random>
-#include <vector>
 
 using namespace mochi;
 
@@ -67,7 +67,7 @@ auto MakeOneBatchedObjOp(Span<ElementT const> elements) {
 }
 
 template <typename MeshType>
-static auto ComputeSampleMeshWeights(MeshType const& mesh, std::vector<int> const& activeList) {
+static auto ComputeSampleMeshWeights(MeshType const& mesh, DynamicArray<int> const& activeList) {
   real fullSum = 0_r;
   for (int i = 0; i < mesh.GetNumElements(); ++i) {
     fullSum += mesh.GetElementMeasure(i);
@@ -79,7 +79,7 @@ static auto ComputeSampleMeshWeights(MeshType const& mesh, std::vector<int> cons
   }
 
   real const faceReweightFactor = fullSum / activeSum;
-  return std::vector<real>(activeList.size(), faceReweightFactor);
+  return DynamicArray<real>(activeList.size(), faceReweightFactor);
 }
 
 TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
@@ -118,7 +118,7 @@ TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
         MakeConstSpan(bdTraces), mesh.GetElementConnectivity(), volumeNbs.GetNToN(), 3);
 
     // Shuffle all boundary face indices to test order-independence and subset filtering
-    std::vector<int> allBdFaceIndices(bdTraces.size());
+    DynamicArray<int> allBdFaceIndices(bdTraces.size());
     std::iota(allBdFaceIndices.begin(), allBdFaceIndices.end(), 0);
     auto rng = RandomGenerator(42);
     std::shuffle(allBdFaceIndices.begin(), allBdFaceIndices.end(), rng);
@@ -141,7 +141,7 @@ TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
   {
     auto bdTraces = BoundaryEleT::CreateBoundaryTraces(mesh);
 
-    std::vector<int> activeTraceIndex{1};
+    DynamicArray<int> activeTraceIndex{1};
 
     // Build boundary-face L2G and NBS
     BoundaryAssemblyData bdData(

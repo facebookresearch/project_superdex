@@ -23,7 +23,6 @@
 #include <array>
 #include <limits>
 #include <tuple>
-#include <vector>
 
 using namespace mochi;
 

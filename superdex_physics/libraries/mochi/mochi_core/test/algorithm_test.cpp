@@ -16,16 +16,16 @@
 
 #include <gtest/gtest.h>
 
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph_utils.h>
 
 #include <algorithm>
 #include <limits>
-#include <vector>
 
 namespace mochi::test {
 
 static void TestPriority() {
-  std::vector<int> priorities{2, 5, 3, 2, 3, 1};
+  DynamicArray<int> priorities{2, 5, 3, 2, 3, 1};
   auto n = isize(priorities);
   PriorityQueue pq(n, [&priorities](int i) { return priorities[i]; });
 

@@ -20,6 +20,7 @@
 #include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/rigid_body_utils.h>
 
@@ -30,7 +31,6 @@
 #include <iterator>
 #include <numeric>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::articulated;
@@ -115,11 +115,11 @@ void RunTests_JointTransformFromJointDofs(Span<TestConfig const> testConfigs) {
 
 TEST(ArticulatedBody, JointTransformFromJointDofs_FreeJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numKvs * numAngles);
@@ -150,11 +150,11 @@ TEST(ArticulatedBody, JointTransformFromJointDofs_FreeJoint) {
 
 TEST(ArticulatedBody, JointTransformFromJointDofs_SphericalJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numAngles);
@@ -172,12 +172,12 @@ TEST(ArticulatedBody, JointTransformFromJointDofs_SphericalJoint) {
 
 TEST(ArticulatedBody, JointTransformFromJointDofs_PrismaticJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kValues = {0_r, 0.1_r, -0.1_r, -1.1_r};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kValues = {0_r, 0.1_r, -0.1_r, -1.1_r};
   Quaternion qI = Quaternion::Identity();
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numValues = int(kValues.size());
   testConfigs.reserve(numKvs * numValues);
@@ -197,11 +197,11 @@ TEST(ArticulatedBody, JointTransformFromJointDofs_PrismaticJoint) {
 
 TEST(ArticulatedBody, JointTransformFromJointDofs_RevoluteJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numAngles);
@@ -224,7 +224,7 @@ namespace {
 Quaternion q20y = Quaternion::FromAxisAngle(kvy, k20);
 Quaternion q120z = Quaternion::FromAxisAngle(kvz, k120);
 
-std::vector<TestConfig> CreateJointTransformsTestConfigs() {
+DynamicArray<TestConfig> CreateJointTransformsTestConfigs() {
   // Define a collection of test configs containing the 4 types of joint types
   Real3 const prismaticAxis = kvx;
   Real3 const revoluteAxis = kvx;
@@ -260,7 +260,7 @@ std::vector<TestConfig> CreateJointTransformsTestConfigs() {
       ArticulatedJointType::Revolute, revoluteAxis, AsConstView(revoluteDofs), revoluteTx);
 
   // Define collection of test configs and compute reduced dofs size
-  std::vector<TestConfig> testConfigs = {
+  DynamicArray<TestConfig> testConfigs = {
       freeTestConfig, sphericalTestConfig, prismaticTestConfig, revoluteTestConfig};
 
   std::sort(testConfigs.begin(), testConfigs.end(), TestConfig::cmp);
@@ -287,7 +287,7 @@ void AssembleReducedDofs(Span<TestConfig const> testConfigs, ColumnVectorView<re
 
 TEST(ArticulatedBody, ComputeJointTransformsFromReducedDofs) {
   // Create test configs and sort
-  std::vector<TestConfig> testConfigs = CreateJointTransformsTestConfigs();
+  DynamicArray<TestConfig> testConfigs = CreateJointTransformsTestConfigs();
   int numReducedDofs = GetNumReducedDofs(testConfigs);
 
   // Compute permutations of test configs collection
@@ -298,7 +298,7 @@ TEST(ArticulatedBody, ComputeJointTransformsFromReducedDofs) {
 
     // Compute joint transforms
     JointLayout const layout = LayoutFromConfigs(testConfigs);
-    std::vector<TransformRT> jointTransforms(testConfigs.size());
+    DynamicArray<TransformRT> jointTransforms(testConfigs.size());
     ComputeActiveJointTransforms(
         layout.types, layout.axes, layout.pose, reducedPose, MakeSpan(jointTransforms));
 
@@ -325,11 +325,11 @@ void RunTests_JointDofsFromJointTransform(Span<TestConfig const> testConfigs) {
 
 TEST(ArticulatedBody, JointDofsFromJointTransform_FreeJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numKvs * numAngles);
@@ -360,11 +360,11 @@ TEST(ArticulatedBody, JointDofsFromJointTransform_FreeJoint) {
 
 TEST(ArticulatedBody, JointDofsFromJointTransform_SphericalJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numAngles);
@@ -382,12 +382,12 @@ TEST(ArticulatedBody, JointDofsFromJointTransform_SphericalJoint) {
 
 TEST(ArticulatedBody, JointDofsFromJointTransform_PrismaticJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kValues = {0_r, 0.1_r, -0.1_r, -1.1_r};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kValues = {0_r, 0.1_r, -0.1_r, -1.1_r};
   Quaternion qI = Quaternion::Identity();
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numValues = int(kValues.size());
   testConfigs.reserve(numKvs * numValues);
@@ -407,11 +407,11 @@ TEST(ArticulatedBody, JointDofsFromJointTransform_PrismaticJoint) {
 
 TEST(ArticulatedBody, JointDofsFromJointTransform_RevoluteJoint) {
   // Define test case combinations
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   // Create test config structures
-  std::vector<TestConfig> testConfigs;
+  DynamicArray<TestConfig> testConfigs;
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
   testConfigs.reserve(numKvs * numAngles);
@@ -495,7 +495,7 @@ TEST(ArticulatedBody, JointDofsFromJointTransform_RevoluteJointHalfTurnSwing) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeReducedDofsFromJointTransforms) {
   // Create different configs with different joint types
-  std::vector<TestConfig> testConfigs = CreateJointTransformsTestConfigs();
+  DynamicArray<TestConfig> testConfigs = CreateJointTransformsTestConfigs();
   int numReducedDofs = GetNumReducedDofs(testConfigs);
 
   // For each possible permutation of test configs
@@ -507,7 +507,7 @@ TEST(ArticulatedBody, ComputeReducedDofsFromJointTransforms) {
 
     // Compute joint transforms
     JointLayout const layout = LayoutFromConfigs(testConfigs);
-    std::vector<TransformRT> jointTransforms;
+    DynamicArray<TransformRT> jointTransforms;
     jointTransforms.reserve(testConfigs.size());
     std::transform(
         testConfigs.begin(),
@@ -533,15 +533,15 @@ struct ArticulatedBodyTestConfig {
   ParentIndexArray parents;
   JointLayout layout;
   RestTransformArray restTransforms;
-  std::vector<TransformRT> jointTransforms;
-  std::vector<TransformRT> parentFromBoneTransforms;
-  std::vector<TransformRT> worldFromBoneTransforms;
+  DynamicArray<TransformRT> jointTransforms;
+  DynamicArray<TransformRT> parentFromBoneTransforms;
+  DynamicArray<TransformRT> worldFromBoneTransforms;
   ColumnVector<real> fullDofs;
   ColumnVector<real> reducedPose;
 };
 
-std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
-  std::vector<ArticulatedBodyTestConfig> testConfigs;
+DynamicArray<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs;
   {
     // Create test config with 1 link
     // o----o
@@ -550,9 +550,9 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
     RestTransformArray restTransforms = {{TransformRT::Identity(), TransformRT::Identity()}};
     Real3 tJ0 = {};
     Quaternion qJ0 = Quaternion::FromAxisAngle(kvz, k20);
-    std::vector<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0)};
-    std::vector<TransformRT> parentFromBoneTransforms = {TransformRT(qJ0, tJ0)};
-    std::vector<TransformRT> worldFromBoneTransforms = {TransformRT(qJ0, tJ0)};
+    DynamicArray<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0)};
+    DynamicArray<TransformRT> parentFromBoneTransforms = {TransformRT(qJ0, tJ0)};
+    DynamicArray<TransformRT> worldFromBoneTransforms = {TransformRT(qJ0, tJ0)};
     ColumnVector<real, RigidSize::kAll> pose; // Full and reduced pose match for this test
     TransformToRawPose(worldFromBoneTransforms[0], pose);
     testConfigs.push_back(
@@ -581,10 +581,10 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
     Quaternion qJ0 = Quaternion::Identity();
     Real3 tJ1 = {};
     Quaternion qJ1 = Quaternion::FromAxisAngle(kvz, k20);
-    std::vector<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
-    std::vector<TransformRT> parentFromBoneTransforms = {
+    DynamicArray<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
+    DynamicArray<TransformRT> parentFromBoneTransforms = {
         TransformRT::Identity(), TransformRT(Quaternion::FromAxisAngle(kvz, k20), tOF1_0)};
-    std::vector<TransformRT> worldFromBoneTransforms = {
+    DynamicArray<TransformRT> worldFromBoneTransforms = {
         TransformRT::Identity(), TransformRT(qOF1_0, tOF1_0) * TransformRT(qJ1, tJ1)};
     ColumnVector<real, 2 * RigidSize::kAll> fullDofs;
     TransformToRawPose(
@@ -631,13 +631,13 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
     Quaternion qJ1 = Quaternion::FromAxisAngle(kvz, k20);
     Real3 tJ2 = {};
     Quaternion qJ2 = Quaternion::FromAxisAngle(kvz, -k20);
-    std::vector<TransformRT> jointTransforms = {
+    DynamicArray<TransformRT> jointTransforms = {
         TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1), TransformRT(qJ2, tJ2)};
-    std::vector<TransformRT> parentFromBoneTransforms = {
+    DynamicArray<TransformRT> parentFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(Quaternion::FromAxisAngle(kvz, k20), tOF1_0),
         TransformRT(Quaternion::FromAxisAngle(kvz, -k20), tOF2_1)};
-    std::vector<TransformRT> worldFromBoneTransforms = {
+    DynamicArray<TransformRT> worldFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(qOF1_0, tOF1_0) * TransformRT(qJ1, tJ1),
         TransformRT(qOF1_0, tOF1_0) * TransformRT(qJ1, tJ1) * TransformRT(qOF2_1, tOF2_1) *
@@ -691,13 +691,13 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
     Quaternion qJ1 = Quaternion::Identity();
     Real3 tJ2 = {};
     Quaternion qJ2 = Quaternion::FromAxisAngle(kvz, k20);
-    std::vector<TransformRT> jointTransforms = {
+    DynamicArray<TransformRT> jointTransforms = {
         TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1), TransformRT(qJ2, tJ2)};
-    std::vector<TransformRT> parentFromBoneTransforms = {
+    DynamicArray<TransformRT> parentFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(Quaternion::FromAxisAngle(kvz, k90), tOF1_0),
         TransformRT(Quaternion::FromAxisAngle(kvz, k20), tOF2_0)};
-    std::vector<TransformRT> worldFromBoneTransforms = {
+    DynamicArray<TransformRT> worldFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(Quaternion::FromAxisAngle(kvz, k90), tOF1_0),
         TransformRT(Quaternion::Identity(), tOF2_0) * TransformRT(qJ2, tJ2)};
@@ -757,15 +757,15 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
     Quaternion qJ2 = Quaternion::Identity();
     Real3 tJ3 = {};
     Quaternion qJ3 = Quaternion::FromAxisAngle(kvz, k20);
-    std::vector<TransformRT> jointTransforms = {
+    DynamicArray<TransformRT> jointTransforms = {
         TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1), TransformRT(qJ2, tJ2), TransformRT(qJ3, tJ3)};
-    std::vector<TransformRT> parentFromBoneTransforms = {
+    DynamicArray<TransformRT> parentFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(Quaternion::FromAxisAngle(kvz, k90), tOF1_0),
         TransformRT(Quaternion::Identity(), tOF2_0),
         TransformRT(Quaternion::FromAxisAngle(kvz, k20), tOF3_2),
     };
-    std::vector<TransformRT> worldFromBoneTransforms = {
+    DynamicArray<TransformRT> worldFromBoneTransforms = {
         TransformRT::Identity(),
         TransformRT(Quaternion::FromAxisAngle(kvz, k90), tOF1_0),
         TransformRT(Quaternion::Identity(), tOF2_0) * TransformRT(qJ2, tJ2),
@@ -801,12 +801,12 @@ std::vector<ArticulatedBodyTestConfig> CreateArticulatedBodyTestConfigs() {
 
 TEST(ArticulatedBody, ComputeParentFromBoneFromJointTransforms) {
   // Create collection of test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
     // Compute parent from bone transforms
-    std::vector<TransformRT> parentFromBoneTransforms(tc.parents.size());
+    DynamicArray<TransformRT> parentFromBoneTransforms(tc.parents.size());
     ComputeParentFromBone(
         MakeConstSpan(tc.restTransforms), tc.jointTransforms, parentFromBoneTransforms);
 
@@ -822,12 +822,12 @@ TEST(ArticulatedBody, ComputeParentFromBoneFromJointTransforms) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeJointTransformsFromParentFromBone) {
   // Create collection of test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
     // Compute parent from bone transforms
-    std::vector<TransformRT> jointTransforms(tc.parents.size());
+    DynamicArray<TransformRT> jointTransforms(tc.parents.size());
     ComputeActiveJointTransforms(tc.restTransforms, tc.parentFromBoneTransforms, jointTransforms);
 
     // Compare expected and obtained parent from bone transforms
@@ -842,17 +842,17 @@ TEST(ArticulatedBody, ComputeJointTransformsFromParentFromBone) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeWorldFromBoneFromParentFromBone) {
   // Create test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
     // Compute parent from bones
-    std::vector<TransformRT> parentFromBoneTransforms(tc.parents.size());
+    DynamicArray<TransformRT> parentFromBoneTransforms(tc.parents.size());
     ComputeParentFromBone(
         MakeConstSpan(tc.restTransforms), tc.jointTransforms, parentFromBoneTransforms);
 
     // Compute world from bone transforms
-    std::vector<TransformRT> worldFromBoneTransforms(tc.parents.size());
+    DynamicArray<TransformRT> worldFromBoneTransforms(tc.parents.size());
     ComputeWorldFromBone(
         tc.parents, parentFromBoneTransforms, TransformRT{}, worldFromBoneTransforms);
     // Compare expected and obtained world from bone transforms
@@ -867,12 +867,12 @@ TEST(ArticulatedBody, ComputeWorldFromBoneFromParentFromBone) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeParentFromBoneWorldFromBone) {
   // Create test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
     // Compute parent from bone transforms from expected world from bone transforms
-    std::vector<TransformRT> parentFromBoneTransforms(tc.parents.size());
+    DynamicArray<TransformRT> parentFromBoneTransforms(tc.parents.size());
     ComputeParentFromBone(
         MakeConstSpan(tc.parents),
         tc.worldFromBoneTransforms,
@@ -891,14 +891,14 @@ TEST(ArticulatedBody, ComputeParentFromBoneWorldFromBone) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeFullDofsFromTransform) {
   // Assemble collection of world from bone transforms
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
+  DynamicArray<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
+  DynamicArray<real> kAngles = {k0, k20, k120, -k120};
 
   size_t numKvs = int(kvs.size());
   size_t numAngles = int(kAngles.size());
-  std::vector<TransformRT> transforms;
+  DynamicArray<TransformRT> transforms;
   transforms.reserve(numKvs * numKvs * numAngles);
-  std::vector<ColumnVector<real, RigidSize::kAll>> expectedFullDofs;
+  DynamicArray<ColumnVector<real, RigidSize::kAll>> expectedFullDofs;
   expectedFullDofs.reserve(numKvs * numKvs * numAngles);
   for (auto kv : kvs) {
     for (auto qv : kvs) {
@@ -962,7 +962,7 @@ bool cmp_TransformRT(TransformRT const& a, TransformRT const& b) {
 TEST(ArticulatedBody, ComputeFullDofsFromWorldFromBone) {
   // Create transforms
   Quaternion kqI = Quaternion::Identity();
-  std::vector<TransformRT> transforms = {
+  DynamicArray<TransformRT> transforms = {
       TransformRT(kqI, kv0),
       TransformRT(kqI, kvy),
       TransformRT(Quaternion::FromAxisAngle(kvx, k20), Real3{}),
@@ -993,12 +993,12 @@ TEST(ArticulatedBody, ComputeFullDofsFromWorldFromBone) {
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeFullDofsFromReducedDofs) {
   // Create test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
-    std::vector<TransformRT> jointTransforms(tc.parents.size());
-    std::vector<TransformRT> linkTransforms(tc.parents.size());
+    DynamicArray<TransformRT> jointTransforms(tc.parents.size());
+    DynamicArray<TransformRT> linkTransforms(tc.parents.size());
     ColumnVector<real> fullDofs(tc.fullDofs.Rows());
     ComputeFullPose(
         tc.layout.types,
@@ -1022,12 +1022,12 @@ TEST(ArticulatedBody, ComputeReducedPoseFromTransforms) {
   real rtol = 1.0e-3_r;
 
   // Create test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
+  DynamicArray<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
 
   // For each test config
   for (auto tc : testConfigs) {
     ColumnVector<real> reducedPose(tc.reducedPose.Rows());
-    std::vector<TransformRT> jointTransforms(tc.parents.size());
+    DynamicArray<TransformRT> jointTransforms(tc.parents.size());
     ComputeReducedPoseFromTransforms(
         tc.layout.types,
         tc.layout.axes,
@@ -1053,8 +1053,8 @@ static void JacobianFD(
     JointLayout const& layout,
     RowMatrixView<real> outJacobian,
     real eps = 1.0e-3_r) {
-  std::vector<TransformRT> jointTransforms(props.numLinks);
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> jointTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ColumnVector<real> fullDofsp(props.fullPoseDim);
   ColumnVector<real> fullDofsn(props.fullPoseDim);
   ColumnVector<real> reducedPose = reducedDofsView.Duplicate();
@@ -1136,10 +1136,10 @@ TEST(ArticulatedBody, Jacobian_OneLink) {
       {TransformRT(qOF0, tOF0), TransformRT::Identity()}};
   Real3 tJ0 = {0.1_r, 0.3_r, 0.5_r};
   Quaternion qJ0 = Quaternion::FromAxisAngle(Normalize(Real3{0.1_r, -0.1_r, 0.3_r}), 0.2_r);
-  std::vector<TransformRT> jointTransforms = {{TransformRT(qJ0, tJ0)}};
+  DynamicArray<TransformRT> jointTransforms = {{TransformRT(qJ0, tJ0)}};
   ColumnVector<real, RigidSize::kAll> reducedPose;
   TransformToRawPose(jointTransforms[0], reducedPose);
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
   ComputeWorldFromBone(parents, linkTransforms, worldFromRoot, linkTransforms);
 
@@ -1184,11 +1184,11 @@ TEST(ArticulatedBody, Jacobian_TwoLink) {
   Quaternion qJ0 = Quaternion::FromRotationVector(Real3{-0.1_r, -0.2_r, 0.3_r});
   Real3 tJ1 = {0_r, 0_r, 0_r}; // Spherical joint has no translational dofs
   Quaternion qJ1 = Quaternion::FromRotationVector(Real3{-0.2_r, 0.2_r, 0.1_r});
-  std::vector<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
+  DynamicArray<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
   ColumnVector<real, RigidSize::kAll + RigidSize::kRot> reducedPose;
   TransformToRawPose(TransformRT(qJ0, tJ0), reducedPose.TopRows<RigidSize::kAll>(RigidSize::kAll));
   reducedPose.BottomRows<RigidSize::kRot>(RigidSize::kRot) = AsColumnVectorView(qJ1.data);
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
   ComputeWorldFromBone(parents, linkTransforms, worldFromRoot, linkTransforms);
 
@@ -1246,11 +1246,11 @@ TEST(ArticulatedBody, Jacobian_TwoLink_RevoluteJoint) {
   Quaternion qJ0 = Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, -0.1_r);
   Real3 tJ1 = {}; // Revolute joint has no translational dofs
   Quaternion qJ1 = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.2_r);
-  std::vector<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
+  DynamicArray<TransformRT> jointTransforms = {TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1)};
   ColumnVector<real, RigidSize::kAll + 1> reducedPose;
   TransformToRawPose(TransformRT(qJ0, tJ0), reducedPose.TopRows<RigidSize::kAll>(RigidSize::kAll));
   reducedPose[reducedPose.Rows() - 1] = qJ1.ToRotationVector()[2];
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
   ComputeWorldFromBone(parents, linkTransforms, worldFromRoot, linkTransforms);
 
@@ -1318,14 +1318,14 @@ TEST(ArticulatedBody, Jacobian_ThreeLink) {
   Quaternion qJ1 = Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), -0.3_r);
   Real3 tJ2 = {0_r, 0_r, 0_r}; // Spherical joint has no translational dofs
   Quaternion qJ2 = Quaternion::FromAxisAngle(Normalize(Real3{-1_r, 1_r, -3_r}), 0.5_r);
-  std::vector<TransformRT> jointTransforms = {
+  DynamicArray<TransformRT> jointTransforms = {
       TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1), TransformRT(qJ2, tJ2)};
   ColumnVector<real, RigidSize::kAll + 2 * RigidSize::kRot> reducedPose;
   TransformToRawPose(TransformRT(qJ0, tJ0), reducedPose.TopRows<RigidSize::kAll>(RigidSize::kAll));
   reducedPose.Slice<RigidSize::kRot>(RigidSize::kAll, RigidSize::kRot) =
       AsColumnVectorView(qJ1.data);
   reducedPose.BottomRows<RigidSize::kRot>(RigidSize::kRot) = AsColumnVectorView(qJ2.data);
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
   ComputeWorldFromBone(parents, linkTransforms, worldFromRoot, linkTransforms);
 
@@ -1380,7 +1380,7 @@ TEST(ArticulatedBody, Jacobian_ThreeLink_Parallel) {
   TransformRT worldFromRoot(
       Quaternion::FromRotationVector(Real3{0.5_r, -0.8_r, 0.7_r}), Real3{0.6_r, 0.1_r, -0.8_r});
   ParentIndexArray parents = {-1, 0, 0};
-  std::vector<int> dofOffsets = {0, 6, 9};
+  DynamicArray<int> dofOffsets = {0, 6, 9};
   JointLayout layout = MakeLayout(
       {ArticulatedJointType::Free,
        ArticulatedJointType::Spherical,
@@ -1408,14 +1408,14 @@ TEST(ArticulatedBody, Jacobian_ThreeLink_Parallel) {
   Quaternion qJ1 = Quaternion::FromAxisAngle(kvz, k20);
   Real3 tJ2 = {0_r, 0_r, 0_r}; // Spherical joint has no translational dofs
   Quaternion qJ2 = Quaternion::FromAxisAngle(kvz, k20);
-  std::vector<TransformRT> jointTransforms = {
+  DynamicArray<TransformRT> jointTransforms = {
       TransformRT(qJ0, tJ0), TransformRT(qJ1, tJ1), TransformRT(qJ2, tJ2)};
   ColumnVector<real, RigidSize::kAll + 2 * RigidSize::kRot> reducedPose;
   TransformToRawPose(TransformRT(qJ0, tJ0), reducedPose.TopRows<RigidSize::kAll>(RigidSize::kAll));
   reducedPose.Slice<RigidSize::kRot>(RigidSize::kAll, RigidSize::kRot) =
       AsColumnVectorView(qJ1.data);
   reducedPose.BottomRows<RigidSize::kRot>(RigidSize::kRot) = AsColumnVectorView(qJ2.data);
-  std::vector<TransformRT> linkTransforms(props.numLinks);
+  DynamicArray<TransformRT> linkTransforms(props.numLinks);
   ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
   ComputeWorldFromBone(parents, linkTransforms, worldFromRoot, linkTransforms);
 
@@ -1468,7 +1468,7 @@ TEST(ArticulatedBody, JacobianLinkDofs) {
        ArticulatedJointType::Prismatic},
       {kv0, kv0, kvx, kvy});
   ArticulatedJacobian const jacobian(parents, layout.dofs);
-  std::vector<std::vector<int>> expectedLinkDofs = {
+  DynamicArray<DynamicArray<int>> expectedLinkDofs = {
       {0, 1, 2, 3, 4, 5},
       {0, 1, 2, 3, 4, 5, 6, 7, 8},
       {0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
@@ -1502,15 +1502,15 @@ TEST(ArticulatedBody, ReducedPoseDistance) {
       AsColumnVectorView(Quaternion::FromRotationVector(Real3{0_r, k90, 0_r}).data);
   poseB(RigidSize::kAll + RigidSize::kRot) = k90;
   poseB(RigidSize::kAll + RigidSize::kRot + 1) = 1_r;
-  std::vector<real> const expectedTransDistances{{Sqrt(3.0_r), 0.0_r, 0.0_r, 1.0_r}};
-  std::vector<real> const expectedRotDistances{{k45, k45, k45, 0.0_r}};
+  DynamicArray<real> const expectedTransDistances{{Sqrt(3.0_r), 0.0_r, 0.0_r, 1.0_r}};
+  DynamicArray<real> const expectedRotDistances{{k45, k45, k45, 0.0_r}};
 
   int const N = GetReducedPoseSize(layout.pose);
   int const M = isize(layout.types);
   ASSERT_EQ(N, poseA.Rows());
   ASSERT_EQ(N, poseB.Rows());
-  std::vector<real> transDistances(M);
-  std::vector<real> rotDistances(M);
+  DynamicArray<real> transDistances(M);
+  DynamicArray<real> rotDistances(M);
   ReducedPoseDistance(layout.types, layout.pose, poseA, poseB, transDistances, rotDistances);
 
   for (int i = 0; i < M; ++i) {
@@ -1542,19 +1542,19 @@ TEST(ArticulatedBody, CreateRestTransforms) {
                                    TransformRT const& parentLinkFromJoint1,
                                    TransformRT const& jointFromChildLink1,
                                    TransformRT const& jointTx1) {
-    std::vector<Real3> const comLocals = {com0, com1};
-    std::vector<int> const jointsChildLinks = {0, 1};
-    std::vector<int> const jointsParentLinks = {-1, 0};
-    std::vector<TransformRT> const jointFromChildLink = {
+    DynamicArray<Real3> const comLocals = {com0, com1};
+    DynamicArray<int> const jointsChildLinks = {0, 1};
+    DynamicArray<int> const jointsParentLinks = {-1, 0};
+    DynamicArray<TransformRT> const jointFromChildLink = {
         TransformRT::Identity(), jointFromChildLink1};
-    std::vector<TransformRT> const parentLinkFromJoint = {
+    DynamicArray<TransformRT> const parentLinkFromJoint = {
         TransformRT::Identity(), parentLinkFromJoint1};
 
     RestTransformArray const restTransforms = CreateRestTransforms(
         comLocals, jointsChildLinks, jointsParentLinks, jointFromChildLink, parentLinkFromJoint);
 
-    std::vector<TransformRT> const jointTransforms = {TransformRT::Identity(), jointTx1};
-    std::vector<TransformRT> linkTransforms(2);
+    DynamicArray<TransformRT> const jointTransforms = {TransformRT::Identity(), jointTx1};
+    DynamicArray<TransformRT> linkTransforms(2);
     ComputeParentFromBone(MakeConstSpan(restTransforms), jointTransforms, linkTransforms);
     ComputeWorldFromBone(parents, linkTransforms, TransformRT::Identity(), linkTransforms);
     return linkTransforms[1];
@@ -1587,7 +1587,7 @@ TEST(ArticulatedBody, CreateRestTransforms) {
   // Joint poses to exercise: zero pose plus actuated revolute poses about axes that do not commute
   // with the joint-frame rotation `q`. The actuated poses are what expose any joint-frame anchor
   // error in the rest-transform decomposition.
-  std::vector<TransformRT> const jointPoses = {
+  DynamicArray<TransformRT> const jointPoses = {
       TransformRT::Identity(),
       TransformRT{Quaternion::FromAxisAngle(kvx, k20)},
       TransformRT{Quaternion::FromAxisAngle(kvy, k120)}};

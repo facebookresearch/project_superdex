@@ -48,7 +48,7 @@ using namespace mochi;
 
 template <typename Bv>
 struct SphereCloudBvhObject : public BvhObject<Bv> {
-  SphereCloudBvhObject(std::vector<Sphere> const& spheres) : spheres(spheres) {
+  SphereCloudBvhObject(DynamicArray<Sphere> const& spheres) : spheres(spheres) {
     Update();
   }
 
@@ -73,8 +73,8 @@ struct SphereCloudBvhObject : public BvhObject<Bv> {
     return Max(VDistancePointShapeSqr(point, spheres[index]), SimdZero());
   }
 
-  std::vector<Sphere> spheres;
-  std::vector<Bv> bvs;
+  DynamicArray<Sphere> spheres;
+  DynamicArray<Bv> bvs;
 };
 
 static NdArray<bool, 16, 16> DecodeContactMatrix(NdArray<unsigned int, 8> values) {
@@ -95,7 +95,7 @@ static NdArray<bool, 16, 16> DecodeContactMatrix(NdArray<unsigned int, 8> values
   return matrix;
 }
 
-static NdArray<bool, 16, 16> BuildContactMatrix(std::vector<std::pair<int, int>> const& query) {
+static NdArray<bool, 16, 16> BuildContactMatrix(DynamicArray<std::pair<int, int>> const& query) {
   NdArray<bool, 16, 16> matrix;
 
   // Initialize with identity.
@@ -125,8 +125,8 @@ void SphereCloud_Intersect() {
   size_t constexpr kNumSpheres = kSphereCloud_Points.dims[1];
 
   // Build sphere cloud from data.
-  std::vector<Sphere> spheresA(kNumSpheres);
-  std::vector<Sphere> spheresB(kNumSpheres);
+  DynamicArray<Sphere> spheresA(kNumSpheres);
+  DynamicArray<Sphere> spheresB(kNumSpheres);
   for (size_t i = 0; i < kNumSpheres; ++i) {
     spheresA[i] = spheresB[i] = Sphere(kSphereCloud_Points[0][i], kSphereCloud_Radius);
   }
@@ -156,7 +156,7 @@ void SphereCloud_Intersect() {
       treeB.Refit();
 
       // Query potential self-overlapping entries.
-      std::vector<std::pair<int, int>> query;
+      DynamicArray<std::pair<int, int>> query;
       treeA.Intersect(treeB, [&query](int i, int j) { query.emplace_back(i, j); });
 
       // Build contact matrix.
@@ -188,7 +188,7 @@ void SphereCloud_FindClosest() {
   size_t constexpr kNumSpheres = kSphereCloud_Points.dims[1];
 
   // Build sphere cloud from data.
-  std::vector<Sphere> spheres(kNumSpheres);
+  DynamicArray<Sphere> spheres(kNumSpheres);
   for (size_t i = 0; i < kNumSpheres; ++i) {
     spheres[i] = Sphere(kSphereCloud_Points[0][i], kSphereCloud_Radius);
   }
@@ -244,9 +244,9 @@ TEST(BvhTree, SphereCloud_FindClosest) {
 /*************************************************************************************************/
 /* Tests for AABB tree of a tet mesh */
 
-static std::vector<Real3> CreateTestData(int numPointsSide) {
+static DynamicArray<Real3> CreateTestData(int numPointsSide) {
   int const numPoints = numPointsSide * numPointsSide * numPointsSide;
-  std::vector<Real3> points(numPoints);
+  DynamicArray<Real3> points(numPoints);
 
   Real3 minPoint = {-1.0_r, -1.0_r, -1.0_r};
   real delta = 3.0_r / numPointsSide;
@@ -384,13 +384,13 @@ TEST(BvhTree, PointSet_AABBTree) {
   auto points = CreateTestData(kNumPointsSide);
 
   // Compute distances using the AABB tree
-  std::vector<real> distSqr(points.size(), std::numeric_limits<real>::infinity());
+  DynamicArray<real> distSqr(points.size(), std::numeric_limits<real>::infinity());
   for (int i = 0; i < points.size(); i++) {
     aabbTree.VFindClosest(ToSimd(points[i]), &distSqr[i]);
   }
 
   // Compute distances using a brute-force test
-  std::vector<real> distSqrTest(points.size(), std::numeric_limits<real>::infinity());
+  DynamicArray<real> distSqrTest(points.size(), std::numeric_limits<real>::infinity());
   for (int i = 0; i < points.size(); i++) {
     for (auto const& j : pointSet) {
       real distSqrThis = Get0(VNormSqr<3>(ToSimd(points[i]) - ToSimd(j)));
@@ -460,7 +460,7 @@ TEST(BvhTree, PointSet_vs_TetMesh_AABBTree) {
   AabbTree aabbTreePoints(&aabbTreeObjectPoints, bvhParams);
 
   // Intersect the trees. Store the result as pairs of point and tet indices
-  std::vector<std::pair<int, int>> result;
+  DynamicArray<std::pair<int, int>> result;
   result.reserve(pointSet.size());
   auto IntersectionCallback = [&result, &tetConnectivity, &coords, &pointSet](
                                   int tetIndex, int pointIndex) {
@@ -480,7 +480,7 @@ TEST(BvhTree, PointSet_vs_TetMesh_AABBTree) {
   std::ranges::sort(result, [](auto a, auto b) { return a.first < b.first; });
 
   // Brute-force pairwise testing
-  std::vector<std::pair<int, int>> resultTest;
+  DynamicArray<std::pair<int, int>> resultTest;
   resultTest.reserve(pointSet.size());
   for (int i = 0; i < pointSet.size(); i++) {
     [[maybe_unused]] bool isInside = false;

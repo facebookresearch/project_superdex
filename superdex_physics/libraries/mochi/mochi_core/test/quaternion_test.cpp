@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/quaternion.h>
 #include <mochi_core/utils/quaternion_utils.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -240,7 +241,7 @@ TEST(Quaternion, GetAngle) {
   Quaternion q;
   EXPECT_NEAR_EQ(q.GetAngle(), 0_r);
 
-  std::vector<Real3> const axes = {
+  DynamicArray<Real3> const axes = {
       Normalize(Real3{1_r, 0_r, 0_r}),
       Normalize(Real3{0_r, 1_r, 0_r}),
       Normalize(Real3{0_r, 0_r, 1_r}),

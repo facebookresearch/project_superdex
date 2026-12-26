@@ -22,10 +22,9 @@
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/materials/batched_smith_neo_hookean.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <gtest/gtest.h>
-
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::fem;
@@ -86,8 +85,8 @@ TEST(ElementalIntegration, SmithNeoHookeanTetMatchesStressWork) {
   }
 
   auto node = [&nodeData](int i) { return Real3{nodeData(0, i), nodeData(1, i), nodeData(2, i)}; };
-  std::vector<Real3> const coordinates{node(0), node(1), node(2), node(3)};
-  std::vector<Int4> const connectivity{Int4{0, 1, 2, 3}};
+  DynamicArray<Real3> const coordinates{node(0), node(1), node(2), node(3)};
+  DynamicArray<Int4> const connectivity{Int4{0, 1, 2, 3}};
   TetrahedralMesh const mesh{coordinates, connectivity};
   TetElement const element{0, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity()};
 

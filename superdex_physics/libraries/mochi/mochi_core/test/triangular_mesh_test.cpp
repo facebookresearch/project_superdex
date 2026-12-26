@@ -17,6 +17,7 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 
@@ -94,7 +95,7 @@ TEST(TriangularMesh, Cube) {
   EXPECT_EQ(0, mesh.GetBoundaryNodes().size());
 
   // Edges (any order of the correct pairs will be accepted here)
-  std::vector<Int2> expectedEdges = {
+  DynamicArray<Int2> expectedEdges = {
       Int2{0, 1},
       Int2{1, 5},
       Int2{4, 5},
@@ -114,7 +115,7 @@ TEST(TriangularMesh, Cube) {
       Int2{3, 6},
       Int2{0, 5},
   };
-  std::vector<Int2> actualEdges(mesh.GetEdges().begin(), mesh.GetEdges().end());
+  DynamicArray<Int2> actualEdges(mesh.GetEdges().begin(), mesh.GetEdges().end());
   for (Int2& edge : actualEdges) {
     std::ranges::sort(edge);
   }
@@ -130,7 +131,7 @@ TEST(TriangularMesh, Cube) {
   EXPECT_EQ(0, mesh.GetBoundaryEdges().size());
 
   // Element barycenters
-  std::vector<Real3> const expectedElementBarycenters = {
+  DynamicArray<Real3> const expectedElementBarycenters = {
       Real3{1.00000000_r, 0.33333333_r, 0.33333333_r},
       Real3{1.00000000_r, 0.66666667_r, 0.66666666_r},
       Real3{0.66666667_r, 0.33333333_r, 1.00000000_r},
@@ -157,7 +158,7 @@ TEST(TriangularMesh, Cube) {
   EXPECT_NEAR_EQ(Eye<3>(), mesh.GetObb().GetRotation());
 
   // Element normals
-  std::vector<Real3> const expected_element_normal = {
+  DynamicArray<Real3> const expected_element_normal = {
       Real3{+1_r, +0_r, +0_r}, // +x face
       Real3{+1_r, +0_r, +0_r},
       Real3{+0_r, +0_r, +1_r}, // +z face
@@ -225,12 +226,12 @@ TEST(TriangularMesh, Single) {
   EXPECT_SPAN_EQ(coordinates, mesh.GetNodeCoordinates());
   EXPECT_SPAN_EQ(connectivity, mesh.GetElementConnectivity());
 
-  std::vector<int> expectedBoundaryNodes = {0, 1, 2};
+  DynamicArray<int> expectedBoundaryNodes = {0, 1, 2};
   EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedBoundaryNodes), mesh.GetBoundaryNodes()));
 
   // Edges (in any order)
-  std::vector<Int2> expectedEdges = {Int2{0, 1}, Int2{0, 2}, Int2{1, 2}};
-  std::vector<Int2> actualEdges(mesh.GetEdges().begin(), mesh.GetEdges().end());
+  DynamicArray<Int2> expectedEdges = {Int2{0, 1}, Int2{0, 2}, Int2{1, 2}};
+  DynamicArray<Int2> actualEdges(mesh.GetEdges().begin(), mesh.GetEdges().end());
   for (Int2& edge : actualEdges) {
     std::ranges::sort(edge);
   }
@@ -242,7 +243,7 @@ TEST(TriangularMesh, Single) {
   EXPECT_SPAN_EQ(expectedEdges, actualEdges);
 
   // Boundary edges (all 3 of them)
-  std::vector<Int2> actualBoundaryEdges(
+  DynamicArray<Int2> actualBoundaryEdges(
       mesh.GetBoundaryEdges().begin(), mesh.GetBoundaryEdges().end());
   for (Int2& edge : actualBoundaryEdges) {
     std::ranges::sort(edge);

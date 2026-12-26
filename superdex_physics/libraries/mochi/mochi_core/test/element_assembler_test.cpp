@@ -42,7 +42,6 @@
 #include <algorithm>
 #include <array>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 
@@ -335,8 +334,8 @@ static void VerifyOneBatchSize(
 }
 
 // All non-empty (obj, res, dres) request combinations.
-static std::vector<AssemblyParams> AllAssemblyModes() {
-  std::vector<AssemblyParams> modes;
+static DynamicArray<AssemblyParams> AllAssemblyModes() {
+  DynamicArray<AssemblyParams> modes;
   for (bool obj : {true, false}) {
     for (bool resd : {true, false}) {
       for (bool dres : {true, false}) {
@@ -369,8 +368,8 @@ struct SubsetScenario {
 
 // Active-subset scenarios, including mixed-lane edge cases (single element, partial final batch,
 // shuffled order, even/odd partitions). The empty/all-elements case is handled separately.
-static std::vector<SubsetScenario> MakeSubsetScenarios(int numElements) {
-  std::vector<SubsetScenario> out;
+static DynamicArray<SubsetScenario> MakeSubsetScenarios(int numElements) {
+  DynamicArray<SubsetScenario> out;
   if (numElements <= 0) {
     return out;
   }

@@ -23,12 +23,12 @@
 #include <mochi_core/materials/batched_smith_neo_hookean.h>
 #include <mochi_core/materials/material_params.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/math_utils.h>
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 using namespace mochi;
 
@@ -57,7 +57,7 @@ TEST(GlobalConsistency, cube) {
   int const num_elements = mesh.GetNumElements();
 
   // Create the elements
-  std::vector<ElementT> elements;
+  DynamicArray<ElementT> elements;
   elements.reserve(num_elements);
   for (int e = 0; e < num_elements; ++e) {
     elements.emplace_back(e, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
