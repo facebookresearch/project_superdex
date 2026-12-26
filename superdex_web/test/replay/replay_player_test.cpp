@@ -53,8 +53,8 @@ Body MakeBody(std::string const& id, replay::Tier tier, bool isStatic = false) {
   return body;
 }
 
-// Two episodes of a box, 1 s and 2 s long, that moves from x = 0 to 1 m in the first, with two
-// overlays in two layers, two fixed shots and one following the box; the playlist
+// Two episodes of a box, 1 s and 2 s long, that moves from x = 0 to 1 m in the first, with three
+// overlays in three layers, two fixed shots and one following the box; the playlist
 // is 1 + 0.5 + 2 = 3.5 s long.
 std::string WriteTestBundle(std::filesystem::path const& folder) {
   Bundle bundle;
@@ -64,7 +64,9 @@ std::string WriteTestBundle(std::filesystem::path const& folder) {
   goal.layer = "lab/goals";
   Body ghost = MakeBody("teleop/hands/box", replay::Tier::Model, /*isStatic=*/true);
   ghost.layer = "teleop/hands";
-  bundle.bodies = {box, goal, ghost};
+  Body plan = MakeBody("lab/plan/box", replay::Tier::Mesh, /*isStatic=*/true);
+  plan.layer = "lab/plan";
+  bundle.bodies = {box, goal, ghost, plan};
   bundle.numTracks = 1;
   bundle.times = {0.0, 1.0, 0.0, 2.0};
   float values[replay::kPoseFloats];
@@ -130,8 +132,14 @@ TEST_F(ReplayPlayerTest, DescribesThePlaylistShotsAndLayers) {
   EXPECT_EQ(description["shot"].get<std::string>(), "wide");
   EXPECT_TRUE(description["loop"].get<bool>());
   picojson::object const expected{
-      {"lab/goals", picojson::value(true)}, {"teleop/hands", picojson::value(true)}};
+      {"lab/goals", picojson::value(true)},
+      {"lab/plan", picojson::value(true)},
+      {"teleop/hands", picojson::value(true)}};
   EXPECT_EQ(description["layers"], picojson::value(expected));
+  // Only the layers that a legend explains.
+  picojson::array const& legend = description["legend"].get<picojson::array>();
+  ASSERT_EQ(legend.size(), 1u);
+  EXPECT_EQ(legend[0].get<picojson::object>().at("layer").to_str(), "lab/plan");
 }
 
 TEST_F(ReplayPlayerTest, PlaybackLoopsAtTheEnd) {
@@ -191,7 +199,9 @@ TEST_F(ReplayPlayerTest, LayersTurnOnAndOff) {
   picojson::object const args{
       {"lab/goals", picojson::value(false)}, {"lab/markers", picojson::value(false)}};
   picojson::object expected{
-      {"lab/goals", picojson::value(false)}, {"teleop/hands", picojson::value(true)}};
+      {"lab/goals", picojson::value(false)},
+      {"lab/plan", picojson::value(true)},
+      {"teleop/hands", picojson::value(true)}};
   EXPECT_EQ(Run("layers", args)["layers"], picojson::value(expected));
   EXPECT_TRUE(scene->ShowLayer("teleop/hands", false));
   EXPECT_FALSE(scene->ShowLayer("lab/markers", false));

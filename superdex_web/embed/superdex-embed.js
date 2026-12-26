@@ -584,6 +584,7 @@
       .bar :is(.playback, .restart)::after { content: none; }
       .bar.replay .row { gap: 4px; }
       .bar .time { font-size: 10px; }
+      .legend { grid-auto-flow: column; }
     }
     .bar.replay .row { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; flex-wrap: wrap; }
     .bar input[type=range] { flex: 1; min-width: 60px; accent-color: #ffb347; cursor: pointer; }
@@ -591,6 +592,11 @@
     .bar .time { font: 12px ui-monospace, monospace; color: #ccc; white-space: nowrap; }
     .scale { position: absolute; top: 8px; right: 46px; padding: 5px 8px; border-radius: 5px;
              background: #16171acf; color: white; font-size: 11px; pointer-events: none; }
+    .legend { position: absolute; left: 12px; top: 34px; display: grid; gap: 3px 10px;
+              padding: 5px 8px; border-radius: 5px; background: #16171acf; color: white; font-size: 12px; pointer-events: none; }
+    .legend:empty { display: none; }
+    .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px;
+                           border-radius: 3px; background: var(--color); }
     .scale::before { content: ''; display: block; height: 4px; margin-bottom: 2px;
       background: linear-gradient(90deg, #296fff, #00ebff, #38fa99, #fff523, #ff830f, #ff2241, #ff30e5); }
     /* Keep the error and retry button visible even in older Android WebViews. */
@@ -865,6 +871,7 @@
         button.setAttribute('aria-pressed', String(shown));
         button.title = (shown ? 'Hide ' : 'Show ') + button.dataset.layer;
       }
+      this._syncLegend();
       return result.layers;
     }
 
@@ -1118,8 +1125,13 @@
     _buildBar() {
       this._bar.innerHTML = '';
       this._frame.querySelector('.scale')?.remove();
+      this._frame.querySelector('.legend')?.remove();
       this._bar.classList.remove('replay');
       this._replay = null;
+      if (this._isReplay(this.src)) {
+        element('div', 'legend', this._frame);
+        this._syncLegend();
+      }
       if (this.options.controls === 'none') {
         return;
       }
@@ -1311,6 +1323,25 @@
         choices.remove();
       }
       this._syncReplayBar();
+    }
+
+    // What the see-through copies that show are.
+    _syncLegend() {
+      const legend = this._frame.querySelector('.legend');
+      if (!legend) {
+        return;
+      }
+      const {legend: entries = [], layers} = this.info || {};
+      const shown = entries.filter(entry => layers[entry.layer]);
+      if (shown.length === 2) {
+        shown.push({text: 'both the same', color: 'rgb(60, 190, 195)'});
+      }
+      legend.replaceChildren(...shown.map(({text, color}) => {
+        const entry = element('span');
+        entry.textContent = text;
+        entry.style.setProperty('--color', color);
+        return entry;
+      }));
     }
 
     // The replay's controls follow playback: the time, its episode and the shot.

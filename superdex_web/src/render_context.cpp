@@ -43,7 +43,13 @@ mochi_renderer::SceneObject* AddRenderModel(RenderContext const& render, std::st
     std::printf("[viewer] could not load the render model %s\n", path.c_str());
     return nullptr;
   }
-  return render.scene->AddSceneObjectToScene(model->GetInstance());
+  mochi_renderer::SceneObject* const object =
+      render.scene->AddSceneObjectToScene(model->GetInstance());
+  if (object != nullptr) {
+    // Filament's default: an instance that an earlier scene used keeps the priority it had there.
+    object->SetSortPriority(4);
+  }
+  return object;
 }
 
 double FitShotFieldOfView(double fovDegrees, double aspect) {

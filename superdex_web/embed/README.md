@@ -184,9 +184,9 @@ the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's me
 | `on(type, listener)` | events, also dispatched on the element as `superdex-<type>` |
 
 Events: `ready`, `loaded` (the result of `start()` or `load()`: a replay's has its `duration`,
-`episodes`, `shots`, `shot` and `layers`), `revealed` (the first frame is drawn), `frame`
-(`simTime`), `status` (`simTime`, `rate`, `realTime`), `looped`, `ended`, `error`, `contextlost`,
-`log`. `SuperDex.scenes()` resolves with the bundle's scenes.
+`episodes`, `shots`, `shot`, `layers` and the layers' `legend`), `revealed` (the first frame is
+drawn), `frame` (`simTime`), `status` (`simTime`, `rate`, `realTime`), `looped`, `ended`, `error`,
+`contextlost`, `log`. `SuperDex.scenes()` resolves with the bundle's scenes.
 
 A page shows at most six running scenes (two on phones); starting another pauses the one used least
 recently. A scene that scrolls out of view stops stepping and drawing.

@@ -16,10 +16,13 @@
 
 #include "replay_player.h"
 
+#include "overlay_style.h"
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iterator>
+#include <string>
 #include <utility>
 
 namespace superdex::web {
@@ -207,6 +210,20 @@ void ReplayPlayer::Describe(picojson::object& outResult) const {
   outResult["shot"] = picojson::value(_shot >= 0 ? _bundle.shots[_shot].name : "");
   outResult["loop"] = picojson::value(_loop);
   outResult["layers"] = LayersToJson();
+  picojson::array legend;
+  for (OverlayStyle const& style : kOverlayStyles) {
+    if (_layers.contains(std::string{style.layer})) {
+      filament::math::float3 const c = style.color * 255.0f;
+      std::string const color = "rgb(" + std::to_string(std::lround(c.r)) + ", " +
+          std::to_string(std::lround(c.g)) + ", " + std::to_string(std::lround(c.b)) + ")";
+      legend.emplace_back(
+          picojson::object{
+              {"layer", picojson::value(std::string{style.layer})},
+              {"text", picojson::value(std::string{style.legend})},
+              {"color", picojson::value(color)}});
+    }
+  }
+  outResult["legend"] = picojson::value(legend);
   outResult["show"] = picojson::value(kShowNames[static_cast<int>(_show)]);
 }
 

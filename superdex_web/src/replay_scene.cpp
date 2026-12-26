@@ -20,6 +20,7 @@
 #include "replay_scene.h"
 
 #include "collision_style.h"
+#include "overlay_style.h"
 
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_renderer/debug.h>
@@ -61,9 +62,12 @@ constexpr filament::math::float4 kGridMetreColor{0.3f, 0.3f, 0.3f, 0.5f};
 // own colors so that the target orientation shows; other overlays are see-through.
 constexpr std::string_view kGoalLayer = "lab/goals";
 
-// An overlay's see-through color.
+// An overlay's see-through color, without a style of its own (OverlayStyle).
 constexpr filament::math::float3 kGhostColor{0.55f, 0.85f, 0.6f};
 constexpr float kGhostAlpha = 0.35f;
+// A styled overlay is fainter, since its outline shows where it is.
+constexpr float kStyledGhostAlpha = 0.22f;
+constexpr float kOutlineThickness = 0.0015f; // of the distance to the camera
 // The render models over the collision meshes in Show::Both, as TunerView draws them.
 constexpr filament::math::float3 kSeeThroughColor{0.85f, 0.87f, 0.9f};
 constexpr float kSeeThroughAlpha = 0.25f;
@@ -129,13 +133,15 @@ AddCollisionMesh(RenderContext const& render, std::string const& path, Body cons
         /*isClosed=*/true,
         /*isDynamic=*/false));
   }
+  OverlayStyle const* const style = FindOverlayStyle(body.layer);
   auto* const ghost = render.scene->AddSceneObjectToScene(
       mochi_renderer::Mesh::CreateMesh(
           render.resources->GetEngine(),
           mochi::MakeConstSpan(positions),
           mochi::MakeConstSpan(normals),
           mochi::MakeConstSpan(indices),
-          render.resources->CreateLitSeeThroughMaterial(kGhostColor, kGhostAlpha)));
+          render.resources->CreateLitSeeThroughMaterial(
+              style ? style->color : kGhostColor, style ? kStyledGhostAlpha : kGhostAlpha)));
   ghost->SetShadows(false, false);
   return ghost;
 }
@@ -151,6 +157,22 @@ mochi_renderer::SceneObject* AddSeeThroughModel(
   if (model != nullptr) {
     model->SetMaterial(render.resources->CreateLitSeeThroughMaterial(color, alpha));
     model->SetShadows(false, false);
+  }
+  return model;
+}
+
+// A render model again in @p material, drawn after the scene and before what is see-through, in the
+// order of @p priority.
+mochi_renderer::SceneObject* AddCopyIn(
+    RenderContext const& render,
+    std::string const& path,
+    std::shared_ptr<mochi_renderer::MaterialInstance> material,
+    uint8_t priority) {
+  mochi_renderer::SceneObject* model = AddRenderModel(render, path);
+  if (model != nullptr) {
+    model->SetMaterial(std::move(material));
+    model->SetShadows(false, false);
+    model->SetSortPriority(priority);
   }
   return model;
 }
@@ -184,6 +206,8 @@ bool ReplayScene::SetUpRendering(RenderContext const& render) {
         if (object.model != nullptr) {
           object.model->SetShadows(true, false);
         }
+      } else if (OverlayStyle const* const style = FindOverlayStyle(body.layer)) {
+        object.model = AddSeeThroughModel(render, path, style->color, kStyledGhostAlpha);
       } else {
         object.model = AddSeeThroughModel(render, path, kGhostColor, kGhostAlpha);
       }
@@ -215,6 +239,25 @@ bool ReplayScene::SetUpRendering(RenderContext const& render) {
         object.skin.rootFromBoneRest.push_back(bone.frameFromBoneRest);
       }
       object.restInverse = GetSkinRestInverses(render, object.skin);
+    }
+  }
+  // The outlines last: a file's instances are limited, and every body goes first.
+  for (size_t i = 0; i < _objects.size(); ++i) {
+    OverlayStyle const* const style = FindOverlayStyle(_bundle.bodies[i].layer);
+    if (style == nullptr || _objects[i].model == nullptr) {
+      continue;
+    }
+    std::string const path = InBundle(_bundle.bodies[i].visual.asset);
+    _objects[i].depth =
+        AddCopyIn(render, path, render.resources->CreateWireframeDepthMaterial(), 5);
+    _objects[i].outline = AddCopyIn(
+        render,
+        path,
+        render.resources->CreateOutlineMaterial({style->color, 1.0f}, kOutlineThickness),
+        6);
+    if (_objects[i].outline == nullptr && _objects[i].depth != nullptr) {
+      render.scene->DestroySceneObject(_objects[i].depth);
+      _objects[i].depth = nullptr;
     }
   }
   render.scene->SetGroundPlaneHeight(
@@ -361,12 +404,20 @@ void ReplayScene::UpdateRendering(RenderContext const& render) {
     if (object.model != nullptr) {
       object.model->SetVisible(shown && (overlay || _show == Show::Render));
     }
+    for (mochi_renderer::SceneObject* copy : {object.depth, object.outline}) {
+      if (copy != nullptr) {
+        copy->SetVisible(shown);
+      }
+    }
     if (object.ghost != nullptr) {
       object.ghost->SetVisible(_show == Show::Both);
     }
     if (object.collision != nullptr) {
       object.collision->SetVisible(shown && (overlay || collision || visual.tier == Tier::Mesh));
       object.collision->SetLocalTransform(_poses[i], render.toRender);
+    }
+    if (overlay && !shown) {
+      continue; // nothing to pose
     }
     if (object.skinCollision != nullptr) {
       object.skinCollision->SetVisible(collision);
@@ -404,13 +455,15 @@ void ReplayScene::UpdateRendering(RenderContext const& render) {
     if (visual.tier == Tier::Skin && object.model != nullptr) {
       GetRootFromBones(static_cast<int>(i), visual.bones);
       GetSkinBoneMatrices(render, object.skin, object.restInverse, _rootFromBones, _boneMatrices);
-      for (mochi_renderer::SceneObject* skin : {object.model, object.ghost}) {
+      for (mochi_renderer::SceneObject* skin :
+           {object.model, object.ghost, object.depth, object.outline}) {
         if (skin != nullptr) {
           PlaceSkin(render, object.skin, _poses[i], _boneMatrices, *skin);
         }
       }
     } else if (visual.tier == Tier::Model) {
-      for (mochi_renderer::SceneObject* model : {object.model, object.ghost}) {
+      for (mochi_renderer::SceneObject* model :
+           {object.model, object.ghost, object.depth, object.outline}) {
         if (model != nullptr) {
           model->SetLocalTransform(_poses[i] * visual.bodyFromModel, visual.scale, render.toRender);
         }

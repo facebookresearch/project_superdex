@@ -69,6 +69,9 @@ class ReplayScene final : public ReplayPlayer {
     mochi_renderer::SceneObject* model = nullptr;
     mochi_renderer::SceneObject* ghost = nullptr;
     mochi_renderer::SceneObject* collision = nullptr;
+    // An overlay's outline (see OverlayStyle), and the depth that hides the outline's inside.
+    mochi_renderer::SceneObject* outline = nullptr;
+    mochi_renderer::SceneObject* depth = nullptr;
     // A skinned collision mesh, and its bones' rest poses and their inverses.
     mochi_renderer::WireframeMesh* skinCollision = nullptr;
     SkinRest collisionRest;
