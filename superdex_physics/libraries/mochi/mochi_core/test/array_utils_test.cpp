@@ -917,6 +917,20 @@ TEST(ArrayUtils, IsUnique) {
   EXPECT_TRUE(isUnique({0, 2, 1, 3}));
   EXPECT_FALSE(isUnique({0, 1, 1, 2}));
   EXPECT_FALSE(isUnique({0, 1, 2, 0}));
+
+  // Test descending arrays up to a size that needs several hash set sizes, without duplicates and
+  // with every element replaced by an earlier one.
+  for (int size = 2; size <= 200; ++size) {
+    DynamicArray<int> array(size);
+    std::iota(array.begin(), array.end(), -100);
+    std::ranges::reverse(array);
+    EXPECT_TRUE(isUnique(array));
+    for (int i = 1; i < size; ++i) {
+      int const element = std::exchange(array[i], array[i / 2]);
+      EXPECT_FALSE(isUnique(array));
+      array[i] = element;
+    }
+  }
 }
 
 TEST(ArrayUtils, IsFinite) {

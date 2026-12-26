@@ -16,6 +16,11 @@
 
 #pragma once
 
+#include <mochi_core/mochi_platform.h>
+#include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/debug.h>
+
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <type_traits>
@@ -36,13 +41,24 @@ template <typename Range>
   using Value = std::decay_t<decltype(*std::begin(values))>;
   static_assert(
       std::is_integral_v<Value> || std::is_enum_v<Value>, "Values must be integers or enums.");
-  // The splitmix64 increment, added before mixing so that 0 counts too, since MixBits(0) is 0.
-  constexpr uint64_t kIncrement = 0x9e3779b97f4a7c15ull;
   uint64_t hash = 0;
   for (auto const value : values) {
-    hash += MixBits(static_cast<uint64_t>(value) + kIncrement);
+    // Add the splitmix64 increment first so that 0 counts too, since MixBits(0) is 0.
+    hash += MixBits(static_cast<uint64_t>(value) + kGoldenRatio64);
   }
   return hash;
+}
+
+// Slot of an integer in a hash table with 2^log2NumSlots slots. Faster than MixBits, which also
+// mixes the low bits.
+[[nodiscard]] MOCHI_FORCE_INLINE constexpr size_t HashToSlot(uint64_t x, int log2NumSlots) {
+  MOCHI_ASSERT_VERBOSE(log2NumSlots > 0 && log2NumSlots < 64);
+
+  // Multiply twice. Once can put many evenly spaced integers in neighboring slots, for example if
+  // they are a large Fibonacci number apart.
+  x *= kGoldenRatio64;
+  x = (x ^ (x >> 32)) * kGoldenRatio64;
+  return static_cast<size_t>(x >> (64 - log2NumSlots));
 }
 
 } // namespace mochi

@@ -19,16 +19,18 @@
 // Reverse include for intellisense
 #include "array_utils.h"
 
+#include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/hash_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/profile.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <numeric>
 #include <type_traits>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -622,21 +624,53 @@ void SortAndRemoveDuplicates(ContainerT& v) {
   v.resize(static_cast<size_t>(newEnd - v.begin()));
 }
 
-template <typename T, typename SZ>
-[[nodiscard]] bool IsUnique(Span<T const, SZ> v) {
-  // Strictly increasing elements are unique, so they don't need the hash set.
-  auto const isNotIncreasing = [](T const& a, T const& b) { return !(a < b); };
-  if (std::adjacent_find(v.begin(), v.end(), isNotIncreasing) == v.end()) {
-    return true;
-  }
+namespace details {
 
-  std::unordered_set<T> set;
-  for (auto const& e : v) {
-    if (!set.insert(e).second) {
-      return false;
+// Return whether the integers of a non-empty array are unique, by inserting them into a hash set.
+// Not inlined, to keep its stack memory out of the fast path of IsUnique.
+template <typename T, typename SZ>
+[[nodiscard]] MOCHI_NO_INLINE bool IsUniqueHashed(Span<T const, SZ> v) {
+  // Use linear probing. Start with a small set, to find early duplicates quickly, and start over
+  // with a larger one when it's half full. The first element marks the empty slots, so it isn't
+  // inserted.
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4096);
+  size_t const size = v.size();
+  T const empty = v[0];
+  for (int log2NumSlots = 6;; log2NumSlots += 2) {
+    size_t const numSlots = size_t{1} << log2NumSlots;
+    size_t const end = Min(size, numSlots / 2);
+    DynamicArray<T> slots(numSlots, empty, &allocator);
+    for (size_t i = 1; i < end; ++i) {
+      T const element = v[i];
+      if (element == empty) MOCHI_UNLIKELY {
+        return false;
+      }
+
+      size_t slot = HashToSlot(static_cast<uint64_t>(element), log2NumSlots);
+      for (; slots[slot] != empty; slot = (slot + 1) % numSlots) {
+        if (slots[slot] == element) MOCHI_UNLIKELY {
+          return false;
+        }
+      }
+      slots[slot] = element;
+    }
+    if (end == size) {
+      return true;
     }
   }
-  return true;
+}
+
+} // namespace details
+
+template <typename T, typename SZ>
+[[nodiscard]] bool IsUnique(Span<T const, SZ> v) {
+  static_assert(std::is_integral_v<T>, "Only integers are supported.");
+
+  // Strictly increasing elements are unique, so they don't need the hash set.
+  if (std::ranges::adjacent_find(v, std::greater_equal{}) == v.end()) {
+    return true;
+  }
+  return mochi::details::IsUniqueHashed(v);
 }
 
 template <typename IndexType, typename T>

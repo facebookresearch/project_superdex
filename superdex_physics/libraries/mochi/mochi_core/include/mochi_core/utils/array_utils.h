@@ -231,7 +231,7 @@ template <typename T, typename SZ>
 template <typename ContainerT>
 void SortAndRemoveDuplicates(ContainerT& v);
 
-// Check if elements are unique
+// Check if the integers are unique
 template <typename T, typename SZ>
 [[nodiscard]] bool IsUnique(Span<T const, SZ> v);
 

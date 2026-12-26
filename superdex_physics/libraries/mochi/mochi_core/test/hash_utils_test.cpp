@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 
 using namespace mochi;
@@ -46,4 +47,16 @@ TEST(HashUtils, HashUnordered) {
   enum class Fruit : uint8_t { Apple = 1, Kumquat = 2 };
   static_assert(
       HashUnordered(std::array{Fruit::Kumquat, Fruit::Apple}) == HashUnordered(std::array{1, 2}));
+}
+
+TEST(HashUtils, HashToSlot) {
+  // Evenly spaced integers spread over the slots, even if they are a Fibonacci number apart.
+  constexpr int kLog2NumSlots = 12;
+  for (uint64_t const spacing : {1, 4096, 10946}) {
+    std::bitset<1 << kLog2NumSlots> isUsed;
+    for (uint64_t i = 0; i < 1000; ++i) {
+      isUsed.set(HashToSlot(i * spacing, kLog2NumSlots));
+    }
+    EXPECT_GT(isUsed.count(), 800u);
+  }
 }

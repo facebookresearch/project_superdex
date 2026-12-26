@@ -123,7 +123,9 @@ struct TetFaces {
 // This is intended to be used as a placeholder index in linear algebra data structures.
 constexpr int kSentinelIndex = -1;
 
-// floor(2^32 / golden ratio), as used in Fibonacci hashing and hash combining.
+// floor(2^32 / golden ratio) and floor(2^64 / golden ratio), as used in Fibonacci hashing and hash
+// combining.
 inline constexpr uint32_t kGoldenRatio32 = 0x9E3779B9u;
+inline constexpr uint64_t kGoldenRatio64 = 0x9E3779B97F4A7C15u;
 
 } // namespace mochi
