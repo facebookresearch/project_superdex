@@ -61,6 +61,7 @@ struct Cube2 {
   static constexpr int kPieces = cube::kCorners;
   static constexpr int kReference = 0;
   static constexpr char const* kPieceList = "8 corners, the reference first";
+  static constexpr int kSize = 2;
 
   /* The goal. */
   static std::vector<std::string> const& Pieces(Params const& p) {
@@ -80,7 +81,8 @@ struct Cube2 {
       Reading const& start,
       cube::Mat3 const& /*cubeFromBase*/,
       int axis,
-      double angle) {
+      double angle,
+      int /*side*/) {
     return {start, kReference, axis, angle, cube::plan::kDiagonal};
   }
   static bool IsGoal(TurnTracker const& turn, State const& state) {
@@ -137,14 +139,18 @@ struct Cube2 {
     int arms = -1;
   };
   static std::unique_ptr<cube::CubePlanner>
-  MakePlanner(StepContext& ctx, Params const& /*p*/, Planning planning, State const& solved) {
+  MakePlanner(StepContext& ctx, Params const& p, Planning planning, State const& solved) {
+    std::vector<int> const pieces{solved.orientation.begin(), solved.orientation.end()};
+    if (!p.moves.empty()) {
+      return cube::MakeCube2Planner(pieces, HandMoves(p));
+    }
     int const arms =
         planning.arms < 0 ? 0 : static_cast<int>(std::lround(ctx.Feature(planning.arms)[0]));
     if (planning.arms >= 0 && (arms < 1 || arms > cube::plan::kFullArmMask)) {
       ctx.Fail("global plan_arms is not a mask of arms (1..63)");
       return nullptr;
     }
-    return cube::MakeCube2Planner({solved.orientation.begin(), solved.orientation.end()}, arms);
+    return cube::MakeCube2Planner(pieces, arms);
   }
   static int PieceOfLink(std::string const& link) {
     for (int k = 1; k < kPieces; ++k) {

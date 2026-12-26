@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -78,6 +79,7 @@ class CubeSolveLoop final : public Component {
       loop->_valid = ctx.Feature(p.state + ".valid");
       loop->_confident = ctx.Feature(p.state + ".confident");
       loop->_revision = ctx.Feature(p.state + ".revision");
+      loop->_look = ctx.Feature(p.state + ".look");
     }
     Slots& s = loop->_slots;
     s.move = ctx.Output("move", 1);
@@ -113,6 +115,7 @@ class CubeSolveLoop final : public Component {
     _endSnapped = true;
     _leftMin = -1;
     _isLow = false;
+    _failed.clear();
     _blindSteps = 0;
     _unsureSteps = 0;
     _hasEnded = false;
@@ -145,6 +148,14 @@ class CubeSolveLoop final : public Component {
     _goal->Update(ctx);
     bool const ended = _phase == Phase::Running && _goal->Seen().status != Status::None;
     _hasEnded = _hasEnded || ended;
+    if (ended) {
+      _unsureSteps = 0;
+      if (_goal->Seen().status == Status::Success) {
+        _failed.clear();
+      } else if (HasList()) {
+        _failed.push_back(_step.skill);
+      }
+    }
     if (_hasEnded && IsSure(ctx)) {
       CountEnding();
     }
@@ -215,8 +226,15 @@ class CubeSolveLoop final : public Component {
     int settleTwist = -1;
   };
 
+  [[nodiscard]] bool HasList() const {
+    return !_p.moves.empty();
+  }
+
   /* The decided step as the goal's external move, or -1. */
   [[nodiscard]] int Move() const {
+    if (HasList()) {
+      return _step.kind == Kind::Turn || _step.kind == Kind::Reorient ? _step.skill : -1;
+    }
     switch (_step.kind) {
       case Kind::Turn:
         return 3 * _step.axis + (_step.angle < 0.0 ? 1 : 0);
@@ -240,9 +258,14 @@ class CubeSolveLoop final : public Component {
     if (!_planner) {
       // The solved state is the one that the asset rests in; every reset starts there.
       _solvedState = now.state;
-      _planner = Cube::MakePlanner(ctx, _p, _planning, _solvedState);
-      _judge = Cube::MakePlanner(ctx, _p, _planning, _solvedState);
-      if (!_planner) {
+      try {
+        _planner = Cube::MakePlanner(ctx, _p, _planning, _solvedState);
+        _judge = Cube::MakePlanner(ctx, _p, _planning, _solvedState);
+      } catch (std::invalid_argument const& e) {
+        ctx.Fail(e.what()); // The list's moves can't solve the cube.
+      }
+      if (!_judge) {
+        _planner = nullptr;
         return;
       }
     } else if (now.state != _solvedState) {
@@ -312,12 +335,23 @@ class CubeSolveLoop final : public Component {
       _phase = Phase::Holding;
       if (_unsureSteps++ * _dt > kUnseenS && !IsSolved()) {
         _stuck = Stuck::Unseen;
+        return;
+      }
+      int const look = HasList() && ctx.Feature(_valid)[0] >= 0.5f
+          ? static_cast<int>(std::lround(ctx.Feature(_look)[0]))
+          : -1;
+      if (look >= 0 && look < static_cast<int>(_p.moves.size())) {
+        // The source asks for a move that shows it more.
+        _solved = false;
+        _step = {.kind = Kind::Turn, .skill = look, .left = _step.left};
+        _phase = Phase::Gap;
       }
       return;
     }
     _unsureSteps = 0;
     Reading const& reading = _goal->Seen().reading;
-    cube::HeldCube const held = Held(_goal->Seen());
+    cube::HeldCube held = Held(_goal->Seen());
+    held.avoid = _failed;
     bool const snapped = reading.maxLatticeError <= kLatticeTol;
     cube::CubeStep step;
     if (snapped || Cube::PlansOffLattice(_p)) {
@@ -367,9 +401,9 @@ class CubeSolveLoop final : public Component {
     return step.kind == Kind::Unknown ? -1 : step.left;
   }
 
-  static cube::HeldCube Held(typename CubeGoal<Cube>::Track const& cube) {
+  [[nodiscard]] cube::HeldCube Held(typename CubeGoal<Cube>::Track const& cube) const {
     auto const& pieces = cube.reading.state.orientation;
-    return {.pieces = {pieces.begin(), pieces.end()}, .rotation = cube.rotation};
+    return {.pieces = {pieces.begin(), pieces.end()}, .rotation = _goal->InHold(cube.rotation)};
   }
 
   /* Waits another step; for how long now [s]. */
@@ -395,7 +429,8 @@ class CubeSolveLoop final : public Component {
     typename CubeGoal<Cube>::Track const& scored = _goal->True();
     bool const turning = _phase == Phase::Running && scored.TurnLayer() != 0;
     one(_slots.move, Move());
-    one(_slots.skill, _step.skill);
+    // With a list, the move that is on now, which a script plays.
+    one(_slots.skill, HasList() ? _goal->Seen().Current().move : _step.skill);
     one(_slots.phase, static_cast<double>(_phase));
     one(_slots.left, _step.left);
     one(_slots.leftLow, _isLow ? 1.0 : 0.0);
@@ -412,7 +447,7 @@ class CubeSolveLoop final : public Component {
     int const turnAxis = turning ? scored.Current().axis : -1;
     one(_slots.turnAxis, turnAxis);
     one(_slots.settleTwist, Cube::SettleTwist(scored.reading, turnAxis, scored.TurnLayer()));
-    if (Cube::kPoseFromMove) {
+    if (Cube::kPoseFromMove && !HasList()) {
       _goal->WritePose(
           ctx,
           _step.kind == Kind::Reorient ? cube::Rotations()[_step.orientation]
@@ -439,6 +474,7 @@ class CubeSolveLoop final : public Component {
   int _valid = -1;
   int _confident = -1;
   int _revision = -1;
+  int _look = -1;
 
   Phase _phase = Phase::Deciding;
   cube::CubeStep _step;
@@ -455,9 +491,11 @@ class CubeSolveLoop final : public Component {
   bool _endSnapped = true;
   int _leftMin = -1;
   bool _isLow = false;
+  /* The moves of the list that have failed since the last one that worked, the latest last. */
+  std::vector<int> _failed;
   /* How long the source has shown nothing at all. */
   int64_t _blindSteps = 0;
-  /* How long it hasn't been sure, between two steps. */
+  /* How long it hasn't been sure since the last step, or since it last was. */
   int64_t _unsureSteps = 0;
   /* A step has ended, and the source hasn't been sure since of how it left the cube. */
   bool _hasEnded = false;

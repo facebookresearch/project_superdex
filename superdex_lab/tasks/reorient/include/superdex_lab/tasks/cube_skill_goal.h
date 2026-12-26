@@ -49,6 +49,18 @@ class LabKinds;
 /// its most twisted half settle into either neighbouring detent, until the cube first snaps,
 /// without a wrong move, a reorientation or hold taking that state as its own).
 ///
+/// With `moves`, goals come from a list of the quarter turns that the hands can make, instead of
+/// `skillWeights`, `turnAxes` and `turnAnglesDeg`. Each is {"name", "axis" (0 to 2, x to z of the
+/// hold), "layers" (which of -1, 0 and 1 along that axis turn, a 2x2 having no 0; all of them: the
+/// whole cube), "quarters" (1 or -1, by the right-hand rule), "weight" (how often it's drawn, 1),
+/// "cost" (what it costs a 2x2's planner, a whole number from 1 on, 1)}. `externalGoal` then names
+/// a move by its place in the list. `holdAxes` are the hold's x, y and z in the base frame (the
+/// base frame's own by default). Such a goal is reached only if the cube also lies as the move
+/// leaves it, within `orientTol`: turning the other side the other way is not the same.
+///
+/// `ready` is a feature that must be at least 0.5 for a goal to count as reached, such as whether
+/// the fingers are back in the hold.
+///
 /// `state` names a cube_state source (cube_state.h) that shows the cube to the policy, by default
 /// the poses in `corners`. `goal`, `seen_twist`, `turn_layer` and `pose` then follow the cube as
 /// the source shows it. Everything else, so what rewards, metrics and the critic should read, stays
@@ -67,8 +79,9 @@ class LabKinds;
 /// slots, then their orientations), `reach_count`, `wrong_count`, `marks` (the marks every
 /// `turnMarkDeg` toward the turn goal, short of it, that the turn passed for the first time in this
 /// goal at this step: a reward on it pays each mark once, so twists that spring back earn nothing
-/// more) and `pose` (pose output: the cube's position with the goal orientation, its current
-/// orientation for a turn or hold).
+/// more), `started` (1 in the step in which a turn or reorientation begins), with `moves` also
+/// `skill` (the place of the goal's move in the list, -1 without one), and `pose` (pose output: the
+/// cube's position with the goal orientation, its current orientation for a turn or hold).
 void RegisterCubeSkillGoal(LabKinds& kinds);
 
 } // namespace superdex::lab
