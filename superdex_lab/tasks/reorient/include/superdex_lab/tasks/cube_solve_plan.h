@@ -42,13 +42,14 @@ class LabKinds;
 ///
 /// With the goal's `state`, it plans from the cube as that source shows it, and between two steps
 /// only while the source is `confident`: a fast turn may hide the arrangement for a moment, so a
-/// step under way goes on. After more than 1 s without a confident look between steps, or without a
-/// `valid` one at any time, the episode is `stuck`. When the source's `revision` changes, the step
-/// under way ends and the next one is planned from the new reading. While the source isn't sure, it
-/// may ask for a move of the list that would show it more (`look`), which then comes first. If that
-/// fails, it's the source that asks for it again or for another one. The 1 s starts anew after each
-/// move. The scramble and every score are the true cube's. `move`, `skill`, `phase`, `left`,
-/// `stuck`, `start_snapped` and `end_snapped` say what the loop made of the source.
+/// step under way goes on. After more than the goal's `maxUnsureS` (1 s) without a confident look
+/// between steps, or 1 s without a `valid` one at any time, the episode is `stuck`. When the
+/// source's `revision` changes, the step under way ends and the next one is planned from the new
+/// reading. While the source isn't sure, it may ask for a move of the list that would show it more
+/// (`look`), which then comes first. If that fails, it's the source that asks for it again or for
+/// another one. The wait starts anew after each move. The scramble and every score are the true
+/// cube's. `move`, `skill`, `phase`, `left`, `stuck`, `stuck_reason`, `start_snapped` and
+/// `end_snapped` say what the loop made of the source.
 ///
 /// Params: cube_skill_goal's; `mode` and `externalGoal` have no effect. Name the command `goal`.
 /// Globals: `scramble_depth` (half turns, its integer part: scramble_depth_curriculum keeps its

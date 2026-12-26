@@ -76,6 +76,9 @@ struct CubeGoalParams {
   double goalTimeoutS = 0.0;
   std::optional<std::string> externalGoal;
   std::string state;
+  /* The solve loop's: how long `state` may be unsure between two steps before the try is stuck. It
+     may be without any estimate (not `valid`) for 1 s only. */
+  double maxUnsureS = 1.0;
   std::vector<CubeMove> moves;
   std::array<std::array<double, 3>, 3> holdAxes{
       {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
@@ -97,6 +100,7 @@ struct CubeGoalParams {
   MOCHI_FIELD(goalTimeoutS)
   MOCHI_FIELD(externalGoal)
   MOCHI_FIELD(state)
+  MOCHI_FIELD(maxUnsureS)
   MOCHI_FIELD(moves)
   MOCHI_FIELD(holdAxes)
   MOCHI_FIELD(ready)
@@ -402,8 +406,8 @@ class CubeGoal final : public Component {
       ctx.Fail("turn goals need turnAnglesDeg");
     } else if (p.reorientGoals != "quarter" && p.reorientGoals != "uniform") {
       ctx.Fail("reorientGoals is quarter or uniform");
-    } else if (p.holdSteps < 1 || p.goalTimeoutS < 0.0) {
-      ctx.Fail("holdSteps must be at least 1, and goalTimeoutS not negative");
+    } else if (p.holdSteps < 1 || p.goalTimeoutS < 0.0 || p.maxUnsureS < 0.0) {
+      ctx.Fail("holdSteps must be at least 1, goalTimeoutS and maxUnsureS not negative");
     }
     for (double const angle : p.turnAnglesDeg) {
       double const quarters = angle / 90.0;

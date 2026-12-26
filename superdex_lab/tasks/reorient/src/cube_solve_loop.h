@@ -331,7 +331,7 @@ class CubeSolveLoop final : public Component {
     }
     if (!IsSure(ctx)) {
       _phase = Phase::Holding;
-      if (_unsureSteps++ * _dt > kUnseenS && !IsSolved()) {
+      if (_unsureSteps++ * _dt > _p.maxUnsureS && !IsSolved()) {
         _stuck = Stuck::Unseen;
         return;
       }
