@@ -53,9 +53,9 @@ class LabKinds;
 /// `skillWeights`, `turnAxes` and `turnAnglesDeg`. Each is {"name", "axis" (0 to 2, x to z of the
 /// hold), "layers" (which of -1, 0 and 1 along that axis turn, a 2x2 having no 0; all of them: the
 /// whole cube), "quarters" (1 or -1, by the right-hand rule), "weight" (how often it's drawn, 1),
-/// "cost" (what it costs a 2x2's planner, a whole number from 1 on, 1)}. `externalGoal` then names
-/// a move by its place in the list. `holdAxes` are the hold's x, y and z in the base frame (the
-/// base frame's own by default). Such a goal is reached only if the cube also lies as the move
+/// "cost" (what it costs a 2x2's planner, a whole number from 1 to 1000, 1)}. `externalGoal` then
+/// names a move by its place in the list. `holdAxes` are the hold's x, y and z in the base frame
+/// (the base frame's own by default). Such a goal is reached only if the cube also lies as the move
 /// leaves it, within `orientTol`: turning the other side the other way is not the same.
 ///
 /// `ready` is a feature that must be at least 0.5 for a goal to count as reached, such as whether

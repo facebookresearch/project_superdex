@@ -130,10 +130,9 @@ class ActionSlice {
   [[nodiscard]] bool Anchored() const;
   /// A pose input as the anchor ApplyAnchored takes.
   [[nodiscard]] static mochi::TransformRT Anchor(mochi::Span<mochi::real const> input);
-  /// An anchored pose delta: the scaled translation and rotation vector along the moves' axes,
-  /// plus the offset output's (Params::offsetOutput), move the held pose, whose position then stays
-  /// within the box around `start`'s and whose rotation within maxTilt of `start`'s (the rotation
-  /// vector of start's inverse times it, scaled down).
+  /// An anchored pose delta. The scaled action and the offset output (Params::offsetOutput) move
+  /// the held pose along the moves' axes. Then its position is clamped to the box around `start`,
+  /// and its rotation to maxTilt from `start`.
   void ApplyAnchored(
       mochi::Span<float const> action,
       mochi::TransformRT const& start,

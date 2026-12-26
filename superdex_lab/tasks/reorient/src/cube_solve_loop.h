@@ -202,8 +202,6 @@ class CubeSolveLoop final : public Component {
      off it, no plan from here, or no arrangement from the source for too long. */
   enum class Stuck : uint8_t { No, Unsnapped, OffLatticeEndings, NoPlan, Unseen };
 
-  /* Between steps, a layer this far off the lattice holds the last goal [rad]. */
-  static constexpr double kLatticeTol = 0.2;
   static constexpr int kStuckEndings = 3;
   static constexpr double kUnseenS = 1.0;
 
@@ -251,7 +249,7 @@ class CubeSolveLoop final : public Component {
      now, solved, to its place there. */
   void Scramble(StepContext& ctx) {
     Reading const& now = _goal->True().reading;
-    if (now.maxLatticeError > kLatticeTol) {
+    if (now.maxLatticeError > cube::kAtRest) {
       ctx.Fail("the cube is off the lattice at reset");
       return;
     }
@@ -317,7 +315,7 @@ class CubeSolveLoop final : public Component {
   /* How the last step left the cube, at the first sure look after it. */
   void CountEnding() {
     _hasEnded = false;
-    _endSnapped = _goal->Seen().reading.maxLatticeError <= kLatticeTol;
+    _endSnapped = _goal->Seen().reading.maxLatticeError <= cube::kAtRest;
     _endedOff = _endSnapped ? 0 : _endedOff + 1;
     if (Cube::CountsEndings(_p) && _endedOff >= kStuckEndings) {
       _stuck = Stuck::OffLatticeEndings;
@@ -352,7 +350,7 @@ class CubeSolveLoop final : public Component {
     Reading const& reading = _goal->Seen().reading;
     cube::HeldCube held = Held(_goal->Seen());
     held.avoid = _failed;
-    bool const snapped = reading.maxLatticeError <= kLatticeTol;
+    bool const snapped = reading.maxLatticeError <= cube::kAtRest;
     cube::CubeStep step;
     if (snapped || Cube::PlansOffLattice(_p)) {
       step = _planner->Next(held);
@@ -394,7 +392,7 @@ class CubeSolveLoop final : public Component {
   /* The steps that the true cube has left to solved, or -1 if they can't be planned. */
   int TrueLeft() {
     typename CubeGoal<Cube>::Track const& cube = _goal->True();
-    if (cube.reading.maxLatticeError > kLatticeTol && !Cube::PlansOffLattice(_p)) {
+    if (cube.reading.maxLatticeError > cube::kAtRest && !Cube::PlansOffLattice(_p)) {
       return -1;
     }
     cube::CubeStep const step = _judge->Next(Held(cube));
@@ -417,7 +415,7 @@ class CubeSolveLoop final : public Component {
   /* Whether the planner says so, and it's true. */
   [[nodiscard]] bool IsSolved() const {
     Reading const& reading = _goal->True().reading;
-    return _solved && reading.maxLatticeError <= kLatticeTol &&
+    return _solved && reading.maxLatticeError <= cube::kAtRest &&
         Cube::IsSolved(reading.state, _solvedState);
   }
 

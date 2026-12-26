@@ -420,8 +420,8 @@ struct ActionSpec {
   /// each decision as the offset, so it holds what the previous decision's Update wrote (after a
   /// reset, the reset's Update with dt 0): a residual over a reference a component computes. The
   /// `action` feature stays the policy's action. A pose delta from the target with `frame`,
-  /// `workspace` or `maxTilt` takes such an output, too: 6 values (translation, then rotation
-  /// vector), a step that a component adds to the policy's at each decision.
+  /// `workspace` or `maxTilt` takes one, too. It has 6 values, a translation and a rotation vector,
+  /// and is added to the policy's step.
   std::string offset{"initial"};
   /// Each action value is clipped to [-clip, clip] before its scale; unset for no clip.
   std::optional<mochi::real> clip{};

@@ -131,7 +131,7 @@ class HeldStates {
 
 /* The lowest cost to solved for every state, by one list of moves. */
 struct CostTable {
-  static constexpr uint16_t kNever = std::numeric_limits<uint16_t>::max();
+  static constexpr int32_t kNever = std::numeric_limits<int32_t>::max();
 
   explicit CostTable(std::vector<HandMove> const& moves) : costs(plan::kStates, kNever) {
     int highest = 1;
@@ -156,7 +156,7 @@ struct CostTable {
         for (Turn const& turn : turns) {
           int const before = states.Turned(state, turn.back);
           if (cost + turn.cost < costs[before]) {
-            costs[before] = static_cast<uint16_t>(cost + turn.cost);
+            costs[before] = cost + turn.cost;
             open[(cost + turn.cost) % (highest + 1)].push_back(before);
             ++waiting;
           }
@@ -190,7 +190,7 @@ struct CostTable {
   };
   HeldStates states;
   std::vector<Turn> turns;
-  std::vector<uint16_t> costs;
+  std::vector<int32_t> costs;
 };
 
 /* The table for `moves`, built once and kept for as long as a planner uses it. */

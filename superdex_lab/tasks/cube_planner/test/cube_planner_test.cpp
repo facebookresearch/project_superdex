@@ -154,9 +154,29 @@ TEST(CubePlannerTest, RefusesMovesThatAreNoTurn) {
   }
 }
 
+/* One side turned by 90 deg and the whole cube tilted by 45 deg about the same axis: against the
+   hold, all corners are 45 deg off, one half each way. Against each other, they show the turn. */
+TEST(CubePlannerTest, ATiltedCubeIsStillReadRight) {
+  std::array<Mat3, kCorners> corners{};
+  for (int k = 0; k < kCorners; ++k) {
+    corners[k] = Rotations()[Pieces(0)[k]];
+    bool const isTop = Apply(corners[k], plan::kDiagonal)[2] > 0.0;
+    corners[k] = Multiply(AxisRotation(2, (isTop ? 0.25 : -0.25) * std::numbers::pi), corners[k]);
+  }
+  Reading const reading = Read(corners, /*reference*/ 0, plan::kDiagonal);
+  HeldCube const held{
+      .pieces = {reading.state.orientation.begin(), reading.state.orientation.end()},
+      .rotation = corners[0]};
+  EXPECT_LT(reading.maxLatticeError, 1e-6);
+  // One hand turns sides only about y, so it turns the whole cube first.
+  EXPECT_EQ(MakeCube2Planner(Pieces(0), /*arms*/ 0)->Next(held).left, 2);
+  EXPECT_EQ(MakeCube2Planner(Pieces(0), TwoHands())->Next(held).left, 1);
+}
+
 TEST(CubePlannerTest, RefusesPiecesThatAreNoCube) {
   std::vector<int> const solved = Pieces(0);
   auto const planner = MakeCube2Planner(solved, /*arms*/ 63);
+  auto const listed = MakeCube2Planner(solved, TwoHands());
   EXPECT_EQ(planner->Next({solved, Rotations()[0]}).kind, Kind::Solved);
   std::vector<std::vector<int>> bad(4, solved);
   bad[0][0] = 7; // Not in the first corner's frame.
@@ -166,6 +186,7 @@ TEST(CubePlannerTest, RefusesPiecesThatAreNoCube) {
   for (std::vector<int> const& pieces : bad) {
     EXPECT_FALSE(planner->CanSolve({pieces, Rotations()[0]}));
     EXPECT_EQ(planner->Next({pieces, Rotations()[0]}).kind, Kind::Unknown);
+    EXPECT_EQ(listed->Next({pieces, Rotations()[0]}).kind, Kind::Unknown);
     EXPECT_THROW((void)MakeCube2Planner(pieces, 63), std::invalid_argument);
   }
 }

@@ -85,6 +85,10 @@ struct Reading {
   double maxLatticeError = 0.0;
 };
 
+/// A cube is at rest, and its state says how it is arranged, up to this largest lattice error
+/// [rad]. Beyond it, a side is still turning, and its corners' nearest rotations may mean anything.
+inline constexpr double kAtRest = 0.2;
+
 /// Reads the cube: `corners` are the corners' rotations in any common frame, `reference` the index
 /// of the reference corner, `diagonal` each corner's outward diagonal in its own frame.
 [[nodiscard]] Reading
