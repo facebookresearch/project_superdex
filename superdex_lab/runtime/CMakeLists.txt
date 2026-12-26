@@ -212,6 +212,7 @@ if (MOCHI_BUILD_TESTS)
         ../controllers/test/inverse_dynamics_joint_actuator_test.cpp
         ../controllers/test/joint_actuator_test.cpp
         ../controllers/test/lab_joint_pd_test.cpp
+        ../tasks/cube_planner/test/cube_goal_track_test.cpp
         ../tasks/cube_planner/test/cube_planner_test.cpp
         ../tasks/dexhand/test/dexhand_dexpbt_test.cpp
         ../tasks/lift/test/position_command_test.cpp

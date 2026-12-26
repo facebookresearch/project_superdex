@@ -49,13 +49,8 @@ struct Cube2Params : CubeGoalParams {
 };
 
 /* A 2x2: eight corners, read relative to the first one. */
-struct Cube2 {
+struct Cube2 : Cube2Rules {
   using Params = Cube2Params;
-  using State = cube::State;
-  using Reading = cube::Reading;
-  using TurnTracker = cube::TurnTracker;
-  static constexpr int kPieces = cube::kCorners;
-  static constexpr int kReference = 0;
   static constexpr char const* kPieceList = "8 corners, the reference first";
   static constexpr int kSize = 2;
 
@@ -69,18 +64,6 @@ struct Cube2 {
   static std::string Problem(Params const& /*p*/) {
     return "";
   }
-  static Reading Read(cube::Mat3 const& /*frame*/, std::array<cube::Mat3, kPieces> const& corners) {
-    return cube::Read(corners, kReference, cube::plan::kDiagonal);
-  }
-  static TurnTracker StartTurn(
-      Params const& /*p*/,
-      Reading const& start,
-      cube::Mat3 const& /*cubeFromBase*/,
-      int axis,
-      double angle,
-      int /*side*/) {
-    return {start, kReference, axis, angle, cube::plan::kDiagonal};
-  }
   /* Where a piece sits in its own frame, and the cube at rest in `state`. */
   static cube::Vec3 Home(int /*piece*/) {
     return cube::plan::kDiagonal;
@@ -90,37 +73,6 @@ struct Cube2 {
     std::ranges::transform(
         state.orientation, corners.begin(), [](int o) { return cube::Rotations()[o]; });
     return cube::Read(corners, kReference, cube::plan::kDiagonal);
-  }
-  static bool IsGoal(TurnTracker const& turn, State const& state) {
-    return state == turn.Goal();
-  }
-  /* The half without the reference, which is on the axis' positive side. */
-  static int TurnLayer(TurnTracker const& /*turn*/) {
-    return -1;
-  }
-  static bool CanStartOffLattice(Params const& p, Reading const& reading) {
-    std::array<int, kPieces> slots = reading.slot;
-    std::ranges::sort(slots);
-    return p.recover && std::ranges::adjacent_find(slots) == slots.end();
-  }
-  /* The half twisted furthest off the lattice may settle into either neighbouring detent. */
-  static std::vector<State> MaySettle(Params const& p, Reading const& reading) {
-    if (!p.recover) {
-      return {};
-    }
-    cube::Vec3 const twist = Twists(reading);
-    int axis = 0;
-    for (int a = 1; a < 3; ++a) {
-      axis = std::abs(twist[a]) > std::abs(twist[axis]) ? a : axis;
-    }
-    std::vector<State> states;
-    for (double const angle : {0.5 * std::numbers::pi, -0.5 * std::numbers::pi}) {
-      states.push_back(cube::Turned(reading.state, kReference, axis, angle, cube::plan::kDiagonal));
-    }
-    return states;
-  }
-  static cube::Vec3 Twists(Reading const& reading) {
-    return cube::LayerTwists(reading, kReference);
   }
   /* The corners' slots, then their orientations. */
   static constexpr int kStateWidth = 2 * kPieces;

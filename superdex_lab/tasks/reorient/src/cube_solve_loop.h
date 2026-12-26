@@ -152,11 +152,11 @@ class CubeSolveLoop final : public Component {
     }
     _goal->AllowAnother(HasList() && (_isLook || isRevised), isRevised);
     _goal->Update(ctx);
-    bool const ended = _phase == Phase::Running && _goal->Seen().status != Status::None;
+    bool const ended = _phase == Phase::Running && _goal->Seen().status != Status::Pending;
     _hasEnded = _hasEnded || ended;
     if (ended) {
       _unsureSteps = 0;
-      if (_goal->Seen().status == Status::Success) {
+      if (_goal->Seen().status == Status::Reached) {
         _failed.clear();
       } else if (HasList()) {
         _failed.push_back(_step.skill);

@@ -20,6 +20,7 @@
 
 #include <superdex_lab/component.h>
 #include <superdex_lab/names.h>
+#include <superdex_lab/tasks/cube_goal_track.h>
 #include <superdex_lab/tasks/cube_planner.h>
 
 #include <superdex_robotics/domain_randomization/random.h>
@@ -154,251 +155,6 @@ class CubeReader {
   std::vector<int> _pieces;
 };
 
-/* One goal after another, followed on one reading of the cube. */
-template <typename Cube>
-class CubeGoalTrack {
- public:
-  using Params = typename Cube::Params;
-  using State = typename Cube::State;
-  using Reading = typename Cube::Reading;
-  enum class Skill : uint8_t { Turn, Reorient, Hold };
-  enum class Status : uint8_t { None, Success, WrongMove, Timeout };
-
-  struct Goal {
-    Skill skill = Skill::Hold;
-    /* A turn's cube axis and angle [rad], and a reorientation's orientation in the base frame. */
-    int axis = 0;
-    double angle = 0.0;
-    cube::Mat3 orientation{};
-    /* A move of the lab's list: its index, the layer that turns against the rest (0: a turn of any
-       that the params allow), and how the cube's frame turns meanwhile, as a multiple of `angle`.
-     */
-    int move = -1;
-    int side = 0;
-    int frame = 0;
-  };
-
-  /* What the last step gave. */
-  Status status = Status::None;
-  double progress = 0.0;
-  int newMarks = 0;
-  /* This episode's. */
-  int reachCount = 0;
-  int wrongCount = 0;
-
-  Reading reading;
-  /* The cube's frame in the base frame. */
-  cube::Mat3 rotation{};
-
-  void Look(StepContext& ctx, CubeReader<Cube> const& reader) {
-    reading = reader.Read(ctx, rotation);
-  }
-  [[nodiscard]] bool IsSnapped(Params const& p) const {
-    return reading.maxLatticeError < p.latticeTol;
-  }
-
-  /* `rebase`: the goal starts again from the first snapped state, as it starts off the lattice now,
-     and a layer settling either way is no wrong move. */
-  void Begin(Params const& p, Goal const& goal, bool rebase) {
-    _goal = goal;
-    _rebase = rebase;
-    _settle = IsSnapped(p) ? std::vector<State>{} : Cube::MaySettle(p, reading);
-    _start = reading.state;
-    _startOrientation = rotation;
-    _turn.reset();
-    if (goal.skill == Skill::Turn) {
-      _turn.emplace(Cube::StartTurn(p, reading, rotation, goal.axis, goal.angle, goal.side));
-    }
-    _target = goal.skill == Skill::Reorient ? goal.orientation : FrameAfter(goal.angle);
-    _error = _turn ? _turn->Error() : goal.skill == Skill::Reorient ? AngleTo(goal.orientation) : 0;
-    _hold = 0;
-    _steps = 0;
-    // A turn that has begun already has passed its first marks before this goal.
-    _marks = MarksReached(p);
-  }
-
-  /* One step further; `status` says once how the goal ended. */
-  void Step(Params const& p, double dt, bool isReady) {
-    bool const snapped = IsSnapped(p);
-    if (_rebase && snapped) {
-      if (_goal.skill == Skill::Hold) {
-        _rebase = false;
-        _start = reading.state;
-      } else {
-        Begin(p, _goal, /*rebase*/ false);
-      }
-    }
-    double const error = Score();
-    progress = _error - error;
-    _error = error;
-    ++_steps;
-    int const marks = MarksReached(p);
-    newMarks = std::max(0, marks - _marks);
-    _marks = std::max(_marks, marks);
-
-    bool const settled = std::ranges::find(_settle, reading.state) != _settle.end();
-    if (settled && snapped && !_turn) {
-      _start = reading.state;
-    }
-    bool const allowed =
-        settled || (_turn ? _turn->Allowed(reading.state) : reading.state == _start);
-    bool const atState = _turn ? Cube::IsGoal(*_turn, reading.state) : reading.state == _start;
-    if (snapped) {
-      _settle.clear();
-    }
-    double const tolerance = _goal.skill == Skill::Turn ? p.turnTol : p.orientTol;
-    // A move of the list also says how the cube lies afterwards: the other hand's side stays.
-    bool const lies = _goal.move < 0 || AngleTo(_target) < p.orientTol;
-    _hold = snapped && atState && lies && isReady && error < tolerance ? _hold + 1 : 0;
-    status = Status::None;
-    if (snapped && !allowed) {
-      status = Status::WrongMove;
-      ++wrongCount;
-    } else if (_goal.skill != Skill::Hold && _hold >= p.holdSteps) {
-      status = Status::Success;
-      ++reachCount;
-    } else if (p.goalTimeoutS > 0.0 && _steps * dt > p.goalTimeoutS + 1e-9) {
-      status = Status::Timeout;
-    }
-  }
-
-  /* Whether the cube shown now comes from the one in `last` by this goal's turn, however far it has
-     got since. Spends the turn's tracker, so ask a copy. */
-  [[nodiscard]] bool Follows(CubeGoalTrack const& last) {
-    if (!_turn) {
-      return reading.state == _start &&
-          std::min(
-              cube::Angle(cube::Multiply(cube::Transpose(last.rotation), rotation)),
-              AngleTo(_target)) < kSameCube;
-    }
-    _turn->Update(reading);
-    return _turn->Allowed(reading.state) &&
-        AngleTo(cube::Multiply(last.Moved(), FrameAfter(_turn->Turn()))) < kSameCube;
-  }
-  /* The order is still `last`'s: its time and the steps that it has held go on. */
-  void KeepTime(CubeGoalTrack const& last) {
-    _steps = last._steps;
-    _hold = last._hold;
-  }
-
-  /* No step: nothing to score. */
-  void Rest() {
-    status = Status::None;
-    progress = 0.0;
-    newMarks = 0;
-  }
-
-  [[nodiscard]] bool IsRebasing() const {
-    return _rebase;
-  }
-  [[nodiscard]] Goal const& Current() const {
-    return _goal;
-  }
-  [[nodiscard]] double Error() const {
-    return _error;
-  }
-  [[nodiscard]] double OffAxis() const {
-    return _offAxis;
-  }
-  [[nodiscard]] double Turned() const {
-    return _turn ? _turn->Turn() : 0.0;
-  }
-  [[nodiscard]] int TurnLayer() const {
-    return _turn ? Cube::TurnLayer(*_turn) : 0;
-  }
-  /* How far the whole cube has turned since a turn goal started, other than with the turn [rad]. */
-  [[nodiscard]] double Drift() const {
-    return _turn ? AngleTo(FrameAfter(_turn->Turn())) : 0.0;
-  }
-  /* The cube's orientation when the goal started. */
-  [[nodiscard]] cube::Mat3 const& Start() const {
-    return _startOrientation;
-  }
-  /* How the whole cube has turned since the goal started, in the base frame, other than with a
-     layer's turn. */
-  [[nodiscard]] cube::Mat3 Moved() const {
-    return cube::Multiply(
-        rotation, cube::Transpose(_turn ? FrameAfter(_turn->Turn()) : _startOrientation));
-  }
-  /* The cube's orientation at the goal. */
-  [[nodiscard]] cube::Mat3 const& Target() const {
-    return _target;
-  }
-  /* Where the cube, as it lies now, is once the goal is reached. */
-  [[nodiscard]] cube::Mat3 GoalPose() const {
-    if (_goal.skill == Skill::Reorient) {
-      return _goal.orientation;
-    }
-    return _goal.frame == 0
-        ? rotation
-        : cube::Multiply(
-              rotation,
-              cube::AxisRotation(_goal.axis, _goal.frame * (_goal.angle - _turn->Turn())));
-  }
-
- private:
-  /* The whole cube turns less than this from one look to the next, besides by its goal [rad]. */
-  static constexpr double kSameCube = 0.7;
-
-  /* The cube's frame once the turn has come to `turn` [rad]. */
-  [[nodiscard]] cube::Mat3 FrameAfter(double turn) const {
-    return _goal.frame == 0
-        ? _startOrientation
-        : cube::Multiply(_startOrientation, cube::AxisRotation(_goal.axis, _goal.frame * turn));
-  }
-
-  [[nodiscard]] double AngleTo(cube::Mat3 const& orientation) const {
-    return cube::Angle(cube::Multiply(cube::Transpose(orientation), rotation));
-  }
-
-  /* The goal's error now [rad]; also tracks the turn and the off-axis rotation. */
-  double Score() {
-    if (_turn) {
-      _turn->Update(reading);
-      _offAxis = _turn->OffAxis();
-      return _turn->Error();
-    }
-    _offAxis = 0.0;
-    for (int k = 0; k < Cube::kPieces; ++k) {
-      cube::Mat3 const moved = cube::Multiply(
-          reading.relative[k], cube::Transpose(cube::Rotations()[_start.orientation[k]]));
-      _offAxis = std::max(_offAxis, cube::Angle(moved));
-    }
-    return _goal.skill == Skill::Reorient ? AngleTo(_goal.orientation) : 0.0;
-  }
-
-  /* The marks every turnMarkDeg toward the turn goal that the measured turn has passed (a half
-     turn's either way), short of the goal (whose reward is success's); 0 without a turn goal or
-     marks. */
-  [[nodiscard]] int MarksReached(Params const& p) const {
-    double const step = p.turnMarkDeg * std::numbers::pi / 180.0;
-    if (!_turn || step <= 0.0) {
-      return 0;
-    }
-    double const goal = std::abs(_turn->GoalAngle());
-    double const toward = goal > 0.75 * std::numbers::pi
-        ? std::abs(_turn->Turn())
-        : std::copysign(1.0, _turn->GoalAngle()) * _turn->Turn();
-    int const marks = static_cast<int>(std::floor(std::max(toward, 0.0) / step + 1e-9));
-    return std::min(marks, static_cast<int>(std::ceil(goal / step - 1e-9)) - 1);
-  }
-
-  Goal _goal;
-  bool _rebase = false;
-  State _start;
-  cube::Mat3 _startOrientation{};
-  cube::Mat3 _target{};
-  std::optional<typename Cube::TurnTracker> _turn;
-  double _error = 0.0;
-  double _offAxis = 0.0;
-  int _hold = 0;
-  int _steps = 0;
-  int _marks = 0;
-  /* For a goal started off the lattice, until the cube first snaps: the states that are no wrong
-     move, and that a reorientation or hold takes as its own. */
-  std::vector<State> _settle;
-};
-
 /* The goal command, such as cube_skill_goal. The policy and the goals' order follow the cube as the
    lab's source shows it (`state`); rewards and metrics are scored on the true cube. */
 template <typename Cube>
@@ -407,7 +163,7 @@ class CubeGoal final : public Component {
   using Params = typename Cube::Params;
   using Track = CubeGoalTrack<Cube>;
   using Skill = typename Track::Skill;
-  using Status = typename Track::Status;
+  using Status = typename Track::GoalStatus;
 
   static constexpr int kTurns = cube::kTurns;
   static constexpr int kMoves = cube::kTurns + cube::kRotations;
@@ -540,17 +296,16 @@ class CubeGoal final : public Component {
     std::ranges::transform(q, pose.begin() + 3, [](double x) { return static_cast<float>(x); });
   }
   void Look(StepContext& ctx) {
+    std::optional<Track> last;
     if (_mayBeAnother && _seen.Current().move >= 0) {
-      Track const last = _seen;
-      _seen.Look(ctx, _seenReader);
-      if (IsAnother(last)) {
-        Carry(last);
-      }
-    } else {
-      _seen.Look(ctx, _seenReader);
+      last = _seen;
+    }
+    _seen.reading = _seenReader.Read(ctx, _seen.rotation);
+    if (last && IsAnother(*last)) {
+      Carry(*last);
     }
     if (_isJudged) {
-      _true.Look(ctx, _trueReader);
+      _true.reading = _trueReader.Read(ctx, _true.rotation);
     }
   }
 
@@ -596,8 +351,8 @@ class CubeGoal final : public Component {
       _true.Step(_p, _dt, isReady);
     }
     Write(ctx);
-    if (_seen.status == Status::None) {
-      if (_isJudged && _true.status != Status::None) {
+    if (_seen.status == Status::Pending) {
+      if (_isJudged && _true.status != Status::Pending) {
         // The goal has ended, and the source has yet to show it: what the cube does until then is
         // judged from here.
         _true.Begin(_p, {}, /*rebase*/ !_true.IsSnapped(_p));
@@ -911,23 +666,8 @@ class CubeGoal final : public Component {
   /* What the policy sees of the goal. */
   void WriteGoal(StepContext& ctx) {
     typename Track::Goal const& goal = _seen.Current();
-    mochi::Span<float> const out = ctx.Output(_slots.goal);
-    std::ranges::fill(out, 0.0f);
-    out[static_cast<int>(goal.skill)] = 1.0f;
+    std::ranges::copy(_seen.Features(), ctx.Output(_slots.goal).begin());
     ctx.Output(_slots.turnLayer)[0] = static_cast<float>(_seen.TurnLayer());
-    if (goal.skill == Skill::Turn) {
-      for (int i = 0; i < 3; ++i) {
-        out[3 + i] = static_cast<float>(_seen.rotation[3 * i + goal.axis]);
-      }
-      double const remaining = goal.angle - _seen.Turned();
-      out[6] = static_cast<float>(std::sin(goal.angle));
-      out[7] = static_cast<float>(std::cos(goal.angle));
-      out[8] = static_cast<float>(std::sin(remaining));
-      out[9] = static_cast<float>(std::cos(remaining));
-    }
-    std::array<double, 6> const r6 =
-        cube::Rot6d(cube::Multiply(_seen.Target(), cube::Transpose(_seen.rotation)));
-    std::ranges::transform(r6, out.begin() + 10, [](double x) { return static_cast<float>(x); });
     WritePose(ctx, _seen.GoalPose());
     ctx.Output(_slots.started)[0] = _started ? 1.0f : 0.0f;
     if (_slots.skill >= 0) {
@@ -942,8 +682,8 @@ class CubeGoal final : public Component {
     Track const& scored = True();
     one(_slots.error, scored.Error());
     one(_slots.progress, scored.progress);
-    one(_slots.success, scored.status == Status::Success ? 1.0 : 0.0);
-    one(_slots.seenSuccess, _seen.status == Status::Success ? 1.0 : 0.0);
+    one(_slots.success, scored.status == Status::Reached ? 1.0 : 0.0);
+    one(_slots.seenSuccess, _seen.status == Status::Reached ? 1.0 : 0.0);
     one(_slots.wrongMove, scored.status == Status::WrongMove ? 1.0 : 0.0);
     one(_slots.status, static_cast<double>(scored.status));
     one(_slots.offAxis, scored.OffAxis());
