@@ -41,14 +41,10 @@ struct Cube2Params : CubeGoalParams {
       "corner6",
       "corner7",
       "corner8"};
-  double turnMarkDeg = 0.0;
-  bool recover = false;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::Cube2Params)
   MOCHI_BASE_CLASS(superdex::lab::CubeGoalParams)
   MOCHI_FIELD(corners)
-  MOCHI_FIELD(turnMarkDeg)
-  MOCHI_FIELD(recover)
   MOCHI_STRUCT_END()
 };
 
@@ -70,8 +66,8 @@ struct Cube2 {
   static std::string const& Frame(Params const& p) {
     return p.corners[kReference];
   }
-  static std::string Problem(Params const& p) {
-    return p.turnMarkDeg >= 0.0 ? "" : "turnMarkDeg must not be negative";
+  static std::string Problem(Params const& /*p*/) {
+    return "";
   }
   static Reading Read(cube::Mat3 const& /*frame*/, std::array<cube::Mat3, kPieces> const& corners) {
     return cube::Read(corners, kReference, cube::plan::kDiagonal);
@@ -91,9 +87,6 @@ struct Cube2 {
   /* The half without the reference, which is on the axis' positive side. */
   static int TurnLayer(TurnTracker const& /*turn*/) {
     return -1;
-  }
-  static double TurnMarkDeg(Params const& p) {
-    return p.turnMarkDeg;
   }
   static bool CanStartOffLattice(Params const& p, Reading const& reading) {
     std::array<int, kPieces> slots = reading.slot;

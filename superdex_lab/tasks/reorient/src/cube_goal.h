@@ -80,6 +80,8 @@ struct CubeGoalParams {
   std::array<std::array<double, 3>, 3> holdAxes{
       {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
   std::string ready;
+  double turnMarkDeg = 0.0;
+  bool recover = false;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::CubeGoalParams)
   MOCHI_FIELD(object)
@@ -98,11 +100,14 @@ struct CubeGoalParams {
   MOCHI_FIELD(moves)
   MOCHI_FIELD(holdAxes)
   MOCHI_FIELD(ready)
+  MOCHI_FIELD(turnMarkDeg)
+  MOCHI_FIELD(recover)
   MOCHI_STRUCT_END()
 };
 
 [[nodiscard]] inline std::vector<cube::HandMove> HandMoves(CubeGoalParams const& p) {
   std::vector<cube::HandMove> moves;
+  moves.reserve(p.moves.size());
   for (CubeMove const& move : p.moves) {
     moves.push_back(move.InHand());
   }
@@ -203,7 +208,8 @@ class CubeGoalTrack {
     _error = _turn ? _turn->Error() : goal.skill == Skill::Reorient ? AngleTo(goal.orientation) : 0;
     _hold = 0;
     _steps = 0;
-    _marks = 0;
+    // A turn that has begun already has passed its first marks before this goal.
+    _marks = MarksReached(p);
   }
 
   /* One step further; `status` says once how the goal ended. */
@@ -328,7 +334,7 @@ class CubeGoalTrack {
      turn's either way), short of the goal (whose reward is success's); 0 without a turn goal or
      marks. */
   [[nodiscard]] int MarksReached(Params const& p) const {
-    double const step = Cube::TurnMarkDeg(p) * std::numbers::pi / 180.0;
+    double const step = p.turnMarkDeg * std::numbers::pi / 180.0;
     if (!_turn || step <= 0.0) {
       return 0;
     }
@@ -390,6 +396,8 @@ class CubeGoal final : public Component {
         !external && p.moves.empty() &&
         (!(weights > 0.0) || std::ranges::min(p.skillWeights) < 0.0)) {
       ctx.Fail("skillWeights must be non-negative with a positive sum");
+    } else if (p.turnMarkDeg < 0.0) {
+      ctx.Fail("turnMarkDeg must not be negative");
     } else if (p.moves.empty() && p.skillWeights[0] > 0.0 && p.turnAnglesDeg.empty()) {
       ctx.Fail("turn goals need turnAnglesDeg");
     } else if (p.reorientGoals != "quarter" && p.reorientGoals != "uniform") {
