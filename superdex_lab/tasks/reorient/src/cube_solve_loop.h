@@ -118,6 +118,7 @@ class CubeSolveLoop final : public Component {
     _failed.clear();
     _blindSteps = 0;
     _unsureSteps = 0;
+    _isLook = false;
     _hasEnded = false;
     _scramble = {};
     if (_planner) {
@@ -140,11 +141,16 @@ class CubeSolveLoop final : public Component {
     }
     ++_steps;
     _isLow = false;
+    bool const isRevised = _revision >= 0 && ctx.Feature(_revision)[0] != _planRevision;
+    if (isRevised && _phase == Phase::Starting) {
+      _phase = Phase::Gap; // Nobody must hear of a move that has just become pointless.
+    }
     if (_phase == Phase::Gap) {
       _goal->SetMove(-1);
     } else if (_phase == Phase::Starting) {
       _goal->SetMove(Move());
     }
+    _goal->AllowAnother(HasList() && (_isLook || isRevised), isRevised);
     _goal->Update(ctx);
     bool const ended = _phase == Phase::Running && _goal->Seen().status != Status::None;
     _hasEnded = _hasEnded || ended;
@@ -159,15 +165,17 @@ class CubeSolveLoop final : public Component {
     if (_hasEnded && IsSure(ctx)) {
       CountEnding();
     }
-    if (_revision >= 0 && ctx.Feature(_revision)[0] != _planRevision) {
+    if (isRevised) {
       // The step was planned for a cube that isn't there, or it was called solved.
       _planRevision = ctx.Feature(_revision)[0];
       if (_planner) {
         _planner->Reset();
       }
       _solved = false;
-      _goal->SetMove(-1);
-      _phase = Phase::Deciding;
+      if (_phase != Phase::Running || !HasList()) {
+        _goal->SetMove(-1);
+        _phase = Phase::Deciding;
+      } // Else the hands finish the move first, as without an order they may not get back.
     }
     _blindSteps = _valid >= 0 && ctx.Feature(_valid)[0] < 0.5f ? _blindSteps + 1 : 0;
     if (_blindSteps * _dt > kUnseenS && !IsSolved() && _stuck == Stuck::No) {
@@ -329,7 +337,8 @@ class CubeSolveLoop final : public Component {
     if ((_solved && _confident < 0) || _stuck != Stuck::No || !_planner) {
       return;
     }
-    if (!IsSure(ctx)) {
+    _isLook = !IsSure(ctx);
+    if (_isLook) {
       _phase = Phase::Holding;
       if (_unsureSteps++ * _dt > _p.maxUnsureS && !IsSolved()) {
         _stuck = Stuck::Unseen;
@@ -495,6 +504,8 @@ class CubeSolveLoop final : public Component {
   int64_t _blindSteps = 0;
   /* How long it hasn't been sure since the last step, or since it last was. */
   int64_t _unsureSteps = 0;
+  /* The step on now, if any, is one that the source asked for, to see more. */
+  bool _isLook = false;
   /* A step has ended, and the source hasn't been sure since of how it left the cube. */
   bool _hasEnded = false;
   CubeScramble<Cube> _scramble;

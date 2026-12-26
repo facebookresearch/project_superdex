@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -261,6 +262,25 @@ class CubeGoalTrack {
     }
   }
 
+  /* Whether the cube shown now comes from the one in `last` by this goal's turn, however far it has
+     got since. Spends the turn's tracker, so ask a copy. */
+  [[nodiscard]] bool Follows(CubeGoalTrack const& last) {
+    if (!_turn) {
+      return reading.state == _start &&
+          std::min(
+              cube::Angle(cube::Multiply(cube::Transpose(last.rotation), rotation)),
+              AngleTo(_target)) < kSameCube;
+    }
+    _turn->Update(reading);
+    return _turn->Allowed(reading.state) &&
+        AngleTo(cube::Multiply(last.Moved(), FrameAfter(_turn->Turn()))) < kSameCube;
+  }
+  /* The order is still `last`'s: its time and the steps that it has held go on. */
+  void KeepTime(CubeGoalTrack const& last) {
+    _steps = last._steps;
+    _hold = last._hold;
+  }
+
   /* No step: nothing to score. */
   void Rest() {
     status = Status::None;
@@ -290,6 +310,16 @@ class CubeGoalTrack {
   [[nodiscard]] double Drift() const {
     return _turn ? AngleTo(FrameAfter(_turn->Turn())) : 0.0;
   }
+  /* The cube's orientation when the goal started. */
+  [[nodiscard]] cube::Mat3 const& Start() const {
+    return _startOrientation;
+  }
+  /* How the whole cube has turned since the goal started, in the base frame, other than with a
+     layer's turn. */
+  [[nodiscard]] cube::Mat3 Moved() const {
+    return cube::Multiply(
+        rotation, cube::Transpose(_turn ? FrameAfter(_turn->Turn()) : _startOrientation));
+  }
   /* The cube's orientation at the goal. */
   [[nodiscard]] cube::Mat3 const& Target() const {
     return _target;
@@ -307,6 +337,9 @@ class CubeGoalTrack {
   }
 
  private:
+  /* The whole cube turns less than this from one look to the next, besides by its goal [rad]. */
+  static constexpr double kSameCube = 0.7;
+
   /* The cube's frame once the turn has come to `turn` [rad]. */
   [[nodiscard]] cube::Mat3 FrameAfter(double turn) const {
     return _goal.frame == 0
@@ -474,6 +507,12 @@ class CubeGoal final : public Component {
   void SetMove(int move) {
     _move = move;
   }
+  /* Whether the source may now take the cube for another one than before, and whether it says that
+     it does. */
+  void AllowAnother(bool allow, bool isSaid) {
+    _mayBeAnother = allow;
+    _isSaidToBe = isSaid;
+  }
   /* How the cube, as shown, lies in the hold. */
   [[nodiscard]] cube::Mat3 InHold(cube::Mat3 const& rotation) const {
     return _p.moves.empty() ? rotation : cube::Multiply(cube::Transpose(_baseFromHold), rotation);
@@ -501,7 +540,15 @@ class CubeGoal final : public Component {
     std::ranges::transform(q, pose.begin() + 3, [](double x) { return static_cast<float>(x); });
   }
   void Look(StepContext& ctx) {
-    _seen.Look(ctx, _seenReader);
+    if (_mayBeAnother && _seen.Current().move >= 0) {
+      Track const last = _seen;
+      _seen.Look(ctx, _seenReader);
+      if (IsAnother(last)) {
+        Carry(last);
+      }
+    } else {
+      _seen.Look(ctx, _seenReader);
+    }
     if (_isJudged) {
       _true.Look(ctx, _trueReader);
     }
@@ -665,6 +712,83 @@ class CubeGoal final : public Component {
     }
     _pending = false;
     _started = goal.skill != Skill::Hold;
+  }
+
+  /* Whether the source shows a cube that `last`'s can't have become by the move on now. Unless it
+     says so, only with the layers near their detents, as in a fast turn a piece may be misread. */
+  [[nodiscard]] bool IsAnother(Track const& last) const {
+    constexpr double kNear = 0.35;
+    if (!_isSaidToBe &&
+        std::max(last.reading.maxLatticeError, _seen.reading.maxLatticeError) > kNear) {
+      return false;
+    }
+    Track now = _seen;
+    return !now.Follows(last);
+  }
+
+  /* The cube at rest before the layer at `side` had turned by about `turn` [rad, as
+     TurnTracker::Turn]. In the middle of a turn, the pieces' own nearest places are no cube. */
+  static typename Cube::Reading
+  BeforeTurn(typename Cube::Reading const& now, int axis, int side, double turn) {
+    cube::Mat3 const back = cube::AxisRotation(axis, side * turn);
+    typename Cube::State state = now.state;
+    for (int k = 0; k < Cube::kPieces; ++k) {
+      if (side * cube::Apply(now.relative[k], Cube::Home(k))[axis] > 0.5) {
+        state.orientation[k] = cube::NearestRotation(cube::Multiply(back, now.relative[k]));
+      }
+    }
+    return Cube::AtRest(state);
+  }
+
+  /* `last`'s move goes on, as if it had begun on the cube that the source shows now. That cube lay
+     in the hold as askew as the last one did then, but maybe another way round: the way that fits
+     how it lies now best. */
+  void Carry(Track const& last) {
+    // It has rather gone on than back since the last look: decides at 45 deg.
+    constexpr double kGoesOn = 0.08;
+    Track const now = _seen;
+    auto const inBase = [this](cube::Mat3 const& r) { return cube::Multiply(_baseFromHold, r); };
+    cube::Mat3 const askew = cube::Multiply(
+        last.Start(),
+        cube::Transpose(inBase(cube::Rotations()[cube::NearestRotation(InHold(last.Start()))])));
+    cube::Mat3 moved = last.Moved();
+    if (last.Current().skill == Skill::Reorient) {
+      cube::HandMove const move = _p.moves[last.Current().move].InHand();
+      double const on = move.quarters * std::min(kGoesOn, last.Error());
+      moved = cube::Multiply(
+          cube::Multiply(inBase(cube::AxisRotation(move.axis, on)), cube::Transpose(_baseFromHold)),
+          moved);
+    }
+    typename Track::Goal goal;
+    double least = std::numeric_limits<double>::max();
+    for (cube::Mat3 const& before : cube::Rotations()) {
+      typename Track::Goal const from = GoalOf(last.Current().move, inBase(before));
+      typename Cube::Reading reading = Cube::AtRest(now.reading.state);
+      cube::Mat3 const start = cube::Multiply(askew, inBase(before));
+      double turn = 0.0;
+      if (from.side != 0) {
+        double const about =
+            last.Turned() + std::clamp(from.angle - last.Turned(), -kGoesOn, kGoesOn);
+        reading = BeforeTurn(now.reading, from.axis, from.side, about);
+        typename Cube::TurnTracker tracker =
+            Cube::StartTurn(_p, reading, start, from.axis, from.angle, from.side);
+        tracker.Update(now.reading);
+        turn = tracker.Turn();
+      }
+      cube::Mat3 const expected = cube::Multiply(
+          cube::Multiply(moved, start), cube::AxisRotation(from.axis, from.frame * turn));
+      double const off = cube::Angle(cube::Multiply(cube::Transpose(expected), now.rotation));
+      if (off < least) {
+        least = off;
+        goal = from;
+        _seen.reading = reading;
+        _seen.rotation = start;
+      }
+    }
+    _seen.Begin(_p, goal, /*rebase*/ false);
+    _seen.KeepTime(last);
+    _seen.reading = now.reading;
+    _seen.rotation = now.rotation;
   }
 
   /* The same goal for the true cube, in case the source takes its frame for another one: a turn
@@ -856,6 +980,8 @@ class CubeGoal final : public Component {
   /* The same goals on the true cube, when a source shows another one. */
   Track _true;
   bool _isJudged = false;
+  bool _mayBeAnother = false;
+  bool _isSaidToBe = false;
   /* Whether a turn or reorientation began in this step. */
   bool _started = false;
   int64_t _goals = 0;

@@ -81,6 +81,16 @@ struct Cube2 {
       int /*side*/) {
     return {start, kReference, axis, angle, cube::plan::kDiagonal};
   }
+  /* Where a piece sits in its own frame, and the cube at rest in `state`. */
+  static cube::Vec3 Home(int /*piece*/) {
+    return cube::plan::kDiagonal;
+  }
+  static Reading AtRest(State const& state) {
+    std::array<cube::Mat3, kPieces> corners{};
+    std::ranges::transform(
+        state.orientation, corners.begin(), [](int o) { return cube::Rotations()[o]; });
+    return cube::Read(corners, kReference, cube::plan::kDiagonal);
+  }
   static bool IsGoal(TurnTracker const& turn, State const& state) {
     return state == turn.Goal();
   }
