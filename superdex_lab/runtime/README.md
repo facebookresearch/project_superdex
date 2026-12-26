@@ -323,6 +323,29 @@ A lab's resolved config, `DumpLabConfig` (`task_env_config.h`), is a lab file of
 
 Every run writes the config it ran beside its outputs (`WriteRunConfig`, `run_config.h`), from the exact `LabConfig` it hands to `Collector::Create` or `TaskEnv::Create`: `superdex_eval` as `<out stem>.resolved.superdex_lab` and `<out stem>.run.json`, `superdex_record_episodes` and `superdex_clip` as `resolved.superdex_lab` and `run.json` in their output folder, and superdex_learning's trainer (rank 0, `Collector.write_run_config`) in `params/`. `run.json` holds the program, its command line, the variant, the policy, the episodes, the revision its caller gives (`--revision`, else null), the seed, each global's value at the start (training: its default; otherwise its eval value), `globalsFrom` (the tool's `--globals`: `eval`, every tool's default, or `default`, which starts the globals of `superdex_eval`, `superdex_clip`, `superdex_lab_cli` and `superdex_record_episodes` where training starts), a `--dr-values` file with its hash, and the scene's and task's XXH3 hashes; `superdex_eval --actuators robot`'s also holds `armEffortLimitScale`, the effort scale each slot's arm runs at with its source, as `engine-defaults` lists it. `superdex_lab_cli dump --lab LAB [--variant V]` prints a lab's resolved config. `superdex_lab_cli files --lab LAB [--variant V]` prints the files one env of it reads (`TaskEnv::InputFiles`): its lab files, scene and loaded bots, task, robots registry and specs, the files its components name and the root markers its bot paths resolve through, which a copy of the lab elsewhere needs at the same relative paths. `superdex_lab_cli engine-defaults --lab LAB [--variant V] [--out FILE]` builds one env of it with its DR at nominal (`NominalConfig`: the startup DR dropped, before any reset) and writes its engine values as a flat JSON table sorted by key (`EngineSettings`, `engine_settings.h`): the scene's solver settings and gravity, each actor's contact parameters and mass, the contact pair overrides, the env's rates, settle steps and `taskCriteriaAt`, each slot's arm effort scale, and each slot's built controllers (`superdex.slots.<slot>.controllers.<name>`: the type, and a `LAB_JOINT_PD`'s stiffness, damping and effort limit per joint or a `LAB_JOINT_ACTUATORS`' actuators, with the source `registry default: <type>, spec <file>`, `lab: <type>` or `scene`; e.g. a registry gripper's default `width` controller, whose registry end-effector actuator rows apply only with `"end_effector": "actuator"`; the setup log lists them too, once per process), each with its value, its source (`lab`, `lab default`, `asset` or `Mochi default`; an arm's effort scale has those of `armEffortLimitScale` in `slots`) and the lab field or `randomize_field` family that sets it. Run it on a run's `resolved.superdex_lab`; superdex_learning's trainer writes `params/engine_defaults.json` on rank 0 (`superdex.lab.engine_defaults`) before its `Collector` starts.
 
+### One name, one meaning
+
+An observation's `name` says what the policy reads, and says it for every lab: the same quantity,
+in the same frame, from the same zero, at the same scale and time, and either exact or as a sensor
+or an estimate shows it. Joint angles in rad and the same angles mapped to -1..1 have the same
+width. If one name stands for both, nothing fails, and the policy reads the wrong numbers:
+
+- A policy file is matched to a lab by its inputs' names, widths and order.
+- Weights carried into another training are matched by position and width only.
+
+- **What may differ under one name:** the object (`object_pos` of a cube or a cylinder), the
+  robot's side (its slot), the noise and the number of past values.
+- **What needs another name:** everything else. The tool's position in the base frame is one name,
+  ten times its way from the start another; so are `action` and `action.previous`.
+- **The critic** may read the exact value of what the policy reads as seen, under the same name.
+- **Outputs that other components read** follow the same rule. What a component offers both exactly
+  and as a source shows it has two names, and the seen one says so: `goal.twist` is the true cube's,
+  `goal.seen_twist` what the source shows. An output without such a twin that follows the source
+  says so in its kind's header. No test sees a mix-up here.
+
+Some older names still mean two things, `joint_pos` and `last_action` among them: look up what a
+name reads before you use it.
+
 ## Base physics profile
 
 Training and evaluation automatically use `superdex_2026_12`: 0.1 mm smoothing half-distance, a matching 0.1 mm threshold for zero linear offset, and a Newton `relStepTol` of `1.1920929e-6`. A published version never changes its values. It does not set the integrator, damping or iteration cap. The optional `physicsProfile` controls those, and its own tolerance wins over the base's. To pin the version and override just the threshold, for example:
