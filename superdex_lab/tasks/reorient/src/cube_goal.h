@@ -445,6 +445,7 @@ class CubeGoal final : public Component {
     s.error = ctx.Output("error", 1);
     s.progress = ctx.Output("progress", 1);
     s.success = ctx.Output("success", 1);
+    s.seenSuccess = ctx.Output("seen_success", 1);
     s.wrongMove = ctx.Output("wrong_move", 1);
     s.status = ctx.Output("status", 1);
     s.offAxis = ctx.Output("off_axis", 1);
@@ -569,6 +570,7 @@ class CubeGoal final : public Component {
     int error = -1;
     int progress = -1;
     int success = -1;
+    int seenSuccess = -1;
     int wrongMove = -1;
     int status = -1;
     int offAxis = -1;
@@ -813,6 +815,7 @@ class CubeGoal final : public Component {
     one(_slots.error, scored.Error());
     one(_slots.progress, scored.progress);
     one(_slots.success, scored.status == Status::Success ? 1.0 : 0.0);
+    one(_slots.seenSuccess, _seen.status == Status::Success ? 1.0 : 0.0);
     one(_slots.wrongMove, scored.status == Status::WrongMove ? 1.0 : 0.0);
     one(_slots.status, static_cast<double>(scored.status));
     one(_slots.offAxis, scored.OffAxis());

@@ -62,13 +62,14 @@ class LabKinds;
 /// the fingers are back in the hold.
 ///
 /// `state` names a cube_state source (cube_state.h) that shows the cube to the policy, by default
-/// the poses in `corners`. `goal`, `seen_twist`, `turn_layer` and `pose` then follow the cube as
-/// the source shows it. Everything else, so what rewards, metrics and the critic should read, stays
-/// the true cube's.
+/// the poses in `corners`. `goal`, `seen_twist`, `seen_success`, `turn_layer`, `skill`, `started`
+/// and `pose` then follow the cube as the source shows it: that's what moves the hands. Everything
+/// else, so what rewards, metrics and the critic should read, stays the true cube's.
 ///
 /// Outputs: `goal` (16: skill one-hot [turn, reorient, hold], the turn axis in the base frame, sin
 /// and cos of the goal angle and of the remaining turn, rot6d of the orientation error), `error`
 /// (rad), `progress` (the drop in error since the last step, 0 at a goal's first step), `success`,
+/// `seen_success` (the same by what the source shows, for a script that goes on after a turn),
 /// `wrong_move` (1 at the step it happens: the cube snapped into a state the goal does not allow; a
 /// half turn may pass either quarter turn), `status` (that step's outcome: 0 none, 1 success, 2
 /// wrong move, 3 timeout), `off_axis` (rad: corner rotation other than the measured turn), `drift`

@@ -47,7 +47,8 @@ class LabKinds;
 /// under way ends and the next one is planned from the new reading. While the source isn't sure, it
 /// may ask for a move of the list that would show it more (`look`), which then comes first. If that
 /// fails, it's the source that asks for it again or for another one. The 1 s starts anew after each
-/// move. The scramble and every score are the true cube's.
+/// move. The scramble and every score are the true cube's. `move`, `skill`, `phase`, `left`,
+/// `stuck`, `start_snapped` and `end_snapped` say what the loop made of the source.
 ///
 /// Params: cube_skill_goal's; `mode` and `externalGoal` have no effect. Name the command `goal`.
 /// Globals: `scramble_depth` (half turns, its integer part: scramble_depth_curriculum keeps its
