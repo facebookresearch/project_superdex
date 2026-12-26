@@ -21,6 +21,7 @@
 #include <superdex_lab/controllers/lab_joint_actuators.h>
 #include <superdex_lab/controllers/lab_joint_pd.h>
 #include <superdex_lab/controllers/lab_shared_ik_arm.h>
+#include <superdex_lab/controllers/target_source.h>
 
 #include <superdex/control/controller_setup.h>
 #include <superdex/control/robot_model.h>
@@ -706,14 +707,18 @@ void RobotControllers::CurrentInput(int c, std::vector<real>& input, Error& erro
   }
 }
 
-void RobotControllers::WriteJointTargets(int c, Span<real const> input, Span<real> pose) const {
+TransformRT
+RobotControllers::WriteTargets(int c, Span<real const> input, Span<real> pose, bool plan) const {
   std::vector<int> const& dofs = _controllers[c].dofs;
+  if (auto const* const source = dynamic_cast<TargetSource const*>(_controllers[c].controller)) {
+    return source->WriteTargets(pose, plan);
+  }
   LabJointPd const* const pd = _jointPds[c];
   if (pd == nullptr) {
     for (std::size_t i = 0; i < dofs.size(); ++i) {
       pose[dofs[i]] = input[i];
     }
-    return;
+    return TransformRT::Identity();
   }
   std::vector<real> targets(pose.begin(), pose.end());
   pd->WriteTargets(input, {targets.data(), targets.size()});
@@ -723,6 +728,7 @@ void RobotControllers::WriteJointTargets(int c, Span<real const> input, Span<rea
       pose[d] = targets[d];
     }
   }
+  return TransformRT::Identity();
 }
 
 Actor* RobotControllers::Robot() const {

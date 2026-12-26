@@ -102,12 +102,15 @@ std::vector<EndEffectorTarget> TaskEnv::CommandedEndEffectors(Error& error) cons
     std::vector<std::vector<real>> const& told = unit->InputsInForce();
     std::vector<real> pose(static_cast<std::size_t>(unit->robot->GetNumDofs()));
     unit->robot->GetArticulatedPose({pose.data(), pose.size()}, error);
+    TransformRT motion = TransformRT::Identity(); // of the end effector, in the root frame
     bool placed = false;
     for (int c = 0; c < isize(told); ++c) {
       bool const commanded = unit->actionManager.CommandsPositions(c);
       placed = placed || commanded;
       if (unit->inputKinds[c] != kPose && (commanded || !unit->actionManager.Drives(c))) {
-        unit->controllers->WriteJointTargets(c, told[c], {pose.data(), pose.size()});
+        motion = unit->controllers->WriteTargets(
+                     c, told[c], {pose.data(), pose.size()}, /*plan*/ false) *
+            motion;
       }
     }
     if (!placed) {
@@ -143,7 +146,9 @@ std::vector<EndEffectorTarget> TaskEnv::CommandedEndEffectors(Error& error) cons
         l = prefab.links[l].parentLink;
         first = parentFromLinks[l] * first;
       }
-      first = unit->scene->GetActor(actors[0])->GetRootTransform() * first;
+      TransformRT const worldFromRoot = unit->robot->GetRootTransform();
+      first = worldFromRoot * motion * Invert(worldFromRoot) *
+          unit->scene->GetActor(actors[0])->GetRootTransform() * first;
     }
   }
   return targets;

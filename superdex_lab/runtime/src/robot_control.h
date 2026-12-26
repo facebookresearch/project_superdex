@@ -127,9 +127,13 @@ class RobotControllers {
 
   /// Writes the positions that controller `c`'s input `input`, of any kind but kPose, asks of its
   /// DOFs into `pose`, one value per robot DOF. A LAB_JOINT_PD's DOFs without stiffness (the
-  /// passive joints of a gripper's linkage) stay.
-  void WriteJointTargets(int c, mochi::Span<mochi::real const> input, mochi::Span<mochi::real> pose)
-      const;
+  /// passive joints of a gripper's linkage) stay. A TargetSource writes its own, or with `plan` its
+  /// plan's, and the motion it returns is returned; else the identity.
+  [[nodiscard]] mochi::TransformRT WriteTargets(
+      int c,
+      mochi::Span<mochi::real const> input,
+      mochi::Span<mochi::real> pose,
+      bool plan) const;
 
   [[nodiscard]] mochi::Actor* Robot() const;
   /// The articulation's root link, by name: the frame of pose inputs.
