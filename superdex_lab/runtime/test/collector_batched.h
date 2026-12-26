@@ -98,7 +98,7 @@ inline std::shared_ptr<MlpPolicy const> RandomMlp(
     return values;
   };
   picojson::object const file{
-      {"inputs", Features(inputs.names, inputs.widths)},
+      {"inputs", Features(inputs.names, inputs.widths, inputs.readings)},
       {"outputs", Features(outputs.names, outputs.widths)},
       {"layers",
        picojson::value{picojson::array{

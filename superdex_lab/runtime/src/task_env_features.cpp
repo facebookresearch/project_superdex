@@ -16,6 +16,7 @@
 
 // TaskEnv::Impl: the feature graph: observation, critic and record features, measurements and
 // cameras.
+#include "feature_reading.h"
 #include "task_env_impl.h"
 
 namespace superdex::lab {
@@ -1096,6 +1097,8 @@ bool TaskEnv::Impl::AddFeatures(
     std::vector<Feature>& written,
     lab::Features& group,
     std::string& error) {
+  // One factor for every robot's joints, the first robot's.
+  double const softLimitFactor = robotChoice.softLimitFactor;
   for (FeatureSpec const& entry : specs) {
     Feature feature{
         .history = entry.history,
@@ -1108,7 +1111,7 @@ bool TaskEnv::Impl::AddFeatures(
     FeatureReader reader = ReaderOf(
         entry.feature,
         {.record = isRecord,
-         .softLimitFactor = robotChoice.softLimitFactor,
+         .softLimitFactor = softLimitFactor,
          .measured = true,
          .keys = entry.keys,
          .normalizedClip = entry.normalizedClip,
@@ -1142,6 +1145,7 @@ bool TaskEnv::Impl::AddFeatures(
     group.widths.push_back(width * feature.history);
     group.signatures.resize(group.names.size() - 1);
     group.signatures.push_back(FeatureSignature(entry));
+    group.readings.push_back(ReadingOf(entry, config, softLimitFactor));
     written.push_back(std::move(feature));
   }
   return true;

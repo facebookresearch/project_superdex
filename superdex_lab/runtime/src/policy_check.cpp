@@ -33,8 +33,8 @@ std::string Described(std::string const& name, int width, std::string const& sig
   return name + " (" + std::to_string(width) + (signature.empty() ? "" : ", " + signature) + ")";
 }
 
-/* Whether `features` are the env's `expected`, name, width and signature; logs the first that
-   differs. */
+/* Whether `features` are the env's `expected`, name, width, signature and, where both say it, what
+   they read; logs the first that differs. */
 bool SameFeatures(
     char const* kind,
     std::vector<PolicyFeature> const& features,
@@ -47,6 +47,9 @@ bool SameFeatures(
     bool const inEnv = i < names.size() && i < widths.size();
     if (inPolicy && inEnv && features[i].name == names[i] && features[i].width == widths[i] &&
         features[i].signature == expected.Signature(i)) {
+      if (!ReadsAsTrained(features[i], expected, i)) {
+        return false;
+      }
       continue;
     }
     std::string const policy =
@@ -64,6 +67,32 @@ bool SameFeatures(
 }
 
 } // namespace
+
+bool ReadsAsTrained(PolicyFeature const& input, Features const& env, std::size_t i) {
+  if (!input.reading || i >= env.readings.size()) {
+    return true;
+  }
+  FeatureReading const& now = env.readings[i];
+  if (input.reading->feature != now.feature) {
+    MOCHI_LOG_ERROR(
+        "CheckPolicy: `%s` reads `%s` in this lab, but the policy was trained on `%s`. Let the lab "
+        "read that, or train the policy on this lab. To run it all the same, delete that input's "
+        "`reading` from the policy file.",
+        input.name.c_str(),
+        now.feature.c_str(),
+        input.reading->feature.c_str());
+    return false;
+  }
+  if (input.reading->source != now.source) {
+    MOCHI_LOG_WARNING(
+        "CheckPolicy: `%s` is from `%s` in this lab, but was from `%s` in training. The policy runs "
+        "all the same: check that this is meant.",
+        input.name.c_str(),
+        now.source.c_str(),
+        input.reading->source.c_str());
+  }
+  return true;
+}
 
 void CheckPolicy(
     MlpPolicy const& policy,

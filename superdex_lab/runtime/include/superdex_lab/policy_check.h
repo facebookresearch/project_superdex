@@ -20,13 +20,21 @@
 
 #include <mochi_core/utils/error.h>
 
+#include <cstddef>
+
 namespace superdex::lab {
 
 class MlpPolicy;
 
+/// Whether a policy's `input` reads what it read in training when it takes feature `i` of `env`,
+/// the one of its name. True if either does not say what it reads. Logs a difference; another
+/// source of the same feature is only logged.
+[[nodiscard]] bool ReadsAsTrained(PolicyFeature const& input, Features const& env, std::size_t i);
+
 /// Checks that `policy` acts in an env of these features: it takes the observation features and
-/// gives the action features, the same names and widths in order. Sets `error`, naming whether the
-/// observation or the action features differ, and logs the first feature that does.
+/// gives the action features, the same names and widths in order, and reads what it read in
+/// training (see ReadsAsTrained). Sets `error`, naming whether the observation or the action
+/// features differ, and logs the first feature that does.
 void CheckPolicy(
     MlpPolicy const& policy,
     Features const& observation,

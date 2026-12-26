@@ -16,12 +16,15 @@
 
 #pragma once
 
+#include <superdex_lab/policy/mlp_policy.h>
+
 #include <picojson/picojson.h>
 
 #include <filesystem>
 #include <fstream>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace superdex::lab::test {
@@ -61,13 +64,20 @@ inline picojson::value Dense(
 
 inline picojson::value Features(
     std::vector<std::string> const& names,
-    std::vector<int> const& widths) {
+    std::vector<int> const& widths,
+    std::vector<FeatureReading> const& readings = {}) {
   picojson::array out;
   for (std::size_t i = 0; i < names.size(); ++i) {
-    out.emplace_back(
-        picojson::object{
-            {"name", picojson::value{names[i]}},
-            {"width", picojson::value{static_cast<double>(widths[i])}}});
+    picojson::object feature{
+        {"name", picojson::value{names[i]}},
+        {"width", picojson::value{static_cast<double>(widths[i])}}};
+    if (i < readings.size()) {
+      feature["reading"] = picojson::value{picojson::object{
+          {"feature", picojson::value{readings[i].feature}},
+          {"source", picojson::value{readings[i].source}},
+          {"history", picojson::value{static_cast<double>(readings[i].history)}}}};
+    }
+    out.emplace_back(std::move(feature));
   }
   return picojson::value{out};
 }

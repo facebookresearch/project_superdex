@@ -23,6 +23,7 @@
 #include <superdex_lab/lab_kinds.h>
 #include <superdex_lab/names.h>
 #include <superdex_lab/policy/mlp_policy.h>
+#include <superdex_lab/policy_check.h>
 #include <superdex_lab/scripted_policy.h>
 #include <superdex_lab/task_env.h>
 #include <superdex_lab/term.h>
@@ -401,11 +402,13 @@ struct CubeExpert {
   /* An input that the policy has, too, comes from there, with its noise; one that only the critic
      has comes from the critic. */
   [[nodiscard]] bool Bind(EnvSpec const& spec) {
+    bool readsAsTrained = true;
     for (PolicyFeature const& input : policy->InputFeatures()) {
       int offset = 0;
       auto const isIn = [&](Features const& channel) {
         for (std::size_t i = 0; i < channel.names.size(); ++i) {
           if (channel.names[i] == input.name && channel.widths[i] == input.width) {
+            readsAsTrained = readsAsTrained && ReadsAsTrained(input, channel, i);
             slices.emplace_back(offset, input.width);
             return true;
           }
@@ -424,7 +427,7 @@ struct CubeExpert {
         }
       }
     }
-    return policy->OutputDim() == spec.action.Dim();
+    return readsAsTrained && policy->OutputDim() == spec.action.Dim();
   }
 };
 

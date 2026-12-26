@@ -26,6 +26,18 @@
 
 namespace superdex::lab {
 
+/// What an observation feature reads in its lab.
+struct FeatureReading {
+  /// The feature, without the robot's slot and with a task object as "object", then the options
+  /// that change its values: "goal.seen_twist", "object.linear_velocity_from_base scale=0.2".
+  std::string feature;
+  /// Where it comes from: the kind of the command or event that writes it, e.g. "true_cube_state",
+  /// or the share of the joints' range that the soft limits keep, "soft limits 0.9"; else empty.
+  std::string source;
+  /// The past values it holds, the newest included.
+  int history = 1;
+};
+
 /// A feature in a policy's input or output vector.
 struct PolicyFeature {
   std::string name;
@@ -33,6 +45,8 @@ struct PolicyFeature {
   /// The options its env's feature took that change what it reads under its name
   /// (Features::signatures); absent or empty for none.
   std::string signature;
+  /// What it read in training; unset in a file that does not say, which no check then compares.
+  std::optional<FeatureReading> reading{};
 };
 
 /// A policy file's `layerNorm`.
@@ -98,7 +112,8 @@ struct PolicyFile {
 
 /// An MLP policy loaded from a `.superdex_policy` file, a JSON object with these keys:
 /// - `inputs`, `outputs`: the observation's and the action's features, each {"name", "width"},
-///   an input with its feature's `signature` when it has one (Features::signatures).
+///   an input with its feature's `signature` when it has one (Features::signatures) and, optional,
+///   its `reading`, {"feature", "source", "history"} (FeatureReading).
 /// - `obsNorm` (optional): `mean`, `std`, and optional `clip > 0` bound for `(obs - mean) / std`.
 /// - `groups` (optional): consecutive slices of that input, in order, each a `width`, an `obsNorm`
 ///   (optional, over the slice), a `scale` (default 1) and `layers` (optional): a slice is

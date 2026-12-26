@@ -67,7 +67,8 @@ using test::RandomPolicy;
 using test::WaitFor;
 
 // An MLP teacher (MlpScriptedPolicy) acts on the critic group when the MLP's inputs are the
-// critic's names and widths, else on the observation; an MLP that fits neither is refused.
+// critic's names and widths, else on the observation; an MLP that fits neither, or that
+// was trained on something else than the critic reads, is refused.
 TEST(MlpScriptedPolicyTest, AnMlpTeacherActsOnTheCriticGroupWhenItsInputsAreTheCritics) {
   mochi::Error error;
   std::filesystem::path const assets = test::SuperdexAssets(error);
@@ -77,8 +78,9 @@ TEST(MlpScriptedPolicyTest, AnMlpTeacherActsOnTheCriticGroupWhenItsInputsAreTheC
   ASSERT_TRUE(LoadLabFile(
       (assets / "tasks/yam_lift_cube/yam_lift_cube.superdex_lab").string(), config, detail))
       << detail;
-  // A critic group of two of the observation's features.
+  // A critic group of two of the observation's names, one at another scale.
   config.critic = {config.observation[0], config.observation[1]};
+  config.critic[1].scale = {0.5f};
   mochi::Context* const context = mochi::CreateContext(0);
   MOCHI_DEFER(mochi::DestroyContext(context));
   std::unique_ptr<TaskEnv> const env =
@@ -111,6 +113,10 @@ TEST(MlpScriptedPolicyTest, AnMlpTeacherActsOnTheCriticGroupWhenItsInputsAreTheC
 
   EXPECT_TRUE(actsOn(RandomMlp(spec.critic, spec.action), true));
   EXPECT_TRUE(actsOn(RandomMlp(spec.observation, spec.action), false));
+  Features trained = spec.critic;
+  trained.readings[1] = spec.observation.readings[1];
+  mochi::Error otherScale;
+  EXPECT_EQ(MlpScriptedPolicy(RandomMlp(trained, spec.action))->Bind(*env, otherScale), nullptr);
   mochi::Error refused;
   EXPECT_EQ(
       MlpScriptedPolicy(RandomMlp({.names = {"nothing"}, .widths = {3}}, spec.action))

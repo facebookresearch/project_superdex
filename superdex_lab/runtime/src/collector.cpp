@@ -16,6 +16,7 @@
 
 #include <superdex_lab/collector.h>
 
+#include "feature_reading.h"
 #include "terms.h"
 
 #include <superdex_lab/batched_policy.h>
@@ -140,7 +141,8 @@ std::unique_ptr<Env> MakeEnv(
 }
 
 bool SameFeatures(Features const& a, Features const& b) {
-  if (a.names != b.names || a.widths != b.widths) {
+  if (a.names != b.names || a.widths != b.widths ||
+      !std::ranges::equal(a.readings, b.readings, &SameNumbers)) {
     return false;
   }
   for (std::size_t i = 0; i < a.names.size(); ++i) {
@@ -531,8 +533,8 @@ struct Collector::Impl {
     MOCHI_ERROR_IF(
         specKnown && std::holds_alternative<LabPool>(from) && !SameSpec(stream.env->Spec(), spec),
         error,
-        "A pool's labs give envs of different specs (features, rates, step limits, globals or "
-        "terms).");
+        "A pool's labs give envs of different specs (features, what they read or their soft "
+        "limits, rates, step limits, globals or terms).");
   }
 
   void Startup() {

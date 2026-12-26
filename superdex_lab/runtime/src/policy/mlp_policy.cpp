@@ -30,10 +30,17 @@
 #include <optional>
 #include <utility>
 
+MOCHI_STRUCT_BEGIN_EX(superdex::lab::FeatureReading)
+MOCHI_FIELD(feature)
+MOCHI_FIELD(source)
+MOCHI_FIELD(history)
+MOCHI_STRUCT_END_EX()
+
 MOCHI_STRUCT_BEGIN_EX(superdex::lab::PolicyFeature)
 MOCHI_FIELD(name)
 MOCHI_FIELD(width)
 MOCHI_FIELD(signature)
+MOCHI_FIELD(reading)
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(superdex::lab::LayerNormSpec)

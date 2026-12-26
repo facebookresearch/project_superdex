@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <superdex_lab/policy/mlp_policy.h>
+
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/span.h>
 
@@ -127,6 +129,8 @@ struct Features {
   /// normalizedClip); empty for none, as for a feature past the list's end. A policy's input
   /// carries its feature's as `signature` (see CheckPolicy).
   std::vector<std::string> signatures;
+  /// What each feature reads; empty when the env does not say (see CheckPolicy).
+  std::vector<FeatureReading> readings{};
   [[nodiscard]] int Dim() const {
     return std::accumulate(widths.begin(), widths.end(), 0);
   }
