@@ -578,11 +578,13 @@ static int ExpectAMGProperties(
     Matrix<double> const Pt = P.Transpose();
     EXPECT_EQ(MaxAbsDifference(R, Pt), 0.0);
     Matrix<double> const PtA = Pt * A;
-    // Rounding relative to the largest product, since the sums cancel on rigid motions.
-    double const productScale = MaxAbs(P) * MaxAbs(A);
+    // Rounding relative to the largest product, since the sums cancel on rigid motions. The
+    // tolerance is below the change from stiffening A, to detect products of the matrix before it.
+    double const productTol =
+        A.Rows() * double(std::numeric_limits<real>::epsilon()) * MaxAbs(P) * MaxAbs(A);
     auto const storedPtA = prec.StoredPtA(s);
     if (storedPtA.Rows() > 0) {
-      EXPECT_LE(MaxAbsDifference(storedPtA, PtA), tol * productScale);
+      EXPECT_LE(MaxAbsDifference(storedPtA, PtA), productTol);
     }
     Matrix<double> galerkin = PtA * P;
     DynamicArray<int> columns;
@@ -601,7 +603,7 @@ static int ExpectAMGProperties(
       // the DoFs that do not interpolate.
       EXPECT_GT(MinPivot(coarseA - PtA * P), 0.0);
     } else {
-      EXPECT_LE(MaxAbsDifference(coarseA, galerkin), tol * productScale * MaxAbs(P));
+      EXPECT_LE(MaxAbsDifference(coarseA, galerkin), productTol * MaxAbs(P));
     }
     if constexpr (AMG::kExactlySymmetricCoarseMatrices) {
       Matrix<double> const coarseAt = coarseA.Transpose();
@@ -835,7 +837,8 @@ enum class AMGFixture {
     // diag(1, 6e, 6e, 6e) with off-diagonal -e on four nodes, whose coarse matrix rounds to a
     // singular one while its translation block stays positive definite. Chain: ten of these, each
     // with its diagonal-1 node at its centroid, joined into a path and moved as MovedBar, so that
-    // the first coarse level passes and the second, a smoothed level, rounds to singular.
+    // the first coarse level passes and the second, a smoothed level, rounds to singular. In the
+    // last four, all nodes have diagonal 1, which keeps the coarsest level far from singular.
     constexpr std::array<double, 2> kSingleOffsets[] = {
         {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}};
     constexpr std::array<double, 2> kChainOffsets[] = {
@@ -934,7 +937,8 @@ enum class AMGFixture {
           real const scale = (i % 3 == 2) ? 1_r : tiny;
           A(i, j) = (i % 3 == j % 3 && coupled) ? scale * (real(i == j) + 0.01_r) : 0_r;
         } else if (i == j) {
-          A(i, j) = (i / 3) % 4 == 0 ? 1_r : 6 * e;
+          int const node = i / 3;
+          A(i, j) = (node % 4 == 0 || node / 4 >= 6) ? 1_r : 6 * e;
         } else {
           A(i, j) = (i % 3 == j % 3 && coupled) ? -e : 0_r;
         }
