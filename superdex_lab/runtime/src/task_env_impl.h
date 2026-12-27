@@ -1353,7 +1353,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     return this;
   }
 
-  /* `unit`'s links, for link poses, link sets and contact features, and the first robot's skin. */
+  /* `unit`'s links, for link poses, link sets and contact features, and its skin, if that has a
+     collision shape and no robot before it gave one. */
   void AddLinkFeatures(RobotUnit const& unit, FeatureScene& featureScene) const;
 
   /* `unit`'s joint groups: each controller's, and the whole robot by its bot name. */
