@@ -82,6 +82,10 @@ else ()
 endif ()
 
 mochi_set_compiler_options(superdex_mesh_cli)
+# The headers of OCCT and Boost (used by CGAL) break the strict aliasing rules.
+if (_mochi_compiler_clang OR _mochi_compiler_gcc)
+    target_compile_options(superdex_mesh_cli PRIVATE -fno-strict-aliasing)
+endif ()
 mochi_set_output_directories(superdex_mesh_cli)
 mochi_set_long_path_aware(superdex_mesh_cli)
 set_property(TARGET superdex_mesh_cli PROPERTY CXX_STANDARD 20)
