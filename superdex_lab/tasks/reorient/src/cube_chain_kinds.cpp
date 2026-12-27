@@ -427,7 +427,19 @@ struct CubeExpert {
         }
       }
     }
-    return readsAsTrained && policy->OutputDim() == spec.action.Dim();
+    auto const& outputs = policy->OutputFeatures();
+    if (outputs.size() != spec.action.names.size() || outputs.size() != spec.action.widths.size()) {
+      return false;
+    }
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
+      if (outputs[i].name != spec.action.names[i] || outputs[i].width != spec.action.widths[i] ||
+          outputs[i].signature != spec.action.Signature(i) ||
+          !ReadsAsTrained(outputs[i], spec.action, i)) {
+        MOCHI_LOG_ERROR("cube_skill_teacher: expert action feature %zu does not fit the lab", i);
+        return false;
+      }
+    }
+    return readsAsTrained;
   }
 };
 
