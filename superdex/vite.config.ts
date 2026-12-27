@@ -27,6 +27,7 @@ const googleTagId = process.env.SUPERDEX_GOOGLE_TAG_ID?.trim() ?? "";
 const isPublicBuild = process.env.VITE_PUBLIC_BUILD === "1";
 const publicBaseUrl = process.env.SUPERDEX_PUBLIC_BASE_URL;
 const staticDocsBaseUrl = process.env.STATIC_DOCS_BASE_URL;
+const SITE_URL = "https://projectsuperdex.com";
 const enableGoogleTag = isPublicBuild && Boolean(googleTagId);
 
 function escapeHtml(text: string): string {
@@ -37,10 +38,22 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Sets the content of a <meta> tag that index.html already has. */
+function setMeta(html: string, name: string, content: string): string {
+  const tag = new RegExp(`(<meta (?:name|property)="${name}" content=")[^"]*"`);
+  if (!tag.test(html)) {
+    throw new Error(`index.html has no ${name} meta tag`);
+  }
+  return html.replace(
+    tag,
+    (_, start: string) => `${start}${escapeHtml(content)}"`,
+  );
+}
+
 /*
  * Writes news/index.html and news/<slug>/index.html, copies of index.html with
- * their own title and description, so static hosts serve the News routes and
- * link previews show each post rather than the home page.
+ * their own title, description and preview image, so static hosts serve the
+ * News routes and link previews show each post rather than the home page.
  */
 function blogPages(): Plugin {
   let outDir = "";
@@ -64,23 +77,28 @@ function blogPages(): Plugin {
           route: "news",
           title: "News",
           description: "Releases, research and deep dives into SuperDex, from the team that builds it.",
+          image: "img/social.jpg",
         },
         ...posts.map((post) => ({
           route: `news/${post.slug}`,
           title: post.title,
           description: post.summary,
+          image: `img/blog/${post.slug}/social.jpg`,
         })),
       ];
       for (const page of pages) {
-        const html = indexHtml
-          .replace(
-            /<title>[^<]*<\/title>/,
-            () => `<title>${escapeHtml(page.title)} | Project SuperDex</title>`,
-          )
-          .replace(
-            /(<meta name="description" content=")[^"]*"/,
-            (_, start: string) => `${start}${escapeHtml(page.description)}"`,
-          );
+        if (!fs.existsSync(path.join(outDir, page.image))) {
+          throw new Error(`/${page.route} has no preview image: ${page.image}`);
+        }
+        let html = indexHtml.replace(
+          /<title>[^<]*<\/title>/,
+          () => `<title>${escapeHtml(page.title)} | Project SuperDex</title>`,
+        );
+        html = setMeta(html, "description", page.description);
+        html = setMeta(html, "og:title", page.title);
+        html = setMeta(html, "og:description", page.description);
+        // Link previews need an absolute image URL.
+        html = setMeta(html, "og:image", `${SITE_URL}/${page.image}`);
         const dir = path.join(outDir, page.route);
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, "index.html"), html);
