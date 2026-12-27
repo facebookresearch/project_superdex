@@ -26,7 +26,8 @@
 // the goal's object at lab/goals/<goal>, placed so that the object's pose is on the goal
 // (the lab's default goal, DefaultGoalPoses; none for a lab without one). A second overlay per
 // robot, at lab/commanded/<bot>, is its end effector where its controllers are told to hold it
-// (TaskEnv::CommandedEndEffectors); --ghosts off leaves it out. --series also
+// (TaskEnv::CommandedEndEffectors), and a third, at lab/plan/<bot>, where the plan that its policy
+// corrects has it (TaskEnv::PlannedEndEffectors); --ghosts off leaves both out. --series also
 // records each observation, record and action feature as a scalar series,
 // data/env/{observation,record,action}/<name>; each component output, data/env/output/<name>, a
 // pose output also as a point with its x axis at world/env/<name>; and the episode and its step,
@@ -212,7 +213,8 @@ struct Options {
   bool series = false;
   /// Also record the env-viz layers (see VizLayers).
   bool viz = false;
-  /// Also record where the controllers are told to hold the end effectors (see EndEffectorGhosts).
+  /// Also record where the controllers are told to hold the end effectors, and where their plan has
+  /// them (see EndEffectorGhosts).
   bool ghosts = true;
   /// The episodes' length (s) instead of the lab's; 0 keeps it.
   double seconds = 0.0;
@@ -1142,8 +1144,8 @@ class GoalGhost {
 };
 
 /* Where the robots' controllers are told to hold their end effectors, as an overlay each
-   (rec::WriteOverlay) at lab/commanded/<bot>. An error ends them with a warning, not the episode.
- */
+   (rec::WriteOverlay) at lab/commanded/<bot>, and where the plan that the policy corrects has them,
+   at lab/plan/<bot>. An error ends them with a warning, not the episode. */
 class EndEffectorGhosts {
  public:
   EndEffectorGhosts(
@@ -1152,8 +1154,10 @@ class EndEffectorGhosts {
       std::vector<rec::RecordedBody> const& bodies)
       : _env{env} {
     mochi::Error error;
-    for (EndEffectorTarget const& target : env.CommandedEndEffectors(error)) {
-      Add(episode, target, bodies, error);
+    for (auto const& [layer, targets] : Targets(error)) {
+      for (EndEffectorTarget const& target : targets) {
+        Add(episode, layer, target, bodies, error);
+      }
     }
     EndOn(error);
   }
@@ -1163,10 +1167,14 @@ class EndEffectorGhosts {
       return;
     }
     mochi::Error error;
-    for (EndEffectorTarget const& target : _env.CommandedEndEffectors(error)) {
-      auto const ghost = std::ranges::find(_ghosts, target.links[0], &Ghost::first);
-      for (std::size_t l = 0; ghost != _ghosts.end() && l < target.poses.size(); ++l) {
-        ghost->series[l]->Append(time, target.poses[l], error);
+    for (auto const& [layer, targets] : Targets(error)) {
+      for (EndEffectorTarget const& target : targets) {
+        auto const ghost = std::ranges::find_if(_ghosts, [&](Ghost const& g) {
+          return g.layer == layer && g.first == target.links[0];
+        });
+        for (std::size_t l = 0; ghost != _ghosts.end() && l < target.poses.size(); ++l) {
+          ghost->series[l]->Append(time, target.poses[l], error);
+        }
       }
     }
     EndOn(error);
@@ -1174,13 +1182,24 @@ class EndEffectorGhosts {
 
  private:
   struct Ghost {
+    std::string_view layer;
     mochi::ActorHandle first{}; // the end effector's first link
     std::string path;
     std::vector<rec::TransformSeries*> series; // per link
   };
 
+  /* The end effectors now, by layer. */
+  [[nodiscard]] std::array<std::pair<std::string_view, std::vector<EndEffectorTarget>>, 2> Targets(
+      mochi::Error& error) const {
+    return {{
+        {"lab/commanded/", _env.CommandedEndEffectors(error)},
+        {"lab/plan/", _env.PlannedEndEffectors(error)},
+    }};
+  }
+
   void Add(
       rec::Episode& episode,
+      std::string_view layer,
       EndEffectorTarget const& target,
       std::vector<rec::RecordedBody> const& bodies,
       mochi::Error& error) {
@@ -1192,19 +1211,19 @@ class EndEffectorGhosts {
       links.push_back(&*body);
     }
     std::string const& drawn = links[0]->entityPath;
-    Ghost ghost{
-        .first = target.links[0],
-        .path = "lab/commanded/" + rec::detail::EncodeEntityPathSegment(target.bot)};
+    auto const pathOf = [layer](std::string const& name) {
+      return std::string{layer} + rec::detail::EncodeEntityPathSegment(name);
+    };
+    Ghost ghost{.layer = layer, .first = target.links[0], .path = pathOf(target.bot)};
     if (std::ranges::find(_ghosts, ghost.path, &Ghost::path) != _ghosts.end()) {
       // Another arm of this bot.
-      ghost.path = "lab/commanded/" +
-          rec::detail::EncodeEntityPathSegment(target.bot + "." + links[0]->linkName);
+      ghost.path = pathOf(target.bot + "." + links[0]->linkName);
     }
     rec::WriteOverlay(episode, ghost.path, drawn, error);
     for (rec::RecordedBody const* const link : links) {
       std::string const path = ghost.path + link->entityPath.substr(drawn.size());
       if (link != links[0]) {
-        episode.WriteConstantText(path, {kOverlayArchetype, kOverlayLink}, "commanded", error);
+        episode.WriteConstantText(path, {kOverlayArchetype, kOverlayLink}, "end_effector", error);
       }
       ghost.series.push_back(episode.CreateTransformSeries(path, error));
     }
@@ -1215,7 +1234,7 @@ class EndEffectorGhosts {
   void EndOn(mochi::Error const& error) {
     if (!error.IsOK()) {
       MOCHI_LOG_WARNING(
-          "superdex_record_episodes: no more commanded end effectors in this recording: %s",
+          "superdex_record_episodes: no more copies of the end effectors in this recording: %s",
           error.GetDescription());
       _ghosts.clear();
     }
@@ -1930,6 +1949,9 @@ void RecordEpisodes(
         MOCHI_LOG_ERROR("worker %d: %s%s", worker, error.c_str(), bound.GetDescription());
         ++counts.failed;
         return;
+      }
+      if (opts.ghosts) {
+        env->KeepPlan();
       }
       observation.resize(env->Spec().observation.Dim());
       action.resize(env->Spec().action.Dim());

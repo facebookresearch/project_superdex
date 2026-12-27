@@ -551,6 +551,25 @@ policy's JSON file (the reach family's `reachDls`, say).
 Every lab C++ app links `superdex_lab_allocator`: mimalloc's operator new and delete (malloc stays
 the C library's). The trainer, a Python binary, uses jemalloc.
 
+## How to show your plan
+
+Recordings draw a robot's end effector two more times, see-through: **green** (`lab/commanded`)
+where its controllers are told to hold it, and, if there is a plan, **blue** (`lab/plan`) where that
+plan has it. The gap between them is what comes on top of the plan: the policy's correction, its
+noise, and any limit that a controller applies. `superdex_record_episodes --ghosts off` leaves both
+out.
+
+- **Green needs nothing** from a lab. Only a robot without a position target (effort commands) or
+  with a scaled bot has none.
+- **Blue needs nothing where an action corrects a plan:** its `offset` is a command's output
+  (`<instance>.<output>`), or it takes a `stream` (`actions`, in the reference above). The plan is
+  what the same decision makes of a zero action, without noise. The robot's other controllers have
+  no plan, and are drawn where they are commanded.
+- **A C++ controller that adds its own path to its input** says itself where it holds the robot, and
+  where its path alone would: it implements `TargetSource` (`controllers/target_source.h`).
+
+Both show targets before an action filter smooths them.
+
 ## Batched policies: parked envs
 
 A `BatchedPolicy` (`batched_policy.h`, no CUDA) acts on batches of envs from its own threads, as a
