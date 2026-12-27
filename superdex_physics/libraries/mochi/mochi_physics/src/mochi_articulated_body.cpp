@@ -1588,9 +1588,10 @@ void mochi::InitDiscretizationSkinMesh(
   MOCHI_ERROR_RETURN(error);
 
   auto const* tetShape = dynamic_cast<TetrahedralMeshShape const*>(&shape);
-  auto const* triShape = dynamic_cast<TriangularMeshShape const*>(&shape);
+  auto const& surfaceMesh = shape.GetSurfaceMesh();
   MOCHI_ASSERT_VERBOSE(
-      tetShape || triShape, "Skin shape must be a TetrahedralMeshShape or TriangularMeshShape.");
+      tetShape || dynamic_cast<TriangularMeshShape const*>(&shape),
+      "Skin shape must be a TetrahedralMeshShape or TriangularMeshShape.");
 
   // Validate boundary subsampling parameters once (shared by both mesh-type paths).
   if (boundarySubsampling) {
@@ -1606,45 +1607,30 @@ void mochi::InitDiscretizationSkinMesh(
     MOCHI_ERROR_RETURN(error);
   }
 
-  // Branch on the runtime skin-mesh type.
+  auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
+      e, CFemSurfaceDiscretization::Create(elementType, *surfaceMesh));
+
+  if (!boundarySubsampling || boundarySubsampling->subsamplingDensity >= 1_r) {
+    return;
+  }
+
+  // Emplace active boundary faces.
   if (tetShape) {
     auto const& tetMesh = tetShape->GetMesh();
-    // Emplace the boundary discretization.
-    auto& femBoundaryDisc = reg.emplace<CFemBoundaryDiscretization>(
-        e, CFemBoundaryDiscretization::Create(*tetMesh, elementType));
-
-    // If applicable, emplace active boundary faces.
-    if (boundarySubsampling && boundarySubsampling->subsamplingDensity < 1_r) {
-      auto const* activeBoundaryFaces = &reg.emplace<CActiveBoundaryFaces>(
-          e, CreateActiveBoundaryFaces(*boundarySubsampling, *tetShape, femBoundaryDisc));
-      // Figure out the active unique nodes
-      CActiveVolumeElements activeVolElems(
-          tetMesh, Span<int const>{}); // Dummy empty volume elements
-      reg.emplace<CActiveUniqueNodes>(e, tetMesh, activeVolElems, *activeBoundaryFaces);
-    }
+    auto const& activeBoundaryFaces = reg.emplace<CActiveBoundaryFaces>(
+        e, CreateActiveBoundaryFaces(*boundarySubsampling, *tetShape, surfaceDisc));
+    // Figure out the active unique nodes
+    CActiveVolumeElements activeVolElems(tetMesh, Span<int const>{}); // Dummy empty volume elements
+    reg.emplace<CActiveUniqueNodes>(e, tetMesh, activeVolElems, activeBoundaryFaces);
   } else {
-    // Tri skin: emplace a CFemSurfaceDiscretization directly. No volumetric components.
-    auto const& triMesh = triShape->GetMesh();
-    auto& femSurfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
-        e, CFemSurfaceDiscretization::Create(elementType, *triMesh));
-    // Also emplace the "lite" surface discretization for queries that read it.
-    reg.emplace<CFemSurfaceDiscretizationLite>(
-        e, CFemSurfaceDiscretizationLite::Create(elementType, *triMesh));
-
-    // If applicable, emplace active boundary faces.
-    if (boundarySubsampling && boundarySubsampling->subsamplingDensity < 1_r) {
-      reg.emplace<CActiveBoundaryFaces>(
-          e, CreateActiveBoundaryFaces(*boundarySubsampling, triMesh, femSurfaceDisc));
-    }
+    reg.emplace<CActiveBoundaryFaces>(
+        e, CreateActiveBoundaryFaces(*boundarySubsampling, surfaceMesh, surfaceDisc));
   }
 }
 
-namespace {
-
 // Initialize the bone points of all contact samples from the rest positions
-template <typename DiscretizationT>
-void InitContactSampleBonePoints(
-    DiscretizationT const& discretization,
+static void InitContactSampleBonePoints(
+    CFemSurfaceDiscretization const& discretization,
     CArticulatedSkinningData const& skinningData,
     CContactPartitions const& contactPartitions,
     CContactSampleBonePoints& outPoints) {
@@ -1673,8 +1659,7 @@ void InitContactSampleBonePoints(
       MOCHI_ASSERT_VERBOSE(points.size() == boneIds.size());
       std::ranges::fill(points, Vec4r{});
       auto const nodes = GetNodeInfo(femElements, sample);
-      NdArray<real, ElementT::kNumNodes> const quadratureWeights =
-          GetWeightInfo(femElements, sample);
+      NdArray<real, ElementT::kNumNodes> const basisWeights = GetWeightInfo<ElementT>(sample);
       for (int k = 0; k < ElementT::kNumNodes; ++k) {
         Vec4r const position = ToSimd(restPositions[nodes[k]]);
         for (auto const& [boneId, weight] : skinningTransform.perVertexBones[nodes[k]]) {
@@ -1687,14 +1672,12 @@ void InitContactSampleBonePoints(
           // the last lane accumulates the weight.
           Vec4r const leverArm =
               skinningTransform.GetBonePreTransform(boneId).TransformPoint(position);
-          points[bone - boneIds.begin()] += (quadratureWeights[k] * weight) * ToSimdPoint(leverArm);
+          points[bone - boneIds.begin()] += (basisWeights[k] * weight) * ToSimdPoint(leverArm);
         }
       }
     }
   });
 }
-
-} // namespace
 
 void mochi::InitSkinBoneBounds(
     CArticulatedSkinningData const& skinningData,
@@ -1750,12 +1733,8 @@ void mochi::InitCollidingSkinMesh(
   if (ecs::Has<TagArticulatedActor>(reg, e)) {
     auto& bonePoints = reg.emplace<CContactSampleBonePoints>(e);
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, e);
-    if (auto const* boundary = ecs::TryGet<CFemBoundaryDiscretization const>(reg, e)) {
-      InitContactSampleBonePoints(*boundary, skinningData, contactPartitions, bonePoints);
-    } else {
-      auto const& surface = ecs::Get<CFemSurfaceDiscretization const>(reg, e);
-      InitContactSampleBonePoints(surface, skinningData, contactPartitions, bonePoints);
-    }
+    auto const& surface = ecs::Get<CFemSurfaceDiscretization const>(reg, e);
+    InitContactSampleBonePoints(surface, skinningData, contactPartitions, bonePoints);
     InitSkinBoneBounds(skinningData, reg.emplace<CSkinBoneBounds>(e));
   }
 

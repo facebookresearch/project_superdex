@@ -80,7 +80,7 @@ TEST_F(SoftRomJacobianMatch, SoftRomJacobianMatch) {
 
   // Prepare collision points
   ecs::TryInvokeOnEntity(
-      &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, TimeStep::Current, kSpaceDim3>,
+      &UpdateCollisionSamplePositions<CFemSurfaceDiscretization, TimeStep::Current, kSpaceDim3>,
       reg,
       ent);
   auto const& sample = reg.get<CContactSamples<TimeStep::Current> const>(ent);
@@ -98,7 +98,7 @@ TEST_F(SoftRomJacobianMatch, SoftRomJacobianMatch) {
   }
   DMapRom::VariantJacobian romJacobian(std::move(romMatrix));
 
-  auto const& discretization = reg.get<CFemBoundaryDiscretization const>(ent);
+  auto const& discretization = reg.get<CFemSurfaceDiscretization const>(ent);
   discretization.Visit([&](auto const& discretizationImpl) {
     using DiscretizationT = std::decay_t<decltype(discretizationImpl)>;
     using ElementT = typename DiscretizationT::ElementT;

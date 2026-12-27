@@ -273,6 +273,7 @@ TEST(TetrahedralMesh, UnreferencedNodes) {
   EXPECT_SPAN_EQ(kExpectedEdges, mesh.GetEdges());
   EXPECT_SPAN_EQ(kExpectedActiveEdges, mesh.GetActiveNodesEdges());
   EXPECT_SPAN_EQ(kExpectedBoundaryFaces, mesh.GetBoundaryFacesConnectivity());
+  EXPECT_SPAN_EQ(kExpectedBoundaryFaces, mesh.GetBoundaryMesh()->GetElementConnectivity());
   EXPECT_SPAN_EQ(kExpectedBoundaryFaceInfos, GetBoundaryFaceInfos(mesh));
   EXPECT_NEAR_EQ(Aabb(Real3{}, Real3{1_r, 1_r, 1_r}), mesh.GetAabb());
   EXPECT_TRUE(mesh.GetAdjacentElements(0).empty());

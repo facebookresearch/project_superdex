@@ -268,13 +268,13 @@ void mochi::rom::AssembleAndProjectAsyncContact(
     AssemblyParams const& params, // External parameter
     entt::entity e,
     ecs::Included<TagSoftActor, TagRomActor, TagUseContact>,
-    ecs::Excluded<TagNestedSoftActor>,
+    ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     ContactAssemblyReg reg,
     CRomProjectionStrategy const& projectionStrategy,
-    CFemBoundaryDiscretization const& femBoundaryDisc,
-    CBoundaryLocal2GlobalMap const& bdL2g,
+    CFemSurfaceDiscretization const& femSurfaceDisc,
+    CContactLocal2GlobalMap const& contactL2g,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CTimeIntegratorState const& intState,
@@ -298,7 +298,7 @@ void mochi::rom::AssembleAndProjectAsyncContact(
       e,
       simParams.value,
       queryActiveContacts,
-      femBoundaryDisc,
+      femSurfaceDisc,
       collisions,
       intState,
       rootTransform,
@@ -311,7 +311,7 @@ void mochi::rom::AssembleAndProjectAsyncContact(
     return;
   }
 
-  femBoundaryDisc.Visit([&](auto const& disc) {
+  femSurfaceDisc.Visit([&](auto const& disc) {
     using DiscT = std::decay_t<decltype(disc)>;
     using ElementT = typename DiscT::ElementT;
 
@@ -321,7 +321,7 @@ void mochi::rom::AssembleAndProjectAsyncContact(
     auto const denseJacobian = AsConstView(*jacobian.template TryGet<CRomJacobian::DenseT>());
 
     AssembleAndProjectObjResDRes<ElementT>(
-        bdL2g,
+        contactL2g,
         deformable::MakeBatchedAsyncContactOp(
             elements, MakeConstSpan(collisions), outContacts, bdFaceWeights),
         outContacts.ViewActiveElementSubset(),
@@ -331,7 +331,7 @@ void mochi::rom::AssembleAndProjectAsyncContact(
         AsView(std::get<Matrix<real>>(outSnle.reducedDResidual)),
         params);
     deformable::AssembleAndProjectContactNonPotentialTerms<ElementT>(
-        bdL2g,
+        contactL2g,
         elements,
         MakeConstSpan(collisions),
         outContacts,
@@ -1516,13 +1516,14 @@ static void SwapActiveElementsBshStrategy(
     entt::registry const& reg,
     entt::entity e,
     ecs::RequiredTag<TagRomActor>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
     CRomCommonProperties const& romProps,
     CDynamicSampleMeshStrategy<DynamicSampleMeshBsh> const& strategy,
     CTetrahedralMesh const& tetMesh,
     CActiveVolumeElements const& activeVolElements,
     CActiveBoundaryFaces& activeBoundaryFaces,
     CActiveUniqueNodes& activeUniqueNodes,
-    CFemBoundaryDiscretization const& femBoundaryDiscC,
+    CFemSurfaceDiscretization const& femSurfaceDiscC,
     CFinalDisplacementRef<TimeStep::Current> const& displacements,
     CRootTransform const& transform,
     ecs::CtxGlobal<CSceneTime const> time,
@@ -1532,7 +1533,7 @@ static void SwapActiveElementsBshStrategy(
     rom::hyper::CDynamicSampleMeshBshManager& manager) {
   MOCHI_PROFILE_SCOPE();
   // We need a one point quadrature element
-  if (!femBoundaryDiscC.Is<CFemBoundaryDiscretizationP1Q1>()) {
+  if (!femSurfaceDiscC.Is<CFemSurfaceDiscretizationP1Q1>()) {
     MOCHI_LOG_WARNING( // TODO(T224856535)
         "Dynamic BSH Hyper-Reduction: FEM boundary discretization is not P1Q1. "
         "This is incompatible with dynamic BSH-based hyper-reduction. "
@@ -1624,14 +1625,14 @@ static void SwapActiveElementsBshStrategy(
   // Activate the faces within the padded activation threshold. In quasistatic steps, whose time
   // step is infinite, so is the padding.
   auto const maxActiveSamples = static_cast<int>(
-      Floor(strategy.strategy.maxSubsamplingDensity * femBoundaryDiscC.GetNumQuadPoints()));
+      Floor(strategy.strategy.maxSubsamplingDensity * femSurfaceDiscC.GetNumQuadPoints()));
   real const travel = IsFinite(timeStep) ? (getSpeed(e) + colliderSpeed) * timeStep : kInf;
   manager.value.ComputeActiveBoundaryFaces(maxActiveSamples, activationDistance + travel);
 
-  femBoundaryDiscC.Visit([&](auto const& femBoundaryDisc) {
+  femSurfaceDiscC.Visit([&](auto const& femSurfaceDisc) {
     activeBoundaryFaces.Recompute(
         manager.value.ActiveBoundaryFaceIndices(),
-        MakeConstSpan(femBoundaryDisc.femElements),
+        MakeConstSpan(femSurfaceDisc.femElements),
         manager.value.ActiveBoundaryFaceWeightMultipliers());
   });
 

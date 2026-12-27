@@ -18,7 +18,7 @@
 #include <mochi_core/element_operations/fem_stress.h>
 #include <mochi_core/element_operations/fem_traction.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/linear_algebra/utils/assembly.h>
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
@@ -905,7 +905,7 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
   constexpr int kFields = 3;
   constexpr int kBatchSize = kDefaultFemBatchSize;
   using ElementT = tetrahedral::Pk3DElement<1>;
-  using TraceT = tetrahedral::Pk3DElementTrace<1, 3>;
+  using FaceT = triangular::Pk2DElement<1, 3>;
   using V = BatchReal<kBatchSize>;
 
   int const numElements = mesh.GetNumElements();
@@ -1083,16 +1083,19 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
   }
 
   // --- Boundary traction: divergence theorem (integral of the outward normal is zero) ---
-  auto const traces = TraceT::CreateBoundaryTraces(mesh);
-  auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
-  BoundaryAssemblyData bdData(
-      MakeConstSpan(traces), mesh.GetElementConnectivity(), nbs.GetNToN(), kFields);
+  auto const& boundaryMesh = *mesh.GetBoundaryMesh();
+  auto const faces = FaceT::CreateElements(boundaryMesh);
+  auto const normals = boundaryMesh.GetElementNormals();
+  Local2GlobalMap boundaryL2g;
+  boundaryL2g.InitializeFromMesh(&boundaryMesh, kFields);
+  NodalBasedStructure const boundaryNbs(
+      GraphFromRangeOfRanges<int, int>(boundaryMesh.GetElementConnectivity()), nbs.GetNToN());
 
   auto tractionOp = [&](NdArray<int, kBatchSize> const& elementIndices,
                         Span<int const> /*indicesFlat*/,
                         BatchDouble<kBatchSize>* outEnergy,
-                        fem::BatchElementVector<kBatchSize, TraceT>* outRes,
-                        fem::BatchElementMatrix<kBatchSize, TraceT>* outDRes,
+                        fem::BatchElementVector<kBatchSize, FaceT>* outRes,
+                        fem::BatchElementMatrix<kBatchSize, FaceT>* outDRes,
                         bool /*projectPsd*/) -> bool {
     // Traction force == outward face normal at the quad point. Energy is not requested here.
     auto normalForce = [normals](
@@ -1118,14 +1121,14 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
         (*cbForce)[2] = Load<V>(sz);
       }
     };
-    return fem::TractionWork<kBatchSize, TraceT, kFields>(
-        elementIndices, MakeConstSpan(traces), outEnergy, outRes, outDRes, normalForce);
+    return fem::TractionWork<kBatchSize, FaceT, kFields>(
+        elementIndices, MakeConstSpan(faces), outEnergy, outRes, outDRes, normalForce);
   };
 
   auto resTraction = ColumnVector<real>::Zero(numGlobalDofs);
-  AssembleObjResDRes<TraceT, TraceT::kSpaceDim, kBatchSize>(
-      bdData.l2g,
-      bdData.nbs,
+  AssembleObjResDRes<FaceT, FaceT::kSpaceDim, kBatchSize>(
+      boundaryL2g,
+      boundaryNbs,
       tractionOp,
       AssemblyResults<real>{
           .outObj = nullptr,

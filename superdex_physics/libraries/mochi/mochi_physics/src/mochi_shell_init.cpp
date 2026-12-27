@@ -278,27 +278,18 @@ void mochi::InitShellActor(
   TriangularMesh const& contactMesh = params.useContactSkin ? *shapeContactSkinMesh : actorTriMesh;
   auto const& contactDisc = reg.emplace<CFemSurfaceDiscretization>(
       e, CFemSurfaceDiscretization::Create(params.contactElementType, contactMesh));
-  // FIXME: This is a workaround to accommodate the fact that some queries use only the "lite"
-  // surface discretization designed for rigid actors. These should be unified behind a single
-  // interface, so only one component is added.
-  reg.emplace<CFemSurfaceDiscretizationLite>(
-      e, CFemSurfaceDiscretizationLite::Create(params.contactElementType, contactMesh));
 
   if (params.useContactSkin) {
     linear_contact_skin::EmplaceComponents(
         reg,
         e,
         contactDisc,
-        *shapeContactSkinMesh,
+        contactMesh,
         *shapePtr->GetContactSkinEmbedding(),
         actorTriMesh.GetNodeCoordinates());
   } else {
-    // Direct contact assembles shell triangles into the actor's body matrix.
-    auto const& triConnectivity = actorTriMesh.GetElementConnectivity();
-    auto& contactL2g = reg.emplace<CContactLocal2GlobalMap>(e);
-    contactL2g.InitializeFromElementNodeConnectivity(triConnectivity, kSpaceDim3);
-    reg.emplace<CContactNodalBasedStructure>(
-        e, NodalBasedStructure(GraphFromRangeOfRanges<int, int>(triConnectivity), nbs.GetNToN()));
+    deformable::EmplaceDirectContactAssembly(
+        reg, e, contactMesh.GetElementConnectivity(), kSpaceDim3, nbs.GetNToN());
   }
 
   EmplaceShellActorContact(reg, e, params, shapePtr, error);

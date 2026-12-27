@@ -1035,7 +1035,7 @@ void mochi::model::Validate(ModelDataView const& data, Error& error) {
         "Contact skin mesh must have 3 nodes per element (triangles).");
     MOCHI_ERROR_RETURN(error);
 
-    // Unreferenced nodes are rejected to build valid surface discretizations of the contact skin.
+    // Unreferenced nodes are rejected because the bounds of a contact skin cover all its nodes.
     DynamicArray<bool> isNodeReferenced(data.contactSkinMesh->GetNumNodes(), false);
     // ValidateMesh above guarantees connectivity indices are in range.
     for (int const node : data.contactSkinMesh->connectivity) {

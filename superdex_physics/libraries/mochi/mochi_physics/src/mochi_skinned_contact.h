@@ -31,11 +31,10 @@ namespace articulated::compound {
  * System to compute contact Jacobians as colliding actor. It is called after the collision
  * detection pipeline, within each nonlinear solver iteration.
  */
-template <typename DiscretizationT>
 void SetupCollidingJacobians(
     ecs::Included<TagArticulatedActor>,
-    ecs::Excluded<TagBlendedActor>,
-    DiscretizationT const& discretization,
+    ecs::Excluded<TagBlendedActor, TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& discretization,
     CDofOffset const& dofOffset,
     CArticulatedJacobian const& jacobian,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
@@ -53,6 +52,7 @@ namespace skinned {
  */
 void SetupCollidingJacobians(
     ecs::Included<TagNestedSoftActor>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::PartialRegistry<
         CDofOffset const,
         CArticulatedLinkTransforms<TimeStep::Current> const,
@@ -60,7 +60,7 @@ void SetupCollidingJacobians(
     CSkinnedComposition const& composition,
     CDofOffset const& dofOffset,
     CContactPartitions const& contactPartitions,
-    CFemBoundaryDiscretization const& discretization,
+    CFemSurfaceDiscretization const& discretization,
     CNodePositions const& positions,
     CArticulatedSkinningData const& skinningInfo,
     rom::CRomJacobian const* romJacobian,
@@ -74,14 +74,14 @@ namespace blended {
  * System to compute contact Jacobians as colliding actor. It is called after the collision
  * detection pipeline, within each nonlinear solver iteration.
  */
-template <typename DiscretizationT>
 void SetupCollidingJacobians(
     ecs::Included<TagBlendedActor>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::PartialRegistry<CDofOffset const, rom::CRomJacobian const> reg,
     CBlendedComposition const& composition,
     CDofOffset const& dofOffset,
     CArticulatedJacobian const& jacobian,
-    DiscretizationT const& discretization,
+    CFemSurfaceDiscretization const& discretization,
     CBlendingData const& blendingData,
     CContactPartitions const& contactPartitions,
     CNodePositions const& positions,

@@ -43,9 +43,6 @@ static void ComputeNodePositions(
     Span<Real3> outPositions) {
   MOCHI_ASSERT_VERBOSE(contactSkin.embedding != nullptr, "Contact skin requires an embedding.");
 
-  // Model validation rejects unreferenced contact-skin nodes.
-  MOCHI_ASSERT_VERBOSE(contactSkin.mesh->GetNumActiveNodes() == contactSkin.mesh->GetNumNodes());
-
   contactSkin.embedding->UpdateWithOffsets(
       Unflatten<Real3 const>(displacements.GetConstSpan()),
       Unflatten<Real3 const>(MakeConstSpan(deformedNodes.referencePositions)),
@@ -59,10 +56,6 @@ void mochi::linear_contact_skin::EmplaceComponents(
     TriangularMesh const& contactSkin,
     LinearMeshEmbedding const& embedding,
     Span<Real3 const> physicsNodeCoordinates) {
-  // Model validation rejects unreferenced contact-skin nodes, so the surface discretization and the
-  // embedding number the skin nodes alike.
-  MOCHI_ASSERT_VERBOSE(contactSkin.GetNumActiveNodes() == contactSkin.GetNumNodes());
-
   InitializeElementMap(
       surfaceDisc,
       embedding,
@@ -244,7 +237,7 @@ void mochi::linear_contact_skin::SetupActiveCollisionNormals(
     nodePositions = MakeConstSpan(stageStartPositions);
   }
 
-  deformable::details::SetupActiveCollisionNormalsFromElements(
+  deformable::details::SetupActiveCollisionNormalsFromElements</*kUseShortestEdge*/ false>(
       explicitNormals,
       transform,
       surfaceDisc,
@@ -286,6 +279,10 @@ void mochi::linear_contact_skin::UpdateBounds(
     CDeformedContactSkinNodes& deformedNodes,
     CBoundingVolume& outBounds) {
   MOCHI_PROFILE_SCOPE();
+
+  // Model validation rejects unreferenced contact-skin nodes, which would inflate the bounds.
+  MOCHI_ASSERT_VERBOSE(contactSkin.mesh->GetNumActiveNodes() == contactSkin.mesh->GetNumNodes());
+
   auto const positions = Unflatten<Real3>(MakeSpan(deformedNodes.positions));
   ComputeNodePositions(contactSkin, deformedNodes, displacements.value, positions);
   Aabb bounds = CalcAabb(positions);

@@ -281,8 +281,8 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   }
 
   MOCHI_ASSERT(
-      ecs::Has<CFemBoundaryDiscretization>(reg, e),
-      "Nested soft actor with contact must have a boundary discretization");
+      ecs::Has<CFemSurfaceDiscretization>(reg, e),
+      "Nested soft actor with contact must have a surface discretization");
 
   // Initialize components for colliding-actor role.
   auto strategy = ContactPartitionStrategy::SharedBones;

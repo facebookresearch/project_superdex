@@ -15,7 +15,7 @@
  */
 
 #include <mochi_core/contact/dmap.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array_utils.h>
@@ -40,7 +40,7 @@ using namespace dmap;
  ************************************************************************/
 
 namespace {
-using BoundaryElement = tetrahedral::Pk3DElementTrace<1, 3>;
+using BoundaryElement = triangular::Pk2DElement<1, 3>;
 using DQuad = DMapQuad<BoundaryElement>;
 constexpr real kEps = 1e-4_r;
 constexpr real kTol = 8e-3_r;
@@ -98,7 +98,7 @@ static void
 ApplyQuadrature(Span<ElementT const> femElements, Span<Real3 const> input, Span<Real3> out) {
   for (int i = 0; i < out.size(); i++) {
     out[i] = {};
-    auto weights = GetWeightInfo(femElements, i);
+    auto weights = GetWeightInfo<ElementT>(i);
     auto nodes = GetNodeInfo(femElements, i);
     for (int k = 0; k < ElementT::kNumNodes; k++) {
       out[i] += weights[k] * input[nodes[k]];
@@ -427,7 +427,8 @@ class DMapTest : public testing::Test {
   TransformRT const kRigidState{CreateRigidState()};
   TransformRT const kRigidTransform = kRigidState;
 
-  std::vector<BoundaryElement> const kFemElements{BoundaryElement::CreateBoundaryTraces(kMesh)};
+  std::vector<BoundaryElement> const kFemElements{
+      BoundaryElement::CreateElements(*kMesh.GetBoundaryMesh())};
 
   Matrix<real> const kBasis{CreateRomBasis(isize(kPoints))};
   DMapRom::VariantJacobian const kRomJacobian{kBasis};

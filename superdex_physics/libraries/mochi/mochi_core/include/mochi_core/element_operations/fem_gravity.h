@@ -84,9 +84,8 @@ bool GravityWork(
 
   V3 const gd = {V{gravity[0] * density}, V{gravity[1] * density}, V{gravity[2] * density}};
 
-  BatchBasis const batchBasis(elementIndices, elements);
   for (int q = 0; q < kNumQuads; ++q) {
-    auto const basis = batchBasis.Pack(q);
+    auto const& basis = ElementT::kBasisEvaluated[q];
     V const quadWeight = PackQuadWeight(elementIndices, elements, extraWeight, q);
 
     if (evalObj) {
@@ -99,7 +98,7 @@ bool GravityWork(
       }
       for (int f = 0; f < kNumNodes; ++f) {
         int const i = f * kSpaceDim;
-        y += basis[f] *
+        y += V{basis[f]} *
             V3{disp[i] - stageStartDisp[i],
                disp[i + 1] - stageStartDisp[i + 1],
                disp[i + 2] - stageStartDisp[i + 2]};

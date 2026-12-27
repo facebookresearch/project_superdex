@@ -75,11 +75,6 @@ class Pk1DElement final {
   static constexpr NdArray<real, kNumQuadPoints, kNumDofs> kBasisEvaluated =
       kBasisEvaluatedParametric.kBasisEvaluated;
 
-  // Generic contact code uses the basis in Nodes() order, including on tetrahedral traces.
-  static constexpr auto const& GetNodeBasis() {
-    return kBasisEvaluated;
-  }
-
   inline Int2 Nodes() const {
     return _nodes;
   }

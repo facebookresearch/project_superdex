@@ -39,48 +39,6 @@
 
 namespace mochi {
 
-/**
- * @brief Boundary-face connectivity, Local2GlobalMap, and NodalBasedStructure for boundary
- * assembly. Each boundary face maps to its parent tet's 4 nodes with volume node numbering,
- * enabling direct assembly into the volume system matrix.
- */
-struct BoundaryAssemblyData {
-  DynamicArray<Int4> connectivity;
-  Local2GlobalMap l2g;
-  NodalBasedStructure nbs;
-
-  /**
-   * @brief Construct from boundary traces and volume mesh connectivity.
-   * @param traces Span of boundary trace elements. Must expose GetElementIndex().
-   * @param volumeConnectivity Volume mesh element connectivity.
-   * @param volumeNToN Node-to-node connectivity of the volume mesh.
-   * @param numFields Number of fields per node.
-   */
-  template <typename TraceT>
-  BoundaryAssemblyData(
-      Span<TraceT const> traces,
-      Span<Int4 const> volumeConnectivity,
-      Graph<int, int> const& volumeNToN,
-      int numFields)
-      : connectivity(BuildConnectivity(traces, volumeConnectivity)),
-        nbs(GraphFromRangeOfRanges<int, int>(connectivity), volumeNToN) {
-    l2g.InitializeFromElementNodeConnectivity(connectivity, numFields);
-  }
-
- private:
-  template <typename TraceT>
-  static DynamicArray<Int4> BuildConnectivity(
-      Span<TraceT const> traces,
-      Span<Int4 const> volumeConnectivity) {
-    DynamicArray<Int4> conn;
-    conn.reserve(traces.size());
-    for (auto const& trace : traces) {
-      conn.push_back(volumeConnectivity[trace.GetElementIndex()]);
-    }
-    return conn;
-  }
-};
-
 /** @brief Helper structure to specify a subset of elements to assemble. */
 struct AssemblyActiveSubset {
   /// Indices of the elements to assemble. If empty, all elements are assembled. Indices must be

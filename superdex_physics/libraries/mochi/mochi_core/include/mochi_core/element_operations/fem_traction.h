@@ -91,11 +91,8 @@ bool TractionWork(
   alignas(alignof(V)) real staging[V::kSize]{};
   bool hasAnyOutput = false;
 
-  BatchBasis const batchBasis(elementIndices, elements);
   for (int q = 0; q < kNumQuads; ++q) {
-    // TODO: Speed up objective-only calls if they become a bottleneck: the energy never reads the
-    // basis packed here.
-    auto const basis = batchBasis.Pack(q);
+    auto const& basis = ElementT::kBasisEvaluated[q];
     V const quadWeight = PackQuadWeight(elementIndices, elements, extraWeight, q);
 
     // Call the batched traction callback.

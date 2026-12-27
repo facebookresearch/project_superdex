@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -54,7 +54,7 @@ static std::shared_ptr<TetrahedralMesh const> LoadMeshFromAsset(std::string cons
   return tetMesh;
 }
 
-using Trace = tetrahedral::Pk3DElementTrace<1, 1>;
+using Face = triangular::Pk2DElement<1, 1>;
 
 static DynamicArray<int> CollectGoldNodesFromSelectedVolumes(
     TetrahedralMesh const& mesh,
@@ -315,10 +315,10 @@ TEST(MochiDiscretization, AllActiveElementsHaveUnitWeights) {
   std::iota(allVolumes.begin(), allVolumes.end(), 0);
   CActiveVolumeElements const actVolElems(mesh, allVolumes);
 
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
-  DynamicArray<int> allTraces(tracesVec.size());
-  std::iota(allTraces.begin(), allTraces.end(), 0);
-  CActiveBoundaryFaces const actBdFaces(mesh, allTraces, MakeConstSpan(tracesVec));
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
+  DynamicArray<int> allFaces(facesVec.size());
+  std::iota(allFaces.begin(), allFaces.end(), 0);
+  CActiveBoundaryFaces const actBdFaces(mesh, allFaces, MakeConstSpan(facesVec));
 
   auto isOne = [](real weight) { return weight == 1_r; };
   EXPECT_TRUE(std::ranges::all_of(actVolElems.ViewWeights(), isOne));
@@ -327,12 +327,12 @@ TEST(MochiDiscretization, AllActiveElementsHaveUnitWeights) {
 
 // ===================================================================================
 //
-// test active traces
+// test active boundary faces
 //
 // ===================================================================================
 
 TEST(MochiDiscretization, SingleActiveFaceIntegratesFullBoundary) {
-  // Subsampling a single face integrates the boundary's total area only if the traces integrate
+  // Subsampling a single face integrates the boundary's total area only if the elements integrate
   // each face's area in the boundary mesh. On a sliver, other area formulas round differently.
   constexpr Real3 kCoordinates[] = {
       {2_r, 2_r, 0_r}, {0_r, 0_r, 0_r}, {2.e-6_r, 0_r, 0_r}, {0_r, 0_r, 2_r}};
@@ -342,14 +342,14 @@ TEST(MochiDiscretization, SingleActiveFaceIntegratesFullBoundary) {
   double const full = mesh->GetBoundaryMesh()->GetTotalMeasure();
 
   for (int r = 0; r < static_cast<int>(ActorBoundaryElementType::Count); ++r) {
-    auto const boundary =
-        CFemBoundaryDiscretization::Create(*mesh, static_cast<ActorBoundaryElementType>(r));
+    auto const boundary = CFemSurfaceDiscretization::Create(
+        static_cast<ActorBoundaryElementType>(r), *mesh->GetBoundaryMesh());
     boundary.Visit([&](auto const& disc) {
-      auto const traces = MakeConstSpan(disc.femElements);
-      ASSERT_EQ(4, isize(traces));
+      auto const faces = MakeConstSpan(disc.femElements);
+      ASSERT_EQ(4, isize(faces));
 
-      for (int face = 0; face < isize(traces); ++face) {
-        CActiveBoundaryFaces const active(mesh, MakeSingletonConstSpan(face), traces);
+      for (int face = 0; face < isize(faces); ++face) {
+        CActiveBoundaryFaces const active(mesh, MakeSingletonConstSpan(face), faces);
         int const numQuad = active.NumQuadPerFace();
         auto const weights = active.ViewSampleWeights().subspan(face * numQuad, numQuad);
         double const sampled = std::accumulate(weights.begin(), weights.end(), 0.0);
@@ -361,12 +361,12 @@ TEST(MochiDiscretization, SingleActiveFaceIntegratesFullBoundary) {
 
 TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   //
   // do test
   DynamicArray<int> active = {};
-  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
+  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(facesVec));
 
   EXPECT_TRUE(actBdFaces.empty());
   EXPECT_TRUE(isize(actBdFaces.ViewWeights()) == 0);
@@ -375,7 +375,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
   auto ai = actBdFaces.ViewIndices();
   EXPECT_TRUE(ai.size() == 0);
 
-  for (int i = 0; i < tracesVec.size(); ++i) {
+  for (int i = 0; i < facesVec.size(); ++i) {
     EXPECT_FALSE(actBdFaces.Contains(i));
   }
 
@@ -387,10 +387,10 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
 
 TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces1) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> active = {5, 58};
-  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
+  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(facesVec));
 
   EXPECT_FALSE(actBdFaces.empty());
   EXPECT_TRUE(isize(actBdFaces.ViewWeights()) == mesh->GetBoundaryMesh()->GetNumElements());
@@ -401,7 +401,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces1) {
   EXPECT_TRUE(ai[0] == 5);
   EXPECT_TRUE(ai[1] == 58);
 
-  for (int i = 0; i < tracesVec.size(); ++i) {
+  for (int i = 0; i < facesVec.size(); ++i) {
     if (i != 5 && i != 58) {
       EXPECT_FALSE(actBdFaces.Contains(i));
     } else {
@@ -417,9 +417,9 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces1) {
 
 TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
-  auto testLambda = [&mesh, &tracesVec = std::as_const(tracesVec)](
+  auto testLambda = [&mesh, &facesVec = std::as_const(facesVec)](
                         Span<int const> activeVec,
                         CActiveBoundaryFaces const& actBdFaces,
                         int goldCount,
@@ -433,7 +433,7 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
     EXPECT_SPAN_EQ(ai, activeVec);
 
     std::set<int> activeSet(activeVec.begin(), activeVec.end());
-    for (int i = 0; i < tracesVec.size(); ++i) {
+    for (int i = 0; i < facesVec.size(); ++i) {
       if (activeSet.count(i) == 1) {
         EXPECT_TRUE(actBdFaces.Contains(i));
       } else {
@@ -449,22 +449,22 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
 
   // now, we construct it with active set A
   DynamicArray<int> activeA = {0, 1, 366, 377, 178};
-  CActiveBoundaryFaces actBdFaces(mesh, activeA, MakeConstSpan(tracesVec));
+  CActiveBoundaryFaces actBdFaces(mesh, activeA, MakeConstSpan(facesVec));
   testLambda(activeA, actBdFaces, /*goldCount = */ 5, /*goldIsEmpty = */ false);
 
   // and we replace the active elements active set B which are FEWER than before
   DynamicArray<int> activeB = {7, 713, 680};
-  actBdFaces.Recompute(activeB, MakeConstSpan(tracesVec));
+  actBdFaces.Recompute(activeB, MakeConstSpan(facesVec));
   testLambda(activeB, actBdFaces, /*goldCount = */ 3, /*goldIsEmpty = */ false);
 
   // and we replace the active elements active set C which are MORE than set B
   DynamicArray<int> activeC = {33, 801, 45, 902};
-  actBdFaces.Recompute(activeC, MakeConstSpan(tracesVec));
+  actBdFaces.Recompute(activeC, MakeConstSpan(facesVec));
   testLambda(activeC, actBdFaces, /*goldCount = */ 4, /*goldIsEmpty = */ false);
 
   // then set empty
   DynamicArray<int> activeD = {};
-  actBdFaces.Recompute(activeD, MakeConstSpan(tracesVec));
+  actBdFaces.Recompute(activeD, MakeConstSpan(facesVec));
   {
     EXPECT_TRUE(actBdFaces.empty());
     EXPECT_TRUE(isize(actBdFaces.ViewWeights()) == 0);
@@ -480,17 +480,17 @@ TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces2) {
 
   // and then set again non-trivial active elements
   DynamicArray<int> activeE = {7, 713, 680};
-  actBdFaces.Recompute(activeE, MakeConstSpan(tracesVec));
+  actBdFaces.Recompute(activeE, MakeConstSpan(facesVec));
   testLambda(activeE, actBdFaces, /*goldCount = */ 3, /*goldIsEmpty = */ false);
 }
 
 TEST(MochiDiscretization, ActiveBoundaryFaces3) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> active = {0, 1, 6, 7, 8};
-  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(tracesVec));
+  CActiveBoundaryFaces actBdFaces(mesh, active, MakeConstSpan(facesVec));
 
   EXPECT_FALSE(actBdFaces.empty());
   EXPECT_TRUE(isize(actBdFaces.ViewWeights()) == mesh->GetBoundaryMesh()->GetNumElements());
@@ -501,7 +501,7 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
   EXPECT_SPAN_EQ(ai, active);
 
   std::set<int> activeSet(active.begin(), active.end());
-  for (int i = 0; i < tracesVec.size(); ++i) {
+  for (int i = 0; i < facesVec.size(); ++i) {
     if (activeSet.count(i) == 1) {
       EXPECT_TRUE(actBdFaces.Contains(i));
     } else {
@@ -514,9 +514,9 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
   auto goldActiveNodes = CollectGoldNodesFromSelectedFaces(*mesh, active);
   CheckNodes(uniqueNodes, goldActiveNodes);
 
-  // Compare active samples in face order against interpolation in parent tet order.
+  // Compare active samples in face order against interpolation of the boundary face's nodes.
   auto const boundaryDisc =
-      CFemBoundaryDiscretization::Create(*mesh, ActorBoundaryElementType::P1Q6);
+      CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q6, *mesh->GetBoundaryMesh());
   ColumnVector<real> displacements(kSpaceDim3 * mesh->GetNumNodes());
   displacements.SetRandom(42, -0.1_r, 0.1_r);
   auto const u = Unflatten<Real3 const>(displacements.GetConstSpan());
@@ -532,7 +532,7 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
         MakeConstSpan(kFaceWeights));
     UpdateCollisionSamplePositionsFromNodeDisplacements<
         /*kUpdateOnlyActiveFaces*/ true,
-        CFemBoundaryDiscretization,
+        CFemSurfaceDiscretization,
         kSpaceDim3>(AsConstView(displacements), boundaryDisc, &sampledFaces, samples);
 
     int constexpr kNumQuads = std::decay_t<decltype(disc)>::ElementT::kNumQuadPoints;
@@ -540,19 +540,20 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
     ASSERT_EQ(kNumQuads * isize(kSampledFaces), isize(samples.activeIndices));
     for (int j = 0; j < isize(kSampledFaces); ++j) {
       int const face = kSampledFaces[j];
-      auto const& trace = disc.femElements[face];
-      auto const& tet = mesh->GetElementConnectivity()[mesh->GetBoundaryFaces()[face].element];
+      auto const& element = disc.femElements[face];
+      auto const& nodes = mesh->GetBoundaryFacesConnectivity()[face];
       for (int q = 0; q < kNumQuads; ++q) {
         int const sample = kNumQuads * face + q;
         EXPECT_EQ(sample, samples.activeIndices[kNumQuads * j + q]);
 
-        Real3 expected = trace.mapEvaluated[q];
-        for (int i = 0; i < isize(tet); ++i) {
-          expected += trace.GetBasisEvaluated()[q][i] * u[tet[i]];
+        Real3 expected = element.mapEvaluated[q];
+        for (int i = 0; i < isize(nodes); ++i) {
+          expected += element.kBasisEvaluated[q][i] * u[nodes[i]];
         }
         EXPECT_NEAR_EQ(expected, samples.positions[sample]);
         EXPECT_EQ(samples.positions[sample], samples.activePositions[kNumQuads * j + q]);
-        EXPECT_EQ(trace.quadWeights[q] * kFaceWeights[j], sampledFaces.ViewSampleWeights()[sample]);
+        EXPECT_EQ(
+            element.quadWeights[q] * kFaceWeights[j], sampledFaces.ViewSampleWeights()[sample]);
       }
     }
 
@@ -636,8 +637,8 @@ TEST(MochiDiscretization, SubsamplingPicksOnePerWindow) {
   auto const tetMesh = std::make_shared<TetrahedralMesh>(
       test::CreateMinimalTetMeshUnitGrid(Real3{1_r, 1_r, 1_r}, Int3{2, 2, 2}));
   TetrahedralMeshShape const tetShape(tetMesh);
-  auto const boundaryDisc =
-      CFemBoundaryDiscretization::Create(*tetMesh, ActorBoundaryElementType::P1Q1);
+  auto const boundaryDisc = CFemSurfaceDiscretization::Create(
+      ActorBoundaryElementType::P1Q1, *tetMesh->GetBoundaryMesh());
   int const numFaces = tetMesh->GetBoundaryMesh()->GetNumElements();
   int const numTets = tetMesh->GetNumElements();
 
@@ -678,72 +679,72 @@ TEST(MochiDiscretization, SubsamplingPicksOnePerWindow) {
 TEST(MochiDiscretization, ActiveUniqueNodes0) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> activeVols = {1, 4};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  DynamicArray<int> activeTraces = {0, 7, 8};
-  CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
+  DynamicArray<int> activeFaces = {0, 7, 8};
+  CActiveBoundaryFaces actBdFaces(mesh, activeFaces, MakeConstSpan(facesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
   auto nodes = actNodes.ViewIds();
 
-  auto goldActiveNodesTraces = CollectGoldNodesFromSelectedFaces(*mesh, activeTraces);
+  auto goldActiveNodesFaces = CollectGoldNodesFromSelectedFaces(*mesh, activeFaces);
   auto goldActiveNodesVols = CollectGoldNodesFromSelectedVolumes(*mesh, activeVols);
-  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesTraces);
+  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesFaces);
   CheckNodes(nodes, goldNodes);
 }
 
 TEST(MochiDiscretization, ActiveUniqueNodes1) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> activeVols = {};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  DynamicArray<int> activeTraces = {0, 7, 8};
-  CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
+  DynamicArray<int> activeFaces = {0, 7, 8};
+  CActiveBoundaryFaces actBdFaces(mesh, activeFaces, MakeConstSpan(facesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
   auto nodes = actNodes.ViewIds();
 
-  auto goldActiveNodesTraces = CollectGoldNodesFromSelectedFaces(*mesh, activeTraces);
+  auto goldActiveNodesFaces = CollectGoldNodesFromSelectedFaces(*mesh, activeFaces);
   auto goldActiveNodesVols = CollectGoldNodesFromSelectedVolumes(*mesh, activeVols);
-  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesTraces);
+  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesFaces);
   CheckNodes(nodes, goldNodes);
 }
 
 TEST(MochiDiscretization, ActiveUniqueNodes2) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> activeVols = {1, 4};
   CActiveVolumeElements actVolElems(mesh, activeVols);
 
-  DynamicArray<int> activeTraces = {};
-  CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
+  DynamicArray<int> activeFaces = {};
+  CActiveBoundaryFaces actBdFaces(mesh, activeFaces, MakeConstSpan(facesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
   auto nodes = actNodes.ViewIds();
 
-  auto goldActiveNodesTraces = CollectGoldNodesFromSelectedFaces(*mesh, activeTraces);
+  auto goldActiveNodesFaces = CollectGoldNodesFromSelectedFaces(*mesh, activeFaces);
   auto goldActiveNodesVols = CollectGoldNodesFromSelectedVolumes(*mesh, activeVols);
-  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesTraces);
+  auto goldNodes = MergeVectors(goldActiveNodesVols, goldActiveNodesFaces);
   CheckNodes(nodes, goldNodes);
 }
 
 TEST(MochiDiscretization, ActiveUniqueNodes3) {
   auto mesh =
       std::make_shared<TetrahedralMesh>(test::CreateMinimalTetMeshUnitCube(Real3{1_r, 1_r, 1_r}));
-  auto tracesVec = Trace::CreateBoundaryTraces(*mesh);
+  auto facesVec = Face::CreateElements(*mesh->GetBoundaryMesh());
 
   DynamicArray<int> activeVols = {};
   CActiveVolumeElements actVolElems(mesh, activeVols);
-  DynamicArray<int> activeTraces = {};
-  CActiveBoundaryFaces actBdFaces(mesh, activeTraces, MakeConstSpan(tracesVec));
+  DynamicArray<int> activeFaces = {};
+  CActiveBoundaryFaces actBdFaces(mesh, activeFaces, MakeConstSpan(facesVec));
 
   CActiveUniqueNodes actNodes(mesh, actVolElems, actBdFaces);
   auto nodes = actNodes.ViewIds();

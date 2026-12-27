@@ -145,9 +145,9 @@ struct CSdfMapping : std::unique_ptr<BaseMap>, NoCopy {};
  * @ref deformable::MakeBatchedAsyncContactOp).
  *
  * @note A contact element is an element of the contact integration discretization, e.g., a
- * boundary trace for soft actors, a surface triangle for shell actors, or a centerline segment for
- * rods using centerline contact. For soft actors, this discretization is not the same as the volume
- * discretization. Contact sample s is quadrature point s % numQuads of contact element
+ * boundary triangle for soft actors, a surface triangle for shell actors, or a centerline segment
+ * for rods using centerline contact. For soft actors, this discretization is not the same as the
+ * volume discretization. Contact sample s is quadrature point s % numQuads of contact element
  * s / numQuads.
  */
 struct CDeformableAsyncContactResponses : NoCopy {
@@ -235,10 +235,8 @@ struct CDeformableAsyncContactResponses : NoCopy {
   DynamicArray<ElementContactRange> _elementRanges;
 };
 
-using ContactDiscretizationReg = ecs::PartialRegistry<
-    CFemBoundaryDiscretization const,
-    CFemSurfaceDiscretization const,
-    CFemSegmentDiscretization const>;
+using ContactDiscretizationReg =
+    ecs::PartialRegistry<CFemSurfaceDiscretization const, CFemSegmentDiscretization const>;
 
 // Calls visit with the discretization whose quadrature points are the deformable's contact samples.
 // There is exactly one, and contact skins use the surface, even on rods.
@@ -246,13 +244,10 @@ template <typename Fn>
 decltype(auto)
 VisitContactDiscretization(ContactDiscretizationReg reg, entt::entity e, Fn&& visit) {
   MOCHI_ASSERT_VERBOSE(
-      (reg.all_of<CFemBoundaryDiscretization>(e) + reg.all_of<CFemSurfaceDiscretization>(e) +
-       reg.all_of<CFemSegmentDiscretization>(e)) == 1,
+      reg.all_of<CFemSurfaceDiscretization>(e) != reg.all_of<CFemSegmentDiscretization>(e),
       "Expected exactly one contact discretization.");
 
-  if (auto const* boundary = reg.try_get<CFemBoundaryDiscretization const>(e)) {
-    return visit(*boundary);
-  } else if (auto const* surface = reg.try_get<CFemSurfaceDiscretization const>(e)) {
+  if (auto const* surface = reg.try_get<CFemSurfaceDiscretization const>(e)) {
     return visit(*surface);
   } else {
     return visit(reg.get<CFemSegmentDiscretization const>(e));
@@ -1176,7 +1171,6 @@ void UpdateQuerySdfSurface(
 
 // Contact discretizations, and the tags of the deformable actors whose nodes have 3 displacements.
 using QueryContactSamplesReg = ecs::PartialRegistry<
-    CFemBoundaryDiscretization const,
     CFemSurfaceDiscretization const,
     CFemSegmentDiscretization const,
     TagSoftActor const,

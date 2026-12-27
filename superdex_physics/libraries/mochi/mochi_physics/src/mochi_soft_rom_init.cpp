@@ -488,9 +488,9 @@ static void InitializeHyperReductionIfApplicable(
             reg.emplace<CActiveVolumeElements>(e, CreateActiveVolumeElements(s, *tetMeshShape));
         MOCHI_ERROR_IF(activeVolElC.empty(), error, "Active volume elements must not be empty.");
 
-        auto const& femBoundaryDisc = ecs::Get<CFemBoundaryDiscretization>(reg, e);
+        auto const& femSurfaceDisc = ecs::Get<CFemSurfaceDiscretization>(reg, e);
         auto const& activeBoundaryFaces = reg.emplace<CActiveBoundaryFaces>(
-            e, CreateActiveBoundaryFaces(s, *tetMeshShape, femBoundaryDisc));
+            e, CreateActiveBoundaryFaces(s, *tetMeshShape, femSurfaceDisc));
 
         return std::make_pair(std::cref(activeVolElC), std::cref(activeBoundaryFaces));
       },

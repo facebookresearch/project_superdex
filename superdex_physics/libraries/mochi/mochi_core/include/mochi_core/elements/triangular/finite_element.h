@@ -52,9 +52,9 @@ class Pk2DElement final {
   /// @brief Tabulate the quadrature data of triangle @p elementIndex of @p mesh. The weights scale
   /// the reference rule to the triangle's area, @ref SimplicialMesh::GetElementMeasure.
   Pk2DElement(TriangularMesh const& mesh, int elementIndex)
-      : _nodes(Unflatten<Int3 const>(mesh.GetActiveNodesFlatConnectivity())[elementIndex]) {
+      : _nodes(mesh.GetElementConnectivity()[elementIndex]) {
     // Here we are using an isoparametric map
-    auto const nodesCrdsPhys = InterpolateInteriorNodes(mesh.GetActiveNodeCoordinates(), _nodes);
+    auto const nodesCrdsPhys = InterpolateInteriorNodes(mesh.GetNodeCoordinates(), _nodes);
     mapEvaluated = Dot(kBasisEvaluated, nodesCrdsPhys);
 
     // The weights of the reference rule sum to one half, the area of the reference triangle
@@ -128,12 +128,7 @@ class Pk2DElement final {
   static constexpr NdArray<real, kNumDofs, kSpaceDimParam> kNodesCrdsParam =
       PrecomputeNodesCrdsParam();
 
-  // Generic contact code uses the basis in Nodes() order, including on tetrahedral traces.
-  static constexpr auto const& GetNodeBasis() {
-    return kBasisEvaluated;
-  }
-
-  /// @brief Indices of the triangle's nodes into @ref SimplicialMesh::GetActiveNodeCoordinates.
+  /// @brief Indices of the triangle's nodes into @ref SimplicialMesh::GetNodeCoordinates.
   inline Int3 Nodes() const {
     return _nodes;
   }

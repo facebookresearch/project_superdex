@@ -194,7 +194,7 @@ static void WriteContactSkinCollidingJacobian(
     Span<int const> const dofs = elementColumns.ElementDofIndices(element);
     int const numDofs = isize(dofs);
     NdArray<int, ElementT::kNumNodes> const nodes = GetNodeInfo(femElements, sample);
-    NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(femElements, sample);
+    NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo<ElementT>(sample);
     Fill(MakeSpan(columnSums).subspan(0, numDofs), Vec4r{});
     for (int k = 0; k < ElementT::kNumNodes; ++k) {
       Span<Real3 const> const entries = skinningJacobian.Values(nodes[k]);
@@ -1675,8 +1675,8 @@ static void InitCollidingJacobians(
   // Schedule all deforming actors in parallel
   ScheduleForActorsWithCollJacs(
       sem,
-      "deformable::SetupCollidingJacobians<TagSoftActor, CFemBoundaryDiscretization>",
-      &deformable::SetupCollidingJacobians<TagSoftActor, CFemBoundaryDiscretization>,
+      "deformable::SetupCollidingJacobians<TagSoftActor, CFemSurfaceDiscretization>",
+      &deformable::SetupCollidingJacobians<TagSoftActor, CFemSurfaceDiscretization>,
       reg,
       collidingJacsStorage,
       descendants.softActors);
@@ -1715,15 +1715,8 @@ static void InitCollidingJacobians(
       descendants.softActors);
   ScheduleForActorsWithCollJacs(
       sem,
-      "articulated::compound::SetupCollidingJacobians<CFemBoundaryDiscretization>",
-      &articulated::compound::SetupCollidingJacobians<CFemBoundaryDiscretization>,
-      reg,
-      collidingJacsStorage,
-      descendants.compoundActors);
-  ScheduleForActorsWithCollJacs(
-      sem,
-      "articulated::compound::SetupCollidingJacobians<CFemSurfaceDiscretization>",
-      &articulated::compound::SetupCollidingJacobians<CFemSurfaceDiscretization>,
+      "articulated::compound::SetupCollidingJacobians",
+      &articulated::compound::SetupCollidingJacobians,
       reg,
       collidingJacsStorage,
       descendants.compoundActors);
@@ -1736,15 +1729,8 @@ static void InitCollidingJacobians(
       descendants.nestedSoftActors);
   ScheduleForActorsWithCollJacs(
       sem,
-      "blended::SetupCollidingJacobians<CFemBoundaryDiscretization>",
-      &blended::SetupCollidingJacobians<CFemBoundaryDiscretization>,
-      reg,
-      collidingJacsStorage,
-      descendants.blendedActors);
-  ScheduleForActorsWithCollJacs(
-      sem,
-      "blended::SetupCollidingJacobians<CFemSurfaceDiscretization>",
-      &blended::SetupCollidingJacobians<CFemSurfaceDiscretization>,
+      "blended::SetupCollidingJacobians",
+      &blended::SetupCollidingJacobians,
       reg,
       collidingJacsStorage,
       descendants.blendedActors);
@@ -3177,7 +3163,7 @@ static MOCHI_FORCE_INLINE void InterpolateCollisionSamples(
     int const elementIndex = kUpdateOnlyActiveFaces ? activeFaces[j] : j;
     ElementT const& element = elements[elementIndex];
     auto const nodes = element.Nodes();
-    auto const& basis = element.GetNodeBasis();
+    auto const& basis = ElementT::kBasisEvaluated;
     NdArray<Vec4r, kNumNodes> values MOCHI_NO_INIT;
     for (int i = 0; i < kNumNodes; ++i) {
       // A fourth field, if any, only affects the fourth lane, which no sample keeps
@@ -3294,8 +3280,6 @@ void mochi::UpdateCollisionSamplePositionsFromNodeDisplacements(
           discretization const&,                                                                   \
           CActiveBoundaryFaces const*,                                                             \
           ContactSamples&);
-MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(false, CFemBoundaryDiscretization, 3);
-MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(true, CFemBoundaryDiscretization, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(false, CFemSurfaceDiscretization, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(true, CFemSurfaceDiscretization, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(false, CFemSegmentDiscretization, 4);
@@ -3333,8 +3317,6 @@ void mochi::UpdateCollisionSamplePositions(
       dicretization const&,                                                                \
       CActiveBoundaryFaces const*,                                                         \
       CContactSamples<timeStep>&);
-MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemBoundaryDiscretization, TimeStep::Current, 3);
-MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemBoundaryDiscretization, TimeStep::StageStart, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSurfaceDiscretization, TimeStep::Current, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSurfaceDiscretization, TimeStep::StageStart, 3);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSegmentDiscretization, TimeStep::Current, 4);
@@ -3516,10 +3498,8 @@ void mochi::UpdateQueryContactSamples(
   MOCHI_ASSERT_VERBOSE(
       (reg.any_of<TagSoftActor, TagShellActor, TagSkinnedArticulatedActor, TagBlendedActor>(e)),
       "Only soft, shell, skinned articulated and blended actors have 3 displacements per node.");
-  VisitContactDiscretization(reg, e, [&](auto const& disc) {
-    InterpolateQuerySamples</*kNodeValuesArePositions=*/false, kSpaceDim3>(
-        disc, nodeValues, outQuery);
-  });
+  InterpolateQuerySamples</*kNodeValuesArePositions=*/false, kSpaceDim3>(
+      reg.get<CFemSurfaceDiscretization const>(e), nodeValues, outQuery);
 }
 
 namespace {
@@ -3705,17 +3685,19 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
       auto const weights = GetContactSampleWeights(reg, colliding);
       auto const* samplesStageStart =
           ecs::TryGet<CContactSamples<TimeStep::StageStart> const>(reg, colliding);
-      auto const* boundaryDiscretization =
-          ecs::TryGet<CFemBoundaryDiscretization const>(reg, colliding);
+
+      // Rod actors don't report triangles, even with a contact skin.
+      auto const isRodActor = ecs::Has<TagRodActor>(reg, colliding);
       auto const* surfaceDiscretization =
+          isRodActor ? nullptr : ecs::TryGet<CFemSurfaceDiscretization const>(reg, colliding);
+      auto const* rigidDiscretization =
           ecs::TryGet<CFemSurfaceDiscretizationLite const>(reg, colliding);
 
       // Fetch dtStage for velocity computation
       real const dtStage = intStateColliding.dtStage;
-      auto const isRodActor = ecs::Has<TagRodActor>(reg, colliding);
       MOCHI_ASSERT(
-          boundaryDiscretization || surfaceDiscretization || isRodActor,
-          "Colliding actor must have a boundary or surface discretization unless it is a rod actor");
+          surfaceDiscretization || rigidDiscretization || isRodActor,
+          "Colliding actor must have a surface discretization unless it is a rod actor");
       MOCHI_ASSERT(
           !outNodeForces || !isRodActor, "Node contact forces not supported for rod actors");
 
@@ -3738,38 +3720,22 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
             ToSimd(force), forceIsCollidingLocal ? jacCollidingFromWorld : jacColliderFromWorld));
 
         // Get the discretization info of the contact point (element, nodes and basis weights).
-        // Consider two cases: the discretization is made with trace elements of a volume
-        // discretization (e.g. for soft actors), or the discretization is made directly with a
-        // surface discretization (e.g. for rigid actors).
-        // Rod actors do not support these data, because they don't use a triangle-mesh
-        // discretization.
+        // Rigid actors only have the lite surface discretization. Rod actors report zeros.
         int elementIndex = {}; // Needed for CQueryContactPoints
         Int3 nodeIndices = {}; // Needed for CQueryNodeContactForces
         Real3 basisWeights = {}; // Needed for both
-        if (boundaryDiscretization) {
-          boundaryDiscretization->Visit([&](auto const& boundaryDiscretization) {
-            if (outQueryActiveContacts) {
-              using TraceElementT =
-                  typename std::decay_t<decltype(boundaryDiscretization)>::ElementT;
-              static int constexpr kNumQuadsPerFace = TraceElementT::kNumQuadPoints;
-              elementIndex = sampleIndex / kNumQuadsPerFace;
-            }
-            if (outNodeForces) {
-              nodeIndices = GetNodeInfo(MakeSpan(boundaryDiscretization.femElements), sampleIndex);
-            }
-            basisWeights = GetWeightInfo(MakeSpan(boundaryDiscretization.femElements), sampleIndex);
-          });
-        } else if (surfaceDiscretization) {
-          surfaceDiscretization->Visit([&](auto const& surfaceDiscretization) {
-            using FaceElementT = typename std::decay_t<decltype(surfaceDiscretization)>::ElementT;
-            static int constexpr kNumQuadsPerFace = FaceElementT::kNumQuadPoints;
-            elementIndex = sampleIndex / kNumQuadsPerFace;
-            if (outNodeForces) {
-              nodeIndices = surfaceDiscretization.connectivity[elementIndex];
-            }
-            int const quadPoint = sampleIndex % kNumQuadsPerFace;
-            basisWeights = FaceElementT::kBasisEvaluated[quadPoint];
-          });
+        auto const setTriangle = [&](auto const& disc) {
+          using ElementT = typename std::decay_t<decltype(disc)>::ElementT;
+          elementIndex = sampleIndex / ElementT::kNumQuadPoints;
+          basisWeights = GetWeightInfo<ElementT>(sampleIndex);
+          if (outNodeForces) {
+            nodeIndices = disc.GetElementNodes(elementIndex);
+          }
+        };
+        if (surfaceDiscretization) {
+          surfaceDiscretization->Visit(setTriangle);
+        } else if (rigidDiscretization) {
+          rigidDiscretization->Visit(setTriangle);
         }
 
         // Add to the query data
@@ -6039,19 +6005,16 @@ void mochi::UpdateStageStartDataPipeline(
   DynamicArray<entt::entity> scratch(&allocator);
   auto const work = SelectContactWork(reg, descendants, /*detectCollisions=*/false, scratch);
 
-  // Update stage-start contact samples of soft and compound actors (with a tet-mesh skin).
+  // Update stage-start contact samples of soft, shell and compound actors.
   // TODO: When the Newton solve starts at the stage-start state, the initial current contact
   // samples match the stage-start ones, so they could just be copied over.
-  std::array<Span<entt::entity const>, 2> softAndCompoundActors = {
-      work.softActors, work.compoundActors};
-  for (auto actors : softAndCompoundActors) {
+  std::array<Span<entt::entity const>, 3> surfaceActors = {
+      work.softActors, work.shellActors, work.compoundActors};
+  for (auto actors : surfaceActors) {
     ecs::ScheduleInvokeForEach(
         sem,
-        "UpdateCollisionSamplePositions<CFemBoundaryDiscretization,TimeStep::StageStart>",
-        UpdateCollisionSamplePositions<
-            CFemBoundaryDiscretization,
-            TimeStep::StageStart,
-            kSpaceDim3>,
+        "UpdateCollisionSamplePositions<CFemSurfaceDiscretization,TimeStep::StageStart>",
+        UpdateCollisionSamplePositions<CFemSurfaceDiscretization, TimeStep::StageStart, kSpaceDim3>,
         reg,
         actors);
   }
@@ -6070,17 +6033,6 @@ void mochi::UpdateStageStartDataPipeline(
         sem,
         "linear_contact_skin::UpdatePositionsAndSamples<TimeStep::StageStart>",
         linear_contact_skin::UpdatePositionsAndSamples<TimeStep::StageStart>,
-        reg,
-        actors);
-  }
-  // Update stage-start contact samples of shell and compound actors (with a tri-mesh skin).
-  std::array<Span<entt::entity const>, 2> shellAndCompoundActors = {
-      work.shellActors, work.compoundActors};
-  for (auto actors : shellAndCompoundActors) {
-    ecs::ScheduleInvokeForEach(
-        sem,
-        "UpdateCollisionSamplePositions<CFemSurfaceDiscretization,TimeStep::StageStart>",
-        UpdateCollisionSamplePositions<CFemSurfaceDiscretization, TimeStep::StageStart, kSpaceDim3>,
         reg,
         actors);
   }
@@ -6141,10 +6093,7 @@ static void SetupContactNormalsAndAnchorOffsets(
   }
 
   ecs::TryInvokeOnEntity(&linear_contact_skin::SetupActiveCollisionNormals<kIsSync>, reg, e);
-  ecs::TryInvokeOnEntity(
-      &deformable::SetupActiveCollisionNormals<kIsSync, CFemBoundaryDiscretization>, reg, e);
-  ecs::TryInvokeOnEntity(
-      &deformable::SetupActiveCollisionNormals<kIsSync, CFemSurfaceDiscretization>, reg, e);
+  ecs::TryInvokeOnEntity(&deformable::SetupActiveCollisionNormals<kIsSync>, reg, e);
   ecs::TryInvokeOnEntity(&rigid::SetupActiveCollisionNormals<kIsSync>, reg, e);
 
   if (elastoPlasticFriction) {
@@ -6347,10 +6296,6 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
     }
 
     [[maybe_unused]] bool const scheduled =
-        tryScheduleAfterSampleUpdate(
-            "UpdateCollisionSamplePositions<CFemBoundaryDiscretization>",
-            &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
-            e) ||
         tryScheduleAfterSampleUpdate(
             "UpdateContactSkinSamplePositions", &UpdateContactSkinSamplePositions<kTimeStep>, e) ||
         tryScheduleAfterSampleUpdate(

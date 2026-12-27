@@ -1360,16 +1360,8 @@ void mochi::InitRodActor(
   } else {
     // Centerline contact assembly uses rod segments as the assembly elements. The contact-skin
     // path uses the skinned-contact subsystem instead.
-    //
-    // L2G has fixed 2-node x kNumDofsPerNode stride, matching CFemSegmentDiscretization. The NBS
-    // uses the same segment element order, while sparse indices are computed against the actor's
-    // full rod-stencil sparsity.
-    auto const segmentConnectivity = shapePtr->GetElementConnectivity();
-    auto& contactL2g = reg.emplace<CContactLocal2GlobalMap>(e);
-    contactL2g.InitializeFromElementNodeConnectivity(segmentConnectivity, kNumDofsPerNode);
-    reg.emplace<CContactNodalBasedStructure>(
-        e,
-        NodalBasedStructure(GraphFromRangeOfRanges<int, int>(segmentConnectivity), nbs.GetNToN()));
+    deformable::EmplaceDirectContactAssembly(
+        reg, e, shapePtr->GetElementConnectivity(), kNumDofsPerNode, nbs.GetNToN());
   }
 
   // Assemble nodal lumped masses; just add these directly to the DResidual diagonal during

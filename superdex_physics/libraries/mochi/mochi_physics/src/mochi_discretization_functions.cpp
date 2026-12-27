@@ -46,16 +46,8 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CVisualMesh>(reg);
   ecs::RegisterComponent<CContactSkinMesh>(reg);
   ecs::RegisterComponent<CLocal2GlobalMap>(reg);
-  ecs::RegisterComponent<CBoundaryLocal2GlobalMap>(reg);
   ecs::RegisterComponent<CContactLocal2GlobalMap>(reg);
   ecs::RegisterComponent<CFemVolumeDiscretizationP1Q1>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q3>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q6>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q7>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q12>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q16>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretization>(reg);
   ecs::RegisterComponent<CFemSurfaceDiscretizationP1Q1>(reg);
   ecs::RegisterComponent<CFemSurfaceDiscretizationP1Q3>(reg);
   ecs::RegisterComponent<CFemSurfaceDiscretizationP1Q6>(reg);
@@ -376,13 +368,13 @@ CActiveVolumeElements mochi::CreateActiveVolumeElements(
 }
 
 /**************************************************************************
-Overload set for creating active BOUNDARY TRACES elements
+Overload set for creating active BOUNDARY faces
 */
 
 CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
     SampleMeshInitFromFile const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant) {
+    CFemSurfaceDiscretization const& boundaryDiscrVariant) {
   return boundaryDiscrVariant.Visit([&](auto& boundaryDiscr) -> auto {
     auto it = tetMeshShape.GetSampleMeshes().find(std::string(params.source));
     MOCHI_ASSERT(it != tetMeshShape.GetSampleMeshes().end(), "Could not find sample mesh");
@@ -402,7 +394,7 @@ CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
 CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
     SampleMeshInitRandomSampling const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant) {
+    CFemSurfaceDiscretization const& boundaryDiscrVariant) {
   return boundaryDiscrVariant.Visit([&](auto& boundaryDiscr) -> auto {
     auto const activeBoundaryFaceInds = PickOneIndexPerStep(
         isize(boundaryDiscr.femElements), params.stepSizeForBoundaryElementsSelection);
@@ -414,7 +406,7 @@ CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
 CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
     SampleMeshInitFromSpecificVolumeElements const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant) {
+    CFemSurfaceDiscretization const& boundaryDiscrVariant) {
   return boundaryDiscrVariant.Visit([&](auto& boundaryDiscr) -> auto {
     std::unordered_set<int> activeElementIndices(params.ids.begin(), params.ids.end());
     std::vector<int> activeBoundaryFaceIndices;
@@ -489,7 +481,7 @@ CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
 CActiveBoundaryFaces mochi::CreateActiveBoundaryFaces(
     BoundarySubsamplingParams const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant) {
+    CFemSurfaceDiscretization const& boundaryDiscrVariant) {
   return boundaryDiscrVariant.Visit([&](auto const& boundaryDiscr) -> auto {
     auto const& boundaryMesh = *tetMeshShape.GetMesh()->GetBoundaryMesh();
     MOCHI_ASSERT(

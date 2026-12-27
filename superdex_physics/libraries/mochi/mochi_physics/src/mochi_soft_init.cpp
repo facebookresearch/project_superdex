@@ -29,7 +29,6 @@
 #include "mochi_simulation.h"
 #include "mochi_snle.h"
 
-#include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/geometry/deep_flow_map.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/tetrahedral_map.h>
@@ -42,7 +41,6 @@
 #include <mochi_physics/mochi_physics_experimental.h>
 
 #include <memory>
-#include <utility>
 
 #include <entt/entity/view.hpp>
 
@@ -379,32 +377,22 @@ void mochi::InitSoftActor(
     EmplaceSoftActorRigidPivotAndRecentering(reg, e, actorTetMesh, femVolDisc);
   }
 
+  TriangularMesh const& contactMesh =
+      params.useContactSkin ? *shapePtr->GetContactSkin() : *actorTetMesh.GetBoundaryMesh();
+  auto const& contactDisc = reg.emplace<CFemSurfaceDiscretization>(
+      e, CFemSurfaceDiscretization::Create(params.boundaryElementType, contactMesh));
+
   if (params.useContactSkin) {
-    auto const& contactSkin = *shapePtr->GetContactSkin();
-    auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
-        e, CFemSurfaceDiscretization::Create(params.boundaryElementType, contactSkin));
-    reg.emplace<CFemSurfaceDiscretizationLite>(
-        e, CFemSurfaceDiscretizationLite::Create(params.boundaryElementType, contactSkin));
     linear_contact_skin::EmplaceComponents(
         reg,
         e,
-        surfaceDisc,
-        contactSkin,
+        contactDisc,
+        contactMesh,
         *shapePtr->GetContactSkinEmbedding(),
         actorTetMesh.GetNodeCoordinates());
   } else {
-    auto const& boundaryDisc = reg.emplace<CFemBoundaryDiscretization>(
-        e, CFemBoundaryDiscretization::Create(actorTetMesh, params.boundaryElementType));
-
-    boundaryDisc.Visit([&](auto const& disc) {
-      BoundaryAssemblyData bdData(
-          MakeConstSpan(disc.femElements),
-          actorTetMesh.GetElementConnectivity(),
-          nbs.GetNToN(),
-          /*numFields*/ kSpaceDim3);
-      reg.emplace<CBoundaryNodalBasedStructure>(e, std::move(bdData.nbs));
-      reg.emplace<CBoundaryLocal2GlobalMap>(e, std::move(bdData.l2g));
-    });
+    deformable::EmplaceDirectContactAssembly(
+        reg, e, contactMesh.GetElementConnectivity(), kSpaceDim3, nbs.GetNToN());
   }
 
   EmplaceSoftActorContact(reg, e, params, experimentalParams, useContact, shapePtr, error, flow);

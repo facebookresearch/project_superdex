@@ -17,7 +17,6 @@
 #pragma once
 
 #include <mochi_core/contact/contact_utils.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/linear_algebra/krylov_interop.h>
 #include <mochi_core/linear_algebra/matrix.h>
@@ -465,7 +464,7 @@ class DMapQuad final : public DMapImpl {
       for (int i = 0, j = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1);
            i < outJacY.nContacts;
            i++, l += dl) {
-        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(_femElements, indsY[i]);
+        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo<ElementT>(indsY[i]);
         weightedJacX = weights[0] * jacX.Jac(indsX[j++]);
         for (int k = 1; k < ElementT::kNumNodes; k++, j++) {
           weightedJacX += weights[k] * jacX.Jac(indsX[j]);
@@ -479,7 +478,7 @@ class DMapQuad final : public DMapImpl {
       // Each point's columns are the product scaled by its weight.
       Matrix<real, 3> const jacProduct = AsMatrixView(_toColliderJacs[0]) * jacX.Jac(0);
       for (int i = 0; i < outJacY.nContacts; i++) {
-        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(_femElements, indsY[i]);
+        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo<ElementT>(indsY[i]);
         auto jacY = outJacY.Jac(i);
         for (int k = 0; k < ElementT::kNumNodes; k++) {
           jacY.MiddleCols(k * nDoFsX, nDoFsX) = weights[k] * jacProduct;
@@ -492,7 +491,7 @@ class DMapQuad final : public DMapImpl {
       for (int i = 0, j = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1);
            i < outJacY.nContacts;
            i++, l += dl) {
-        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(_femElements, indsY[i]);
+        NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo<ElementT>(indsY[i]);
         VMatrix3x3r const toColliderT = Transpose3x3(_toColliderJacs[l]);
         auto jacY = outJacY.Jac(i);
         for (int k = 0, dst = 0; k < ElementT::kNumNodes; k++, j++, dst += nDoFsX) {

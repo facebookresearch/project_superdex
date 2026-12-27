@@ -117,7 +117,7 @@ struct CArticulatedSkinnedTransforms : public NoCopy {
  * Component storing the contact samples of an articulated skin as weighted homogeneous points in
  * the local frames of their skinning bones. For each contact sample and each bone of the sample's
  * partition, point = [rho; s] = sum_k N_k w_k [P x_k; 1], where k spans the nodes of the sample,
- * N_k are the quadrature weights, w_k are the bone's skinning weights at the nodes, P is the
+ * N_k are the basis weights, w_k are the bone's skinning weights at the nodes, P is the
  * bone's pre-transform, and x_k are the rest positions of the nodes. rho is the weighted lever arm
  * about the link origin, and s the total weight.
  *
@@ -364,8 +364,7 @@ void InitSkinnedMesh(
     std::shared_ptr<Shape const> shape,
     Error& error);
 
-// Emplace the boundary (tetrahedral skins) or surface (triangle skins) discretization of a skinned
-// mesh, and its active faces when subsampling.
+// Emplace the surface discretization of a skinned mesh, and its active faces when subsampling.
 void InitDiscretizationSkinMesh(
     entt::registry& reg,
     entt::entity e,
@@ -374,8 +373,8 @@ void InitDiscretizationSkinMesh(
     ActorBoundaryElementType elementType,
     Error& error);
 
-// Emplace data to process a colliding skinned mesh, whose boundary or surface discretization must
-// already be emplaced.
+// Emplace data to process a colliding skinned mesh, whose surface discretization must already be
+// emplaced.
 void InitCollidingSkinMesh(
     entt::registry& reg,
     entt::entity e,

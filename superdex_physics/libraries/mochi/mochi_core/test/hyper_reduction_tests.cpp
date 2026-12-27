@@ -15,7 +15,7 @@
  */
 
 #include <mochi_core/element_operations/element_assembler.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/array_utils.h>
@@ -30,30 +30,20 @@
 
 using namespace mochi;
 
-using BoundaryEleT = tetrahedral::Pk3DElementTrace<1, 6>;
-
-// Minimal assembler "shape" type: every discretization in these tests assembles into the parent
-// tet's 4 nodes x 3 fields (L2G stride 12), so a single 4-node/3-field shape drives the batched
-// assembler. The objective-only op below ignores the displacement, so only kNumDofs/kSpaceDim
-// matter.
-struct Q1ShapeElement {
-  static constexpr int kNumDofs = 4;
-  static constexpr int kSpaceDim = 3;
-};
+using BoundaryEleT = triangular::Pk2DElement<1, 6>;
 
 constexpr int kBatchSize = kDefaultFemBatchSize;
 
 // Batched objective-only op integrating the constant 1 over each element (i.e. its measure),
 // accumulating per batch lane into the batched energy. Drives the FEM assembler.
-template <typename ElementT>
-auto MakeOneBatchedObjOp(Span<ElementT const> elements) {
+static auto MakeOneBatchedObjOp(Span<BoundaryEleT const> elements) {
   return [elements](
              NdArray<int, kBatchSize> const& batchElemIndices,
              Span<int const> /*indicesFlat*/,
-             fem::BatchElementVector<kBatchSize, Q1ShapeElement> const& /*disp*/,
+             fem::BatchElementVector<kBatchSize, BoundaryEleT> const& /*disp*/,
              BatchDouble<kBatchSize>* outEnergy,
-             fem::BatchElementVector<kBatchSize, Q1ShapeElement>* /*outRes*/,
-             fem::BatchElementMatrix<kBatchSize, Q1ShapeElement>* /*outDRes*/,
+             fem::BatchElementVector<kBatchSize, BoundaryEleT>* /*outRes*/,
+             fem::BatchElementMatrix<kBatchSize, BoundaryEleT>* /*outDRes*/,
              bool /*projectPsd*/) -> bool {
     if (outEnergy == nullptr) {
       return false;
@@ -99,7 +89,10 @@ TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
   real scaleZ = 2.5_r;
   Real3 scale = Real3{scaleX, scaleY, scaleZ};
   TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitCube(scale);
-  NodalBasedStructure volumeNbs(mesh.GetElementConnectivity());
+  auto const& bdMesh = *mesh.GetBoundaryMesh();
+  NodalBasedStructure const nbs(bdMesh.GetElementConnectivity());
+  Local2GlobalMap l2g;
+  l2g.InitializeFromMesh(&bdMesh, 3);
 
   TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
 
@@ -111,61 +104,52 @@ TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
   double resultB2 = 0.0;
   AssemblyParams params{.assemObj = true, .assemRes = false, .assemDRes = false};
   {
-    auto bdTraces = BoundaryEleT::CreateBoundaryTraces(mesh);
-
-    // Build boundary-face L2G and NBS
-    BoundaryAssemblyData bdData(
-        MakeConstSpan(bdTraces), mesh.GetElementConnectivity(), volumeNbs.GetNToN(), 3);
+    auto bdFaces = BoundaryEleT::CreateElements(bdMesh);
 
     // Shuffle all boundary face indices to test order-independence and subset filtering
-    DynamicArray<int> allBdFaceIndices(bdTraces.size());
+    DynamicArray<int> allBdFaceIndices(bdFaces.size());
     std::iota(allBdFaceIndices.begin(), allBdFaceIndices.end(), 0);
     auto rng = RandomGenerator(42);
     std::shuffle(allBdFaceIndices.begin(), allBdFaceIndices.end(), rng);
-    DynamicArray<bool> isAllBdFaceActive(bdTraces.size(), true);
+    DynamicArray<bool> isAllBdFaceActive(bdFaces.size(), true);
 
-    AssembleObjResDRes<Q1ShapeElement, 3, kBatchSize>(
-        bdData.l2g,
-        bdData.nbs,
-        MakeOneBatchedObjOp<BoundaryEleT>(bdTraces),
+    AssembleObjResDRes<BoundaryEleT, 3, kBatchSize>(
+        l2g,
+        nbs,
+        MakeOneBatchedObjOp(bdFaces),
         zerosFull,
         AssemblyResults<real>{.outObj = &resultA1, .outRes = {}, .outDRes = {}, .params = params},
         AssemblyActiveSubset{allBdFaceIndices, isAllBdFaceActive});
 
     // do it manually now
-    for (auto const& trace : bdTraces) {
-      resultA2 += Sum(trace.quadWeights);
+    for (auto const& face : bdFaces) {
+      resultA2 += Sum(face.quadWeights);
     }
   }
 
   {
-    auto bdTraces = BoundaryEleT::CreateBoundaryTraces(mesh);
+    auto bdFaces = BoundaryEleT::CreateElements(bdMesh);
 
-    DynamicArray<int> activeTraceIndex{1};
-
-    // Build boundary-face L2G and NBS
-    BoundaryAssemblyData bdData(
-        MakeConstSpan(bdTraces), mesh.GetElementConnectivity(), volumeNbs.GetNToN(), 3);
+    DynamicArray<int> activeFaceIndex{1};
 
     // Active subset: boundary face indices
-    DynamicArray<bool> isActiveTrace(bdTraces.size(), false);
-    for (int i : activeTraceIndex) {
-      isActiveTrace[i] = true;
+    DynamicArray<bool> isActiveFace(bdFaces.size(), false);
+    for (int i : activeFaceIndex) {
+      isActiveFace[i] = true;
     }
 
-    auto const& bdMesh = *mesh.GetBoundaryMesh();
-    auto const faceW = ComputeSampleMeshWeights(bdMesh, activeTraceIndex);
-    bdTraces[activeTraceIndex[0]].quadWeights *= faceW[0];
+    auto const faceW = ComputeSampleMeshWeights(bdMesh, activeFaceIndex);
+    bdFaces[activeFaceIndex[0]].quadWeights *= faceW[0];
 
-    AssembleObjResDRes<Q1ShapeElement, 3, kBatchSize>(
-        bdData.l2g,
-        bdData.nbs,
-        MakeOneBatchedObjOp<BoundaryEleT>(bdTraces),
+    AssembleObjResDRes<BoundaryEleT, 3, kBatchSize>(
+        l2g,
+        nbs,
+        MakeOneBatchedObjOp(bdFaces),
         zerosFull,
         AssemblyResults<real>{.outObj = &resultB1, .outRes = {}, .outDRes = {}, .params = params},
-        AssemblyActiveSubset{activeTraceIndex, isActiveTrace});
+        AssemblyActiveSubset{activeFaceIndex, isActiveFace});
 
-    resultB2 = Sum(bdTraces[activeTraceIndex[0]].quadWeights);
+    resultB2 = Sum(bdFaces[activeFaceIndex[0]].quadWeights);
   }
 
   EXPECT_NEAR(resultA1, resultA2, 1E-4_r);

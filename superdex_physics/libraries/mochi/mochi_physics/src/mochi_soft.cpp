@@ -425,9 +425,9 @@ void mochi::soft::AssembleAsyncContact(
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CTimeIntegratorState const& intState,
     ContactAssemblyReg reg,
-    CFemBoundaryDiscretization const& femBoundaryDisc,
-    CBoundaryLocal2GlobalMap const& bdL2g,
-    CBoundaryNodalBasedStructure const& bdNbs,
+    CFemSurfaceDiscretization const& femSurfaceDisc,
+    CContactLocal2GlobalMap const& contactL2g,
+    CContactNodalBasedStructure const& contactNbs,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CRomProjectionStrategy const* romProjectionStrategy,
@@ -459,7 +459,7 @@ void mochi::soft::AssembleAsyncContact(
       e,
       simParams.value,
       queryActiveContacts,
-      femBoundaryDisc,
+      femSurfaceDisc,
       collisions,
       intState,
       rootTransform,
@@ -472,16 +472,13 @@ void mochi::soft::AssembleAsyncContact(
     return;
   }
 
-  // TODO[T162644296] - This function assembles values for all 4 nodes of each boundary
-  // tetrahedron. The internal node will have zero contribution. Instead, it should only compute
-  // the 3 boundary terms, and it should only write those to the residual/dresidual.
   AssemblyResults<real> results{
       .outObj = &outActorSnle.objective,
       .outRes = AsView(outActorSnle.fullResidual),
       .outDRes = AsView(outActorSnle.fullDResidual),
       .params = params};
 
-  femBoundaryDisc.Visit([&](auto const& disc) {
+  femSurfaceDisc.Visit([&](auto const& disc) {
     using DiscT = std::decay_t<decltype(disc)>;
     using ElementT = typename DiscT::ElementT;
 
@@ -489,8 +486,8 @@ void mochi::soft::AssembleAsyncContact(
     Span<real const> bdFaceWeights =
         activeBoundaryFaces ? activeBoundaryFaces->ViewWeights() : Span<real const>{};
     AssembleObjResDRes<ElementT>(
-        bdL2g,
-        bdNbs,
+        contactL2g,
+        contactNbs,
         deformable::MakeBatchedAsyncContactOp(
             elements, MakeConstSpan(collisions), outContacts, bdFaceWeights),
         results,
@@ -499,8 +496,8 @@ void mochi::soft::AssembleAsyncContact(
     // non-potential residual, which is assembled in reduced DoFs.
     if (!isRom) {
       deformable::AssembleContactNonPotentialTerms<ElementT>(
-          bdL2g,
-          bdNbs,
+          contactL2g,
+          contactNbs,
           elements,
           MakeConstSpan(collisions),
           outContacts,
@@ -511,7 +508,7 @@ void mochi::soft::AssembleAsyncContact(
           romJacobian && romJacobian->TryGet<rom::CRomJacobian::DenseT>(),
           "Expected dense ROM Jacobian.");
       deformable::AssembleAndProjectContactNonPotentialTerms<ElementT>(
-          bdL2g,
+          contactL2g,
           elements,
           MakeConstSpan(collisions),
           outContacts,

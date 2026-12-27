@@ -110,22 +110,22 @@ Overload set for creating active BOUNDARY faces
 CActiveBoundaryFaces CreateActiveBoundaryFaces(
     experimental::SampleMeshInitFromFile const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant);
+    CFemSurfaceDiscretization const& boundaryDiscrVariant);
 
 CActiveBoundaryFaces CreateActiveBoundaryFaces(
     experimental::SampleMeshInitRandomSampling const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant);
+    CFemSurfaceDiscretization const& boundaryDiscrVariant);
 
 CActiveBoundaryFaces CreateActiveBoundaryFaces(
     experimental::SampleMeshInitFromSpecificVolumeElements const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant);
+    CFemSurfaceDiscretization const& boundaryDiscrVariant);
 
 CActiveBoundaryFaces CreateActiveBoundaryFaces(
     BoundarySubsamplingParams const& params,
     TetrahedralMeshShape const& tetMeshShape,
-    CFemBoundaryDiscretization const& boundaryDiscrVariant);
+    CFemSurfaceDiscretization const& boundaryDiscrVariant);
 
 CActiveBoundaryFaces CreateActiveBoundaryFaces(
     BoundarySubsamplingParams const& params,

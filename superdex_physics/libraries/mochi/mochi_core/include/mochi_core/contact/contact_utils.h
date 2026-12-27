@@ -2677,13 +2677,10 @@ inline void FindPointContactsParallel(
 
 // Helper function to get node weights of a boundary discretization sample
 template <typename ElementT>
-inline NdArray<real, ElementT::kNumNodes> GetWeightInfo(
-    Span<ElementT const> femElements,
-    int sampleIndex) {
-  static_assert(ElementT::kNumDofs == 4 || ElementT::kNumDofs == 3 || ElementT::kNumDofs == 2);
+inline NdArray<real, ElementT::kNumNodes> GetWeightInfo(int sampleIndex) {
+  static_assert(ElementT::kNumDofs == ElementT::kNumNodes);
 
-  int constexpr kNumQuads = ElementT::kNumQuadPoints;
-  return femElements[sampleIndex / kNumQuads].GetNodeBasis()[sampleIndex % kNumQuads];
+  return ElementT::kBasisEvaluated[sampleIndex % ElementT::kNumQuadPoints];
 }
 
 // Helper function to get node indices of a boundary discretization sample
@@ -2691,15 +2688,7 @@ template <typename ElementT>
 inline NdArray<int, ElementT::kNumNodes> GetNodeInfo(
     Span<ElementT const> femElements,
     int sampleIndex) {
-  static_assert(ElementT::kNumDofs == 4 || ElementT::kNumDofs == 3 || ElementT::kNumDofs == 2);
-
-  // Determine element
-  static int constexpr kNumQuads = ElementT::kNumQuadPoints;
-  int const boundaryElementIndex = sampleIndex / kNumQuads;
-  auto const& element = femElements[boundaryElementIndex];
-
-  // Get node indices
-  return element.Nodes();
+  return femElements[sampleIndex / ElementT::kNumQuadPoints].Nodes();
 }
 
 } // namespace mochi

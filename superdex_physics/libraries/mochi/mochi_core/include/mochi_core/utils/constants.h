@@ -109,9 +109,6 @@ static constexpr NdArray<real, 3, 3, 3, 3> kIouterI = IouterI();
 
 // Indices of face nodes within a parent tetrahedron. Note that 3-faceNum is excluded from each set
 // and the winding order ensures outward normals.
-// This ordering is used in two different processes:
-// - Create a boundary discretization of a finite-element tetrahedral mesh.
-// - Extract a triangle mesh from a tetrahedral mesh.
 struct TetFaces {
   static constexpr NdArray<int, 4, 3> kIndices = {
       Int3{0, 2, 1},

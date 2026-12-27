@@ -19,7 +19,7 @@
 #include <mochi_core/element_operations/fem_stress.h>
 #include <mochi_core/element_operations/fem_traction.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/materials/material_params.h>
@@ -57,20 +57,7 @@ constexpr real kEnergyResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1.5e-5_r;
 constexpr real kDResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1e-3_r;
 using VolumeElementLow = tetrahedral::Pk3DElement<1, 1>;
 using VolumeElementHigh = tetrahedral::Pk3DElement<1, 4>;
-using ElementTraceT = tetrahedral::Pk3DElementTrace<1, 3>;
-
-template <class T>
-DynamicArray<T> MergeVectorsIntoNewOne(DynamicArray<T> const& a, DynamicArray<T> const& b) {
-  DynamicArray<T> r;
-  r.reserve(a.size() + b.size());
-  for (T v : a) {
-    r.push_back(v);
-  }
-  for (T v : b) {
-    r.push_back(v);
-  }
-  return r;
-}
+using FaceElement = triangular::Pk2DElement<1, 3>;
 
 TetrahedralMesh LoadMeshFromAsset(std::string const& meshFilePath) {
   // Create a MochiPhysics instance just so it can load the mesh for us.
@@ -100,7 +87,7 @@ auto CreateFemDiscretizations(TetrahedralMesh const& tetMesh) {
 }
 
 struct SpecificElements {
-  DynamicArray<int> activeBdTraceIndices;
+  DynamicArray<int> activeBdFaceIndices;
   DynamicArray<int> selectedVolumeElements;
 };
 
@@ -140,18 +127,6 @@ void RemoveDuplicates(DynamicArray<T>& v) {
   auto rng = RandomGenerator(42);
   std::shuffle(v.begin(), v.end(), rng);
 }
-
-template <typename ElementTraceT>
-DynamicArray<int> MapBdTraceIndicesToVolumeElements(
-    std::vector<ElementTraceT> const& elementsTraces,
-    DynamicArray<int> const& bdTraceIndices) {
-  DynamicArray<int> result;
-  result.reserve(bdTraceIndices.size());
-  for (auto ti : bdTraceIndices) {
-    result.push_back(elementsTraces[ti].GetElementIndex());
-  }
-  return result;
-};
 
 // Evaluates a batched element op for a single element (all lanes set to elemIndex). This builds an
 // independently scattered reference from the same batched kernels that drive the assembler, so the
@@ -247,8 +222,9 @@ void TestImpl(
 
   auto [femLowVolDisc, femHighVolDisc] = CreateFemDiscretizations(tetMesh);
 
-  auto const elementsTraces = ElementTraceT::CreateBoundaryTraces(tetMesh);
-  auto const normals = tetMesh.GetBoundaryMesh()->GetElementNormals();
+  auto const& boundaryMesh = *tetMesh.GetBoundaryMesh();
+  auto const faces = FaceElement::CreateElements(boundaryMesh);
+  auto const normals = boundaryMesh.GetElementNormals();
 
   NodalBasedStructure nbs(tetMesh.GetElementConnectivity());
 
@@ -270,13 +246,13 @@ void TestImpl(
 
   // Batched element operations, used to drive the FEM assembler. Both volume terms assemble into
   // the parent tet's 4 nodes, so the low-order element drives the assembler; the boundary traction
-  // assembles through the trace element (also 4 parent nodes).
+  // assembles into the 3 nodes of each boundary face.
   using V = BatchReal<kBatchSize>;
   using Vd = BatchDouble<kBatchSize>;
   fem::BatchElementVector<kBatchSize, VolumeElementLow> const stageStartDispl{};
   auto const lowElems = MakeConstSpan(femLowVolDisc);
   auto const highElems = MakeConstSpan(femHighVolDisc);
-  auto const traceElems = MakeConstSpan(elementsTraces);
+  auto const faceElems = MakeConstSpan(faces);
 
   auto const lame = materials::BuildBatchParams<kBatchSize>(materialParams);
   auto batchedConstitutive =
@@ -321,8 +297,8 @@ void TestImpl(
   auto tractionOp = [&](NdArray<int, kBatchSize> const& batchElemIndices,
                         Span<int const> /*indicesFlat*/,
                         Vd* outEnergy,
-                        fem::BatchElementVector<kBatchSize, ElementTraceT>* outRes,
-                        fem::BatchElementMatrix<kBatchSize, ElementTraceT>* outDRes,
+                        fem::BatchElementVector<kBatchSize, FaceElement>* outRes,
+                        fem::BatchElementMatrix<kBatchSize, FaceElement>* outDRes,
                         bool /*projectPsd*/) -> bool {
     // Deterministic force/tangent. This test validates active-subset scatter, not traction physics.
     auto batchedTraction = [normals](
@@ -332,6 +308,7 @@ void TestImpl(
                                BatchReal3<kBatchSize>* cbForce,
                                BatchReal3x3<kBatchSize>* cbDForce,
                                NdArray<bool, kBatchSize>& hasForce) {
+      real const scale = static_cast<real>(q + 1); // Tells the nodes of a face apart.
       double energy[Vd::kSize]{};
       real sx[V::kSize]{};
       real sy[V::kSize]{};
@@ -340,9 +317,9 @@ void TestImpl(
         hasForce[b] = true;
         auto const& normal = normals[eleIndices[b]];
         energy[b] = static_cast<double>(eleIndices[b]) + static_cast<double>(q) * 0.25;
-        sx[b] = normal[0];
-        sy[b] = normal[1];
-        sz[b] = normal[2];
+        sx[b] = scale * normal[0];
+        sy[b] = scale * normal[1];
+        sz[b] = scale * normal[2];
       }
       if (cbEnergy) {
         *cbEnergy = Load<Vd>(energy);
@@ -354,14 +331,14 @@ void TestImpl(
       }
       if (cbDForce) {
         V const zero{0_r};
-        V const stiffness{0.25_r};
-        (*cbDForce)[0] = {stiffness, zero, zero};
+        V const stiffness{0.25_r * scale};
+        (*cbDForce)[0] = {stiffness, stiffness, zero}; // Not symmetric.
         (*cbDForce)[1] = {zero, stiffness, zero};
         (*cbDForce)[2] = {zero, zero, stiffness};
       }
     };
-    return fem::TractionWork<kBatchSize, ElementTraceT, kNumFields>(
-        batchElemIndices, traceElems, outEnergy, outRes, outDRes, batchedTraction);
+    return fem::TractionWork<kBatchSize, FaceElement, kNumFields>(
+        batchElemIndices, faceElems, outEnergy, outRes, outDRes, batchedTraction);
   };
 
   // Create a task scheduler and bind it to this thread
@@ -373,18 +350,18 @@ void TestImpl(
   //
   // ************************************************************************
 
-  DynamicArray<int> activeBdTraceIndices;
+  DynamicArray<int> activeBdFaceIndices;
   DynamicArray<int> activeVolumeElements;
   if (specificIds) {
-    activeBdTraceIndices = specificIds.value().activeBdTraceIndices;
+    activeBdFaceIndices = specificIds.value().activeBdFaceIndices;
     activeVolumeElements = specificIds.value().selectedVolumeElements;
 
   } else {
-    // collect the subset of elements traces
-    int const stepSizeForBoundaryTracesSelection = stepSz.value().bdSampleStepSize;
+    // collect the subset of boundary faces
+    int const stepSizeForBoundaryFacesSelection = stepSz.value().bdSampleStepSize;
     int const numBdFaces = tetMesh.GetNumBoundaryFaces();
-    for (int i = 0; i < numBdFaces; i += stepSizeForBoundaryTracesSelection) {
-      activeBdTraceIndices.emplace_back(i);
+    for (int i = 0; i < numBdFaces; i += stepSizeForBoundaryFacesSelection) {
+      activeBdFaceIndices.emplace_back(i);
     }
 
     // collect the subset of tet vol elements
@@ -394,12 +371,12 @@ void TestImpl(
       activeVolumeElements.emplace_back(i);
     }
   }
-  RemoveDuplicates(activeBdTraceIndices);
+  RemoveDuplicates(activeBdFaceIndices);
   RemoveDuplicates(activeVolumeElements);
 
   // check the inputs are admissible for the given discretization
-  auto maxBdIndex = std::ranges::max_element(activeBdTraceIndices);
-  if (maxBdIndex != activeBdTraceIndices.end()) {
+  auto maxBdIndex = std::ranges::max_element(activeBdFaceIndices);
+  if (maxBdIndex != activeBdFaceIndices.end()) {
     MOCHI_ASSERT(*maxBdIndex < tetMesh.GetNumBoundaryFaces());
   }
   auto maxInnIndex = std::ranges::max_element(activeVolumeElements);
@@ -407,27 +384,24 @@ void TestImpl(
     MOCHI_ASSERT(*maxInnIndex < tetMesh.GetNumElements());
   }
 
-  auto activeBdElements = MapBdTraceIndicesToVolumeElements(elementsTraces, activeBdTraceIndices);
-  RemoveDuplicates(activeBdElements);
-  auto allActiveVolElements = MergeVectorsIntoNewOne(activeBdElements, activeVolumeElements);
-  RemoveDuplicates(allActiveVolElements);
-
   int const numTotalElements = tetMesh.GetNumElements();
   DynamicArray<bool> isActiveVolElement;
-  if (!allActiveVolElements.empty()) {
+  if (!activeVolumeElements.empty()) {
     isActiveVolElement.resize(numTotalElements, false);
-    for (int e : allActiveVolElements) {
+    for (int e : activeVolumeElements) {
       isActiveVolElement[e] = true;
     }
   }
 
   // Build boundary-face L2G, NBS, and active bitmap for traction assembly
-  BoundaryAssemblyData bdData(
-      MakeConstSpan(elementsTraces), tetMesh.GetElementConnectivity(), nbs.GetNToN(), kNumFields);
+  Local2GlobalMap l2gFaces;
+  l2gFaces.InitializeFromMesh(&boundaryMesh, kNumFields);
+  NodalBasedStructure const nbsFaces(
+      GraphFromRangeOfRanges<int, int>(boundaryMesh.GetElementConnectivity()), nbs.GetNToN());
 
-  DynamicArray<bool> isActiveBdTrace(elementsTraces.size(), false);
-  for (int i : activeBdTraceIndices) {
-    isActiveBdTrace[i] = true;
+  DynamicArray<bool> isActiveBdFace(faces.size(), false);
+  for (int i : activeBdFaceIndices) {
+    isActiveBdFace[i] = true;
   }
 
   if (doGravity || doStress) {
@@ -448,14 +422,14 @@ void TestImpl(
             .outRes = AsView(assembledResidualStressGravity),
             .outDRes = AsView(dres),
             .params = params},
-        AssemblyActiveSubset{allActiveVolElements, isActiveVolElement});
+        AssemblyActiveSubset{activeVolumeElements, isActiveVolElement});
 
     // Compare against a hand-scattered reference for exactly the active volume subset.
     auto refResidualStressGravity = ColumnVector<real>::Zero(numGlobalDofs);
     auto refDResStressGravity = Matrix<real>::Zero(numGlobalDofs, numGlobalDofs);
     double refEnergyStressGravity = 0.0;
     constexpr int kVolumeDof = VolumeElementLow::kNumDofs * kNumFields;
-    for (int e : allActiveVolElements) {
+    for (int e : activeVolumeElements) {
       auto globalIndices = l2gTetra.GetGlobalIndices(e);
       auto const elementEval =
           EvalElementViaBatched<VolumeElementLow>(volumeOp, e, globalIndices, sol, assemVolumeDRes);
@@ -489,27 +463,34 @@ void TestImpl(
     dres.SetZero();
     AssemblyParams params{
         .assemObj = kAssemObj, .assemRes = kAssemRes, .assemDRes = true, .psdDRes = false};
-    AssembleObjResDRes<ElementTraceT, kNumFields, kBatchSize>(
-        bdData.l2g,
-        bdData.nbs,
+    AssembleObjResDRes<FaceElement, kNumFields, kBatchSize>(
+        l2gFaces,
+        nbsFaces,
         tractionOp,
         AssemblyResults<real>{
             .outObj = &assembledEnergyTraction,
             .outRes = AsView(assembledResidualTraction),
             .outDRes = AsView(dres),
             .params = params},
-        AssemblyActiveSubset{activeBdTraceIndices, isActiveBdTrace});
+        AssemblyActiveSubset{activeBdFaceIndices, isActiveBdFace});
 
-    // Compare against a hand-scattered reference for exactly the active boundary-trace subset.
+    // Compare against a hand-scattered reference for exactly the active boundary-face subset.
     auto refResidualTraction = ColumnVector<real>::Zero(numGlobalDofs);
     auto refDResTraction = Matrix<real>::Zero(numGlobalDofs, numGlobalDofs);
     double refEnergyTraction = 0.0;
-    constexpr int kTractionDof = ElementTraceT::kNumDofs * kNumFields;
-    for (int traceIndex : activeBdTraceIndices) {
-      int const volumeIndex = elementsTraces[traceIndex].GetElementIndex();
-      auto globalIndices = l2gTetra.GetGlobalIndices(volumeIndex);
-      auto const elementEval =
-          EvalElementViaBatched<ElementTraceT>(tractionOp, traceIndex, globalIndices, sol, true);
+    constexpr int kTractionDof = FaceElement::kNumDofs * kNumFields;
+    for (int faceIndex : activeBdFaceIndices) {
+      // Take the DoFs from the parent tetrahedron, independently of the boundary mesh.
+      auto const& [element, faceNum] = tetMesh.GetBoundaryFaces()[faceIndex];
+      NdArray<int, kTractionDof> globalIndices;
+      for (int d = 0; d < kTractionDof; ++d) {
+        int const localNode = TetFaces::kIndices[faceNum][d / kNumFields];
+        int const node = tetMesh.GetElementConnectivity()[element][localNode];
+        globalIndices[d] = kNumFields * node + d % kNumFields;
+      }
+
+      auto const elementEval = EvalElementViaBatched<FaceElement>(
+          tractionOp, faceIndex, MakeConstSpan(globalIndices), sol, true);
       refEnergyTraction += elementEval.energy;
       for (int d = 0; d < isize(globalIndices); ++d) {
         refResidualTraction[globalIndices[d]] += elementEval.residual[d];
@@ -525,7 +506,41 @@ void TestImpl(
     EXPECT_NEAR(refEnergyTraction, assembledEnergyTraction, static_cast<double>(kEnergyResTol));
     EXPECT_TRUE(
         test::NearEqualMatrices(refResidualTraction, assembledResidualTraction, kEnergyResTol));
-    EXPECT_TRUE(test::NearEqualMatrices(refDResTraction, dres, kDResTol));
+    // In float, the entries of this dresidual are about as small as kDResTol, so use a tighter one.
+    EXPECT_TRUE(test::NearEqualMatrices(refDResTraction, dres, kEnergyResTol));
+
+    // The projected assembly matches the projection of the reference.
+    constexpr int kReducedDofs = 5;
+    RowMatrix<real> J(numGlobalDofs, kReducedDofs);
+    J.SetRandom(42, -1_r, 1_r);
+    ColumnVector<real> const refProjectedResidual = J.Transpose() * refResidualTraction;
+    Matrix<real> const refDResJ = refDResTraction * J;
+    Matrix<real> const refProjectedDRes = J.Transpose() * refDResJ;
+    for (bool const assemDRes : {true, false}) {
+      params.assemDRes = assemDRes;
+      double projectedEnergy = 0.0;
+      auto projectedResidual = ColumnVector<real>::Zero(kReducedDofs);
+
+      // The assembly adds to the dresidual, which keeps its contents when it isn't assembled.
+      Matrix<real> projectedDRes = Matrix<real>::Ones(kReducedDofs, kReducedDofs);
+      Matrix<real> expectedDRes = projectedDRes;
+      if (assemDRes) {
+        expectedDRes += refProjectedDRes;
+      }
+
+      AssembleAndProjectObjResDRes<FaceElement, kNumFields, kBatchSize>(
+          l2gFaces,
+          tractionOp,
+          AssemblyActiveSubset{activeBdFaceIndices, isActiveBdFace},
+          AsConstView(J),
+          projectedEnergy,
+          AsView(projectedResidual),
+          AsView(projectedDRes),
+          params);
+      EXPECT_NEAR(refEnergyTraction, projectedEnergy, static_cast<double>(kEnergyResTol));
+      EXPECT_TRUE(test::NearEqualMatrices(refProjectedResidual, projectedResidual, kEnergyResTol));
+      EXPECT_TRUE(test::NearEqualMatrices(expectedDRes, projectedDRes, kEnergyResTol));
+    }
   }
 }
 
@@ -541,7 +556,7 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
   /*no elements, because we want only volume work here*/
-  DynamicArray<int> activeBdTraceIndices;
+  DynamicArray<int> activeBdFaceIndices;
 
   // the inner active elements indices are based on the tetrahedra indexing
   DynamicArray<int> activeVolumeElements{5, 122, 943};
@@ -552,15 +567,15 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
       numThreads,
       meshFilePath,
       SpecificElements{
-          .activeBdTraceIndices = activeBdTraceIndices,
+          .activeBdFaceIndices = activeBdFaceIndices,
           .selectedVolumeElements = activeVolumeElements});
 }
 
 TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements1) {
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
-  // the boundary active elements indices are based on the boundary traces indexing
-  DynamicArray<int> activeBdTraceIndices{0, 255, 576};
+  // the boundary active elements indices are based on the boundary face indexing
+  DynamicArray<int> activeBdFaceIndices{0, 255, 576};
 
   /*no volume elements, because we want only traction here*/
   DynamicArray<int> activeVolumeElements = {};
@@ -571,15 +586,15 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
       numThreads,
       meshFilePath,
       SpecificElements{
-          .activeBdTraceIndices = activeBdTraceIndices,
+          .activeBdFaceIndices = activeBdFaceIndices,
           .selectedVolumeElements = activeVolumeElements});
 }
 
 TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements2) {
   std::string const meshFilePath = "duck/duck_359.mochi.h5";
 
-  // the boundary active elements indices are based on the boundary traces indexing
-  DynamicArray<int> activeBdTraceIndices{0, 255, 576};
+  // the boundary active elements indices are based on the boundary face indexing
+  DynamicArray<int> activeBdFaceIndices{0, 255, 576};
 
   // the inner active elements indices are based on the tetrahedra indexing
   DynamicArray<int> activeVolumeElements{5, 122, 943};
@@ -591,7 +606,7 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, AssemblerWithActiveElements, TestActiveElements
         numThreads,
         meshFilePath,
         SpecificElements{
-            .activeBdTraceIndices = activeBdTraceIndices,
+            .activeBdFaceIndices = activeBdFaceIndices,
             .selectedVolumeElements = activeVolumeElements});
   }
 }

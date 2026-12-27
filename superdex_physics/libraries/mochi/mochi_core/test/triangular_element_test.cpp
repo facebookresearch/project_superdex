@@ -312,20 +312,19 @@ TEST(Triangular, LocalToGlobalMap) {
 
 template <int kPolyOrder, int kNumQuadPoints>
 void TestPk2D() {
-  // A 1 x 2 x 4 box, whose faces have different areas, after an unreferenced node, so that active
-  // and stored node indices differ.
+  // A 1 x 2 x 4 box, whose faces have different areas, after an unreferenced node, like the
+  // interior nodes in the boundary mesh of a tetrahedral mesh.
   auto [coordinates, triangles] = test::CreateMinimalTriMeshUnitCube(Real3{1_r, 2_r, 4_r});
   coordinates.insert(coordinates.begin(), Real3{-1_r, -1_r, -1_r});
   for (Int3& triangle : triangles) {
     triangle += 1;
   }
   TriangularMesh const mesh(coordinates, triangles);
-  auto const connectivity = Unflatten<Int3 const>(mesh.GetActiveNodesFlatConnectivity());
   constexpr real kExpectedVolume = 8_r;
   constexpr real kExpectedArea = 28_r;
   using ElementT = triangular::Pk2DElement<kPolyOrder, kNumQuadPoints>;
   auto const elements = ElementT::CreateElements(mesh);
-  ASSERT_EQ(isize(connectivity), isize(elements));
+  ASSERT_EQ(isize(triangles), isize(elements));
   constexpr real kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r;
 
   real area = 0_r;
@@ -333,7 +332,7 @@ void TestPk2D() {
   Real3 flux = {};
   for (int e = 0; e < isize(elements); ++e) {
     ElementT const& element = elements[e];
-    EXPECT_EQ(connectivity[e], element.Nodes());
+    EXPECT_EQ(triangles[e], element.Nodes());
 
     Real3 const& a = coordinates[triangles[e][0]];
     Real3 const& b = coordinates[triangles[e][1]];

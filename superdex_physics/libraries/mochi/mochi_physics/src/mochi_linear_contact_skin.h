@@ -42,7 +42,6 @@ void EmplaceComponents(
 
 // Builds the compact element-local map of a contact skin embedded in numPhysicsNodes physics nodes.
 // Zero weights in the embedding, such as the padding of fixed-width embeddings, add no map entries.
-// surfaceDisc and embedding must number the skin nodes alike: no node can be unreferenced.
 void InitializeElementMap(
     CFemSurfaceDiscretization const& surfaceDisc,
     LinearMeshEmbedding const& embedding,

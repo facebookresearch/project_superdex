@@ -31,7 +31,6 @@
 
 #include <algorithm>
 #include <array>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -67,31 +66,29 @@ static void AugmentSoftActorBoundaryDiscretization(
     inds.erase(end, inds.end());
   }
 
-  auto const& femBoundaryDisc = ecs::Get<CFemBoundaryDiscretization const>(reg, soft);
-  femBoundaryDisc.Visit([&](auto const& femBoundaryDiscImpl) {
-    auto const& tracesAll = femBoundaryDiscImpl.femElements;
+  auto const& femSurfaceDisc = ecs::Get<CFemSurfaceDiscretization const>(reg, soft);
+  femSurfaceDisc.Visit([&](auto const& femSurfaceDiscImpl) {
+    auto const& allFaces = femSurfaceDiscImpl.femElements;
 
-    // Based on the necessary nodes, identify necessary traces.
-    std::vector<int> newTracesSoft;
-    newTracesSoft.reserve(necessaryNodes.size());
+    // Based on the necessary nodes, identify necessary faces.
+    std::vector<int> newFacesSoft;
+    newFacesSoft.reserve(necessaryNodes.size());
     std::unordered_set<int> set(necessaryNodes.begin(), necessaryNodes.end());
-    for (int i = 0; i < tracesAll.size(); ++i) {
-      for (auto node : tracesAll[i].Nodes()) {
+    for (int i = 0; i < allFaces.size(); ++i) {
+      for (auto node : allFaces[i].Nodes()) {
         if (set.find(node) != set.end()) {
           set.erase(node);
-          newTracesSoft.emplace_back(i);
+          newFacesSoft.emplace_back(i);
         }
       }
     }
 
-    // Merge the new and existing traces. Remove duplicates
-    auto const inds = activeBdFacesSoft->ViewIndices();
-    newTracesSoft.reserve(newTracesSoft.size() + inds.size());
-    std::copy(inds.begin(), inds.end(), std::back_inserter(newTracesSoft));
-    SortAndRemoveDuplicates(newTracesSoft);
+    // Merge the new and existing faces. Remove duplicates
+    Append(newFacesSoft, activeBdFacesSoft->ViewIndices());
+    SortAndRemoveDuplicates(newFacesSoft);
 
     // Update active elements and unique nodes of the soft actor.
-    activeBdFacesSoft->Recompute(newTracesSoft, MakeConstSpan(tracesAll));
+    activeBdFacesSoft->Recompute(newFacesSoft, MakeConstSpan(allFaces));
     auto const& activeVolElements = ecs::Get<CActiveVolumeElements const>(reg, soft);
     ecs::Get<CActiveUniqueNodes>(reg, soft).Recompute(activeVolElements, *activeBdFacesSoft);
   });
@@ -163,7 +160,7 @@ static void InitBlendedMesh(
     }
   }
 
-  // Possibly augment the soft-actor boundary discretizations with new active traces
+  // Possibly augment the soft-actor boundary discretizations with new active faces
   for (int i = 0; i < softActors.size(); i++) {
     // Identify the nodes needed by blending
     auto necessaryNodes = (activeNodesBlended != nullptr) ? MakeConstSpan((*activeNodesBlended)[i])

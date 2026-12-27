@@ -56,8 +56,8 @@ void InitializeOnce(entt::registry& reg) {
 
 void mochi::rom::SetupCollidingJacobians(
     ecs::Included<TagRomActor>,
-    ecs::Excluded<TagNestedSoftActor>,
-    CFemBoundaryDiscretization const& discretization,
+    ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& discretization,
     CRootTransform const& transform,
     CDofOffset const& dofOffset,
     CRomJacobian const& jacobianRom,

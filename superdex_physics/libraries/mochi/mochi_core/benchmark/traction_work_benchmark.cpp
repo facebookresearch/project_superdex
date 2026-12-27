@@ -17,8 +17,8 @@
 #include "config.h"
 
 #include <mochi_core/element_operations/fem_traction.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
-#include <mochi_core/geometry/tetrahedral_mesh.h>
+#include <mochi_core/elements/triangular/finite_element.h>
+#include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -30,7 +30,7 @@ using namespace mochi;
 namespace mochi_benchmark {
 
 static constexpr int kBatchSize = kDefaultFemBatchSize;
-static constexpr int kNumTraceElements = 1024;
+static constexpr int kNumFaces = 1024;
 static constexpr int kNumFields = 3;
 static constexpr real kTractionStiffness = 10_r;
 
@@ -70,26 +70,19 @@ static auto MakeTractionCallback() {
 template <int kNumQuadPoints, TractionWorkMode kMode>
 static void BenchmarkTractionWork(benchmark::State& state) {
   using V = BatchReal<kBatchSize>;
-  using TraceElement = tetrahedral::Pk3DElementTrace<1, kNumQuadPoints>;
-  constexpr int kDim = TraceElement::kNumDofs * kNumFields;
+  using FaceElement = triangular::Pk2DElement<1, kNumQuadPoints>;
+  constexpr int kDim = FaceElement::kNumDofs * kNumFields;
 
   constexpr Real3 kCoordinates[] = {
-      Real3{0_r, 0_r, 0_r}, Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}};
-  constexpr Int4 kConnectivity[] = {Int4{0, 1, 2, 3}};
-  TetrahedralMesh mesh(kCoordinates, kConnectivity);
+      Real3{0_r, 0_r, 0_r}, Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}};
+  constexpr Int3 kConnectivity[] = {Int3{0, 1, 2}};
+  TriangularMesh const mesh(kCoordinates, kConnectivity);
+  DynamicArray<FaceElement> const faces(kNumFaces, FaceElement(mesh, 0));
 
-  DynamicArray<TraceElement> traces;
-  traces.reserve(kNumTraceElements);
-  for (int i = 0; i < kNumTraceElements; ++i) {
-    traces.emplace_back(mesh, i % isize(mesh.GetBoundaryFaces()));
-  }
-
-  // Rotate through the four local faces without changing the spacing between lanes.
-  NdArray<int, 4, kBatchSize> batches;
-  for (int offset = 0; offset < 4; ++offset) {
-    for (int b = 0; b < kBatchSize; ++b) {
-      batches[offset][b] = b * (kNumTraceElements / kBatchSize) + (b + offset) % 4;
-    }
+  // Space the lanes out, as the faces of an actor are not read in order.
+  NdArray<int, kBatchSize> elementIndices;
+  for (int b = 0; b < kBatchSize; ++b) {
+    elementIndices[b] = b * (kNumFaces / kBatchSize);
   }
 
   bool const evalObj = (kMode == TractionWorkMode::Objective || kMode == TractionWorkMode::All);
@@ -101,16 +94,21 @@ static void BenchmarkTractionWork(benchmark::State& state) {
   BatchDouble<kBatchSize> energy{0.0};
   NdArray<V, kDim> res{};
   NdArray<V, kDim * kDim> dres{};
-  int offset = 0;
   std::function<void()> fn = [&]() {
-    auto const& elementIndices = batches[offset];
-    offset = (offset + 1) % 4;
-    energy = 0.0;
-    res = {};
-    dres = {};
-    fem::TractionWork<kBatchSize, TraceElement, kNumFields>(
+    // Clear only the requested outputs, as assembly does.
+    if (evalObj) {
+      energy = 0.0;
+    }
+    if (evalRes) {
+      res = {};
+    }
+    if (evalDRes) {
+      dres = {};
+    }
+
+    fem::TractionWork<kBatchSize, FaceElement, kNumFields>(
         elementIndices,
-        MakeConstSpan(traces),
+        MakeConstSpan(faces),
         evalObj ? &energy : nullptr,
         evalRes ? &res : nullptr,
         evalDRes ? &dres : nullptr,

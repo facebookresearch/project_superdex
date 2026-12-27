@@ -83,20 +83,13 @@ void UpdateMaxGeometrySpeed(
     CRootTransform& root,
     CBoundingVolume& bounds);
 
-// Surface elements already index the active rest coordinates on their discretization.
-template <typename DiscretizationT>
-using CollisionNormalMesh = std::conditional_t<
-    std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>,
-    CSimplicialMesh const&,
-    ecs::NoComponent>;
-
 // (Actors with a deforming surface) Set up normals of all active collision points.
-template <bool kIsSync, typename DiscretizationT>
+template <bool kIsSync>
 void SetupActiveCollisionNormals(
     ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,
     ecs::CtxGlobal<CSimulationParams const> simParams,
-    DiscretizationT const& femDisc,
-    CollisionNormalMesh<DiscretizationT> mesh,
+    CFemSurfaceDiscretization const& femDisc,
+    CSimplicialMesh const& mesh,
     CFinalDisplacementRef<TimeStep::Current> const& currentDispl,
     CFinalDisplacementRef<TimeStep::StageStart> const& stageStartDispl,
     CRootTransform const& transform,
@@ -400,7 +393,22 @@ void SetupColliderJacobians(
     CDofOffset const& dofOffset,
     CCollJacs<CollRole::Collider>& outJacobians);
 
-// Emplace the contact components after the boundary, surface or segment discretization.
+// Emplace the maps that assemble contact over the given elements into the actor's body matrix,
+// whose node-to-node sparsity is nToN. The elements must number the nodes as the actor does.
+template <typename ConnectivityT>
+void EmplaceDirectContactAssembly(
+    entt::registry& reg,
+    entt::entity e,
+    ConnectivityT const& connectivity,
+    int numFields,
+    Graph<int, int> const& nToN) {
+  reg.emplace<CContactLocal2GlobalMap>(e).InitializeFromElementNodeConnectivity(
+      connectivity, numFields);
+  reg.emplace<CContactNodalBasedStructure>(
+      e, NodalBasedStructure(GraphFromRangeOfRanges<int, int>(connectivity), nToN));
+}
+
+// Emplace the contact components after the surface or segment discretization.
 void EmplaceContactComponents(entt::registry& reg, entt::entity e, int numContactPartitions);
 
 void RecordState(
@@ -421,18 +429,16 @@ void RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities);
 namespace details {
 
 // Writes the deformed face normals in the collider frame. nodePosition returns a vertex in the
-// colliding actor's local frame.
-template <typename DiscretizationT, typename ActiveCollisionsT, typename NodePositionFn>
+// colliding actor's local frame. kUseShortestEdge makes the normals of thin faces more accurate, at
+// the cost of a third edge.
+// TODO: Revisit whether the accuracy of kUseShortestEdge is worth its cost.
+template <bool kUseShortestEdge, typename ActiveCollisionsT, typename NodePositionFn>
 void SetupActiveCollisionNormalsFromElements(
     bool explicitNormals,
     CRootTransform const& transform,
-    DiscretizationT const& femDisc,
+    CFemSurfaceDiscretization const& femDisc,
     ActiveCollisionsT& activeCollisions,
     NodePositionFn const& nodePosition) {
-  static_assert(
-      std::is_same_v<DiscretizationT, CFemBoundaryDiscretization> ||
-      std::is_same_v<DiscretizationT, CFemSurfaceDiscretization>);
-
   auto const rotWorldFromCollidingT =
       ToVMatrix3x3Transpose(transform.GetWorldFromLocal().GetRotation());
 
@@ -472,8 +478,8 @@ void SetupActiveCollisionNormalsFromElements(
           Vec4r const p2 = nodePosition(nodes[2]);
           Vec4r const edge = p1 - p0;
           Vec4r toThird = p2 - p0;
-          if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
-            // Include the shortest edge to avoid cancellation on thin tet faces.
+          if constexpr (kUseShortestEdge) {
+            // Include the shortest edge to avoid cancellation on thin faces.
             Vec4r const other = p2 - p1;
             toThird = Select(VNormSqr<3>(other) < VNormSqr<3>(toThird), other, toThird);
           }

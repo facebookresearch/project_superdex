@@ -24,7 +24,6 @@
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/elements/segment/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
-#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -124,19 +123,12 @@ struct CContactSkinMesh : public NoCopy {
 /// @brief ECS component for the local-to-global map of the actor discretization.
 struct CLocal2GlobalMap final : public Local2GlobalMap, public NoCopy {};
 
-/// @brief Local-to-global DoF map for soft actor boundary contact.
-/// @details Element order matches @ref CBoundaryNodalBasedStructure and @ref
-/// CFemBoundaryDiscretization. Each boundary face maps to the 4 volume nodes of its parent tet, so
-/// element DoFs scatter directly into the soft actor's volume DoFs.
-struct CBoundaryLocal2GlobalMap final : public Local2GlobalMap, public NoCopy {
-  explicit CBoundaryLocal2GlobalMap(Local2GlobalMap&& other) : Local2GlobalMap(std::move(other)) {}
-};
-
-/// @brief Local-to-global DoF map for codimensional deformable actor contact.
+/// @brief Local-to-global DoF map for deformable actor contact.
 /// @details Element order matches @ref CContactNodalBasedStructure and the contact FEM
-/// discretization. Each element maps from actor contact connectivity, such as shell triangles or
-/// rod centerline segments, to actor global DoFs. Elements must have the DoF stride expected by the
-/// contact FEM element. Variable-width connectivity must use matching stencil/padding.
+/// discretization. Each element maps from actor contact connectivity, such as the boundary
+/// triangles of soft actors, shell triangles or rod centerline segments, to actor global DoFs.
+/// Elements must have the DoF stride expected by the contact FEM element. Variable-width
+/// connectivity must use matching stencil/padding.
 struct CContactLocal2GlobalMap final : public Local2GlobalMap, public NoCopy {};
 
 /*
@@ -157,90 +149,31 @@ struct FemDiscretization : public FemDiscretizationBase<ElementT_> {
   // lanes directly instead of gathering them.
   std::vector<ElementT_> femElements;
 
-  int GetNumQuadPoints() const {
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetNumQuadPoints() const {
     return isize(femElements) * FemDiscretizationBase<ElementT_>::kNumQuads;
+  }
+
+  [[nodiscard]] MOCHI_FORCE_INLINE auto GetElementNodes(int element) const {
+    return femElements[element].Nodes();
   }
 };
 
 /// @brief Light version of FEM discretization with minimal storage to reduce memory footprint.
-/// @remark The memory for the coordinates and connectivity must remain valid for the lifetime of
-/// the struct.
+/// @remark The memory for the connectivity must remain valid for the lifetime of the struct.
 template <typename ElementT_>
 struct FemDiscretizationLite : public FemDiscretizationBase<ElementT_> {
-  using CoordT = NdArray<real, ElementT_::kSpaceDim>; // e.g. Real3
   using ConnecT = NdArray<int, ElementT_::kNumDofs>; // e.g. Int3
-  Span<CoordT const> coordinates;
   Span<ConnecT const> connectivity;
+
+  [[nodiscard]] MOCHI_FORCE_INLINE ConnecT const& GetElementNodes(int element) const {
+    return connectivity[element];
+  }
 };
 
 /*
   Specialization of FemDiscretization for linear tetrahedra.
 */
 using CFemVolumeDiscretizationP1Q1 = FemDiscretization<tetrahedral::Pk3DElement<1, 1>>;
-
-/*
-  Specializations of FemDiscretization for boundary trace elements with different quadrature rules.
-*/
-using CFemBoundaryDiscretizationP1Q1 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 1>>;
-using CFemBoundaryDiscretizationP1Q3 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 3>>;
-using CFemBoundaryDiscretizationP1Q6 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 6>>;
-using CFemBoundaryDiscretizationP1Q7 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 7>>;
-using CFemBoundaryDiscretizationP1Q12 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 12>>;
-using CFemBoundaryDiscretizationP1Q16 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 16>>;
-
-// TODO: Consolidate CFemBoundaryDiscretization and CFemSurfaceDiscretization into a single
-// component that all actors use.
-struct CFemBoundaryDiscretization : public CVariant<
-                                        CFemBoundaryDiscretizationP1Q1,
-                                        CFemBoundaryDiscretizationP1Q3,
-                                        CFemBoundaryDiscretizationP1Q6,
-                                        CFemBoundaryDiscretizationP1Q7,
-                                        CFemBoundaryDiscretizationP1Q12,
-                                        CFemBoundaryDiscretizationP1Q16> {
-  using CVariant::CVariant;
-
-  CFemBoundaryDiscretization() = delete;
-
-  int GetNumQuadPoints() const {
-    return Visit([&](auto const& disc) { return disc.GetNumQuadPoints(); });
-  }
-
-  static CFemBoundaryDiscretization Create(
-      TetrahedralMesh const& mesh,
-      ActorBoundaryElementType const& elementType) {
-    auto disc = CreateNoInitialize(elementType);
-    disc.Visit([&](auto& impl) {
-      using TraceT = typename std::decay_t<decltype(impl)>::ElementT;
-      impl.femElements = TraceT::CreateBoundaryTraces(mesh);
-    });
-    return disc;
-  }
-
- private:
-  static CFemBoundaryDiscretization CreateNoInitialize(
-      ActorBoundaryElementType const& elementType) {
-    switch (elementType) {
-      case ActorBoundaryElementType::P1Q1:
-        return CFemBoundaryDiscretizationP1Q1();
-      case ActorBoundaryElementType::P1Q3:
-        return CFemBoundaryDiscretizationP1Q3();
-      case ActorBoundaryElementType::P1Q6:
-        return CFemBoundaryDiscretizationP1Q6();
-      case ActorBoundaryElementType::ExperimentalP1Q7:
-        return CFemBoundaryDiscretizationP1Q7();
-      case ActorBoundaryElementType::ExperimentalP1Q12:
-        return CFemBoundaryDiscretizationP1Q12();
-      case ActorBoundaryElementType::ExperimentalP1Q16:
-        return CFemBoundaryDiscretizationP1Q16();
-      default:
-        MOCHI_ASSERT(false, "Invalid boundary element type.");
-        return CFemBoundaryDiscretizationP1Q1();
-    }
-    static_assert(
-        static_cast<int>(ActorBoundaryElementType::Count) == 6,
-        "Please update the switch statement above if ActorBoundaryElementType enum changes");
-  }
-};
 
 /*
   Specializations of FemDiscretization for triangular elements with different quadrature rules.
@@ -252,6 +185,10 @@ using CFemSurfaceDiscretizationP1Q7 = FemDiscretization<triangular::Pk2DElement<
 using CFemSurfaceDiscretizationP1Q12 = FemDiscretization<triangular::Pk2DElement<1, 12>>;
 using CFemSurfaceDiscretizationP1Q16 = FemDiscretization<triangular::Pk2DElement<1, 16>>;
 
+// As a component, the triangles over which a deformable or skinned actor integrates contact: its
+// contact skin with TagUseDeformableContactSkin, else its surface mesh. The elements number the
+// nodes of that mesh, so systems that index the actor's own node data with them must exclude or
+// check the tag.
 struct CFemSurfaceDiscretization : public CVariant<
                                        CFemSurfaceDiscretizationP1Q1,
                                        CFemSurfaceDiscretizationP1Q3,
@@ -259,11 +196,11 @@ struct CFemSurfaceDiscretization : public CVariant<
                                        CFemSurfaceDiscretizationP1Q7,
                                        CFemSurfaceDiscretizationP1Q12,
                                        CFemSurfaceDiscretizationP1Q16> {
+  using CVariant::CVariant;
   static CFemSurfaceDiscretization Create(
       ActorBoundaryElementType const& elementType,
       TriangularMesh const& surfaceMesh) {
-    CFemSurfaceDiscretization surfaceDiscr{
-        CreateNoInitialize(elementType), surfaceMesh.GetActiveNodeCoordinates()};
+    CFemSurfaceDiscretization surfaceDiscr = CreateNoInitialize(elementType);
     surfaceDiscr.Visit([&](auto& discr) {
       using ElementT = typename std::decay_t<decltype(discr)>::ElementT;
       discr.femElements = ElementT::CreateElements(surfaceMesh);
@@ -271,18 +208,12 @@ struct CFemSurfaceDiscretization : public CVariant<
     return surfaceDiscr;
   }
 
-  // The mesh owns the active-node coordinates indexed by each triangle's Nodes().
-  Span<Real3 const> restCoordinates;
-
   int GetNumQuadPoints() const {
     return Visit([&](auto const& disc) { return disc.GetNumQuadPoints(); });
   }
 
  private:
-  CFemSurfaceDiscretization(variant_t&& discretization, Span<Real3 const> coordinates)
-      : CVariant(std::move(discretization)), restCoordinates(coordinates) {}
-
-  static variant_t CreateNoInitialize(ActorBoundaryElementType const& elementType) {
+  static CFemSurfaceDiscretization CreateNoInitialize(ActorBoundaryElementType const& elementType) {
     switch (elementType) {
       case ActorBoundaryElementType::P1Q1:
         return CFemSurfaceDiscretizationP1Q1();
@@ -316,6 +247,8 @@ using FemSurfaceDiscretizationLiteP1Q7 = FemDiscretizationLite<triangular::Pk2DE
 using FemSurfaceDiscretizationLiteP1Q12 = FemDiscretizationLite<triangular::Pk2DElement<1, 12>>;
 using FemSurfaceDiscretizationLiteP1Q16 = FemDiscretizationLite<triangular::Pk2DElement<1, 16>>;
 
+// Surface discretization of rigid actors. Unlike CFemSurfaceDiscretization, it numbers the nodes as
+// Actor::GetMesh does, which skips those that no triangle uses.
 struct CFemSurfaceDiscretizationLite : public CVariant<
                                            FemSurfaceDiscretizationLiteP1Q1,
                                            FemSurfaceDiscretizationLiteP1Q3,
@@ -330,23 +263,17 @@ struct CFemSurfaceDiscretizationLite : public CVariant<
     auto connectivity = Unflatten<Int3 const>(surfaceMesh.GetActiveNodesFlatConnectivity());
     switch (elementType) {
       case ActorBoundaryElementType::P1Q1:
-        return FemSurfaceDiscretizationLiteP1Q1{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q1{.connectivity = connectivity};
       case ActorBoundaryElementType::P1Q3:
-        return FemSurfaceDiscretizationLiteP1Q3{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q3{.connectivity = connectivity};
       case ActorBoundaryElementType::P1Q6:
-        return FemSurfaceDiscretizationLiteP1Q6{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q6{.connectivity = connectivity};
       case ActorBoundaryElementType::ExperimentalP1Q7:
-        return FemSurfaceDiscretizationLiteP1Q7{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q7{.connectivity = connectivity};
       case ActorBoundaryElementType::ExperimentalP1Q12:
-        return FemSurfaceDiscretizationLiteP1Q12{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q12{.connectivity = connectivity};
       case ActorBoundaryElementType::ExperimentalP1Q16:
-        return FemSurfaceDiscretizationLiteP1Q16{
-            .coordinates = surfaceMesh.GetActiveNodeCoordinates(), .connectivity = connectivity};
+        return FemSurfaceDiscretizationLiteP1Q16{.connectivity = connectivity};
       default:
         MOCHI_ASSERT(false, "Invalid surface element type.");
         return FemSurfaceDiscretizationLiteP1Q1();
@@ -604,9 +531,9 @@ class CActiveBoundaryFaces : public NoCopy {
   // active entries are valid. In builds with verbose asserts, inactive entries are NaN.
   DynamicArray<real> _sampleWeights;
 
-  // [Optional] Indices of the nodes in the volume mesh (NOT in the boundary mesh) that belong to
-  // the active boundary faces. Does not contain duplicate indices. Only populated if an interior
-  // mesh is provided in the constructor.
+  // [Optional] Indices of the nodes of the volume elements that the active boundary faces belong
+  // to. Does not contain duplicate indices. Only populated if an interior mesh is provided in the
+  // constructor.
   std::vector<int> _uniqueVolumeNodeInds = {};
 
   // [Optional] Indices of the volume elements that the active boundary faces belong to. Does not
@@ -616,24 +543,16 @@ class CActiveBoundaryFaces : public NoCopy {
   std::vector<int> _uniqueVolumeElementInds = {};
 
  public:
-  template <typename BoundaryTraceT>
+  template <typename BoundaryFaceT>
   CActiveBoundaryFaces(
       std::shared_ptr<TetrahedralMesh const> const& interiorMesh,
-      Span<int const> activeTraceIndices,
-      Span<BoundaryTraceT const> boundaryTraces,
-      Span<real const> activeTraceWeights = {}) {
-    static_assert(
-        BoundaryTraceT::kSpaceDimParam == 3,
-        "Tetrahedral mesh constructor requires BoundaryTraceT to be the trace of a 3D element");
-    MOCHI_ASSERT(interiorMesh, "Invalid tetrahedral mesh pointer.");
-    MOCHI_ASSERT(interiorMesh->GetBoundaryMesh(), "Invalid triangular mesh pointer.");
-    MOCHI_ASSERT(
-        interiorMesh->GetBoundaryMesh()->GetNumElements() == isize(boundaryTraces),
-        "Inconsistent number of boundary faces.");
-
-    _interiorMesh = interiorMesh;
-    _boundaryMesh = interiorMesh->GetBoundaryMesh();
-    InitCommon(activeTraceIndices, boundaryTraces, activeTraceWeights);
+      Span<int const> activeFaceIndices,
+      Span<BoundaryFaceT const> boundaryFaces,
+      Span<real const> activeFaceWeights = {})
+      : _interiorMesh(interiorMesh) {
+    MOCHI_ASSERT(_interiorMesh, "Invalid tetrahedral mesh pointer.");
+    _boundaryMesh = _interiorMesh->GetBoundaryMesh();
+    Init(activeFaceIndices, boundaryFaces, activeFaceWeights);
   }
 
   template <typename BoundaryFaceT>
@@ -643,14 +562,7 @@ class CActiveBoundaryFaces : public NoCopy {
       Span<BoundaryFaceT const> boundaryFaces,
       Span<real const> activeFaceWeights = {})
       : _boundaryMesh(boundaryMesh) {
-    static_assert(
-        BoundaryFaceT::kSpaceDimParam == 2,
-        "Triangular mesh constructor requires BoundaryFaceT to be a 2D face element");
-    MOCHI_ASSERT(_boundaryMesh, "Invalid triangular mesh pointer.");
-    MOCHI_ASSERT(
-        _boundaryMesh->GetNumElements() == isize(boundaryFaces),
-        "Inconsistent number of boundary faces.");
-    InitCommon(activeFaceIndices, boundaryFaces, activeFaceWeights);
+    Init(activeFaceIndices, boundaryFaces, activeFaceWeights);
   }
 
   [[nodiscard]] bool empty() const {
@@ -693,6 +605,7 @@ class CActiveBoundaryFaces : public NoCopy {
       Span<int const> newActiveFaceIndices,
       Span<BoundaryFaceT const> boundaryFaces,
       Span<real const> newActiveFaceWeights = {}) {
+    static_assert(BoundaryFaceT::kSpaceDimParam == 2, "BoundaryFaceT must be a 2D face element.");
     MOCHI_ASSERT(_numQuadPerFace == BoundaryFaceT::kNumQuadPoints);
     MOCHI_ASSERT_VERBOSE(IsUnique(newActiveFaceIndices), "Active elements must be unique.");
     MOCHI_ASSERT_VERBOSE(
@@ -700,14 +613,18 @@ class CActiveBoundaryFaces : public NoCopy {
             (newActiveFaceWeights.size() == isize(newActiveFaceIndices)),
         "The span of weights must be of the same size as the span of active faces.");
     UpdateActiveSet(newActiveFaceIndices);
-    UpdateInterior(boundaryFaces);
+    UpdateInterior();
     UpdateWeights(newActiveFaceIndices, newActiveFaceWeights);
     UpdateSampleWeights(boundaryFaces);
   }
 
  private:
   template <typename FaceT>
-  void InitCommon(Span<int const> activeIdx, Span<FaceT const> faces, Span<real const> weights) {
+  void Init(Span<int const> activeIdx, Span<FaceT const> faces, Span<real const> weights) {
+    MOCHI_ASSERT(_boundaryMesh, "Invalid triangular mesh pointer.");
+    MOCHI_ASSERT(
+        _boundaryMesh->GetNumElements() == isize(faces), "Inconsistent number of boundary faces.");
+
     auto const numFaces = faces.size();
     _numQuadPerFace = FaceT::kNumQuadPoints;
     _activeBoundaryFaceInds.reserve(numFaces);
@@ -726,25 +643,20 @@ class CActiveBoundaryFaces : public NoCopy {
     }
   }
 
-  template <typename BoundaryFaceT>
-  void UpdateInterior(Span<BoundaryFaceT const> boundaryFaces) {
+  void UpdateInterior() {
     if (!_interiorMesh) {
       return;
     }
 
-    if constexpr (BoundaryFaceT::kSpaceDimParam == 3) {
-      // Find the volume elements owning the active traces.
-      _uniqueVolumeElementInds.resize(_activeBoundaryFaceInds.size());
-      for (int i = 0; i < isize(_activeBoundaryFaceInds); ++i) {
-        int const elemIdx = boundaryFaces[_activeBoundaryFaceInds[i]].GetElementIndex();
-        _uniqueVolumeElementInds[i] = elemIdx;
-      }
-      SortAndRemoveDuplicates(_uniqueVolumeElementInds);
-
-      _interiorMesh->UniqueNodesInElements(_uniqueVolumeElementInds, _uniqueVolumeNodeInds);
-    } else {
-      MOCHI_ASSERT(false, "Element type must be a boundary trace element.")
+    // Find the volume elements owning the active faces.
+    auto const faces = _interiorMesh->GetBoundaryFaces();
+    _uniqueVolumeElementInds.resize(_activeBoundaryFaceInds.size());
+    for (int i = 0; i < isize(_activeBoundaryFaceInds); ++i) {
+      _uniqueVolumeElementInds[i] = faces[_activeBoundaryFaceInds[i]].element;
     }
+    SortAndRemoveDuplicates(_uniqueVolumeElementInds);
+
+    _interiorMesh->UniqueNodesInElements(_uniqueVolumeElementInds, _uniqueVolumeNodeInds);
   }
 
   void UpdateWeights(Span<int const> newActiveFaceIndices, Span<real const> newActiveFaceWeights) {
@@ -780,6 +692,9 @@ class CActiveBoundaryFaces : public NoCopy {
     std::ranges::fill(_sampleWeights, std::numeric_limits<real>::quiet_NaN());
 #endif
     for (int const face : _activeBoundaryFaceInds) {
+      MOCHI_ASSERT_VERBOSE(
+          boundaryFaces[face].Nodes() == _boundaryMesh->GetElementConnectivity()[face],
+          "The boundary faces must be those of the boundary mesh, in the same order.");
       for (int q = 0; q < BoundaryFaceT::kNumQuadPoints; ++q) {
         _sampleWeights[face * BoundaryFaceT::kNumQuadPoints + q] =
             boundaryFaces[face].quadWeights[q] * _weights[face];

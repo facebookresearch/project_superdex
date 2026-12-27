@@ -644,16 +644,55 @@ TEST_IF_F(MOCHI_ENABLE_ROM_ACTORS, MochiSoftContactSkin, RejectsRom) {
   EXPECT_STREQ("useContactSkin is not supported for ROM soft actors.", error.GetDescription());
 }
 
+TEST_F(MochiSoftContactSkin, DirectContactSamplesAndAssemblesTheSameOrderedFaces) {
+  // The center node is interior, so numbering only the boundary nodes would fail.
+  auto const [coordinates, connectivity] =
+      test::CreateMinimalTetMeshUnitGrid(Real3{1_r, 1_r, 1_r}, Int3{2, 2, 2});
+  SoftActorParams params;
+  params.shape = _mochiContext->CreateTetMeshShape(
+      Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
+  entt::entity const direct = GetEntity(_scene->CreateSoftActor(params, test::ExpectOK{}));
+  auto const& reg = GetRegistry();
+  auto const& mesh = *reg.get<CTetrahedralMesh const>(direct).mesh;
+  ASSERT_LT(isize(mesh.GetBoundaryNodes()), mesh.GetNumNodes());
+
+  auto const faces = mesh.GetBoundaryFacesConnectivity();
+  auto const& l2g = reg.get<CContactLocal2GlobalMap const>(direct);
+  auto const& nbs = reg.get<CContactNodalBasedStructure const>(direct);
+  auto const& bodyNToN = reg.get<CNodalBasedStructure const>(direct).GetNToN();
+  ASSERT_EQ(isize(faces), l2g.GetNumElements());
+  ASSERT_EQ(isize(faces), nbs.NumElements());
+  reg.get<CFemSurfaceDiscretization const>(direct).Visit([&](auto const& disc) {
+    ASSERT_EQ(isize(faces), isize(disc.femElements));
+    for (int f = 0; f < isize(faces); ++f) {
+      ASSERT_EQ(3 * kSpaceDim3, l2g.GetElementSize(f));
+      Int3 assembled;
+      l2g.GetElementNodes(f, assembled);
+      EXPECT_EQ(faces[f], assembled);
+      ASSERT_TRUE(test::EqualSpan(faces[f], nbs.GetEleNodes(f)));
+      EXPECT_EQ(faces[f], disc.GetElementNodes(f));
+      for (int i = 0; i < 3; ++i) {
+        Span<int const> const row = bodyNToN[faces[f][i]];
+        for (int j = 0; j < 3; ++j) {
+          auto const column = std::ranges::find(row, faces[f][j]);
+          ASSERT_NE(row.end(), column);
+          EXPECT_EQ(column - row.begin(), nbs.GetNodeSparseIndices(f)(i, j));
+        }
+      }
+    }
+  });
+}
+
 TEST_F(MochiSoftContactSkin, UseContactSkinSelectsContactRepresentation) {
   auto& reg = GetRegistry();
   entt::entity const direct = GetEntity(CreateActor(false));
   EXPECT_FALSE((reg.any_of<TagUseDeformableContactSkin, CLinearContactSkinElementMap>(direct)));
-  EXPECT_TRUE(reg.all_of<CFemBoundaryDiscretization>(direct));
+  EXPECT_TRUE(reg.all_of<CContactLocal2GlobalMap>(direct));
 
   // A non-default element type checks that boundaryElementType reaches the contact skin.
   entt::entity const skin = GetEntity(CreateActor(true, ActorBoundaryElementType::P1Q6));
   EXPECT_TRUE(reg.all_of<TagUseDeformableContactSkin>(skin));
-  EXPECT_FALSE(reg.all_of<CFemBoundaryDiscretization>(skin));
+  EXPECT_FALSE(reg.all_of<CContactLocal2GlobalMap>(skin));
   int constexpr kNumQuads = 6;
   int const numElements = reg.get<CContactSkinMesh const>(skin).mesh->GetNumElements();
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(skin);

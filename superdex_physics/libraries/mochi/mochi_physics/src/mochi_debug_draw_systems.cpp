@@ -1205,7 +1205,7 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
         auto const& contactSkinMesh = ecs::Get<CContactSkinMesh const>(reg, e).mesh;
         coords =
             Unflatten<Real3 const>(ecs::Get<CDeformedContactSkinNodes const>(reg, e).positions);
-        faces = Unflatten<Int3 const>(contactSkinMesh->GetActiveNodesFlatConnectivity());
+        faces = contactSkinMesh->GetElementConnectivity();
       } else if (ecs::Has<TagShellActor>(reg, e)) {
         auto const& physicsMesh = ecs::Get<CTriangularMesh const>(reg, e).mesh;
         auto const& displacements =
@@ -1310,14 +1310,12 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
         auto const& transform = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
-        // Contact forces on a contact skin are indexed by its active nodes, while the query holds
-        // all skin nodes. Those on other deformable actors are indexed by their mesh nodes, whose
-        // positions UpdateQueryNodePositions computes, and those on rigid actors by surface nodes.
-        Span<int const> activeSkinNodes;
+        // Contact forces on a contact skin are indexed by its nodes, those on other deformable
+        // actors by their mesh nodes, whose positions UpdateQueryNodePositions computes, and those
+        // on rigid actors by surface nodes.
         Span<real const> flatPositions;
         if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
           flatPositions = ecs::Get<CQueryContactSkinNodePositions const>(reg, e).nodePositions;
-          activeSkinNodes = ecs::Get<CContactSkinMesh const>(reg, e).mesh->GetActiveNodes();
         } else if (ecs::HasAll<CSimplicialMesh, CFinalDisplacementRef<TimeStep::Current>>(reg, e)) {
           flatPositions = ecs::Get<CQueryNodePositions const>(reg, e).nodePositions;
         } else {
@@ -1333,9 +1331,7 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
         std::vector<LineVertex> verts(contacts.size() * 2);
         size_t vi = 0;
         for (auto const& contact : contacts) {
-          int const nodeIndex =
-              activeSkinNodes.empty() ? contact.index : activeSkinNodes[contact.index];
-          auto pos = transform.TransformPoint(positions[nodeIndex]);
+          auto pos = transform.TransformPoint(positions[contact.index]);
           verts[vi].position = pos;
           verts[vi].color = colors::kMagenta;
           ++vi;

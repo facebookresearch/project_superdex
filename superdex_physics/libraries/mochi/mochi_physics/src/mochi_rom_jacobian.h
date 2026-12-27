@@ -79,8 +79,8 @@ void mochi::rom::CRomJacobian::Conjugate(
 // Compute the contact Jacobians as colliding actor
 void SetupCollidingJacobians(
     ecs::Included<TagRomActor>,
-    ecs::Excluded<TagNestedSoftActor>,
-    CFemBoundaryDiscretization const& discretization,
+    ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& discretization,
     CRootTransform const& transform,
     CDofOffset const& dofOffset,
     CRomJacobian const& jacobianRom,

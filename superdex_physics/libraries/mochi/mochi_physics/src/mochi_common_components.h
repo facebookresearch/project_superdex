@@ -105,22 +105,12 @@ struct TagExcludedFromDebugDraw {};
 /// @brief ECS component for NodalBasedStructure.
 struct CNodalBasedStructure final : public NodalBasedStructure, public NoCopy {};
 
-/// @brief Nodal-based assembly structure for soft actor boundary contact.
-/// @details Element order matches @ref CBoundaryLocal2GlobalMap and @ref
-/// CFemBoundaryDiscretization. Each boundary face assembles over the 4 volume nodes of its parent
-/// tet so contact residuals and dresiduals scatter into the soft actor's volume DoFs. Sparse
-/// indices target the actor's volume dresidual sparsity.
-struct CBoundaryNodalBasedStructure final : public NodalBasedStructure, public NoCopy {
-  explicit CBoundaryNodalBasedStructure(NodalBasedStructure&& other)
-      : NodalBasedStructure(std::move(other)) {}
-};
-
-/// @brief Nodal-based assembly structure for codimensional deformable actor contact.
+/// @brief Nodal-based assembly structure for deformable actor contact.
 /// @details Element order matches @ref CContactLocal2GlobalMap and the contact FEM discretization.
-/// Elements are the actor's contact elements, such as shell triangles or rod centerline segments.
-/// Each element must expose the node count expected by the contact FEM element. Variable-width
-/// connectivity must be padded consistently with the L2G stencil. Sparse indices target the actor's
-/// full dresidual sparsity.
+/// Elements are the actor's contact elements, such as the boundary triangles of soft actors, shell
+/// triangles or rod centerline segments. Each element must expose the node count expected by the
+/// contact FEM element. Variable-width connectivity must be padded consistently with the L2G
+/// stencil. Sparse indices target the actor's full dresidual sparsity.
 struct CContactNodalBasedStructure final : public NodalBasedStructure, public NoCopy {
   explicit CContactNodalBasedStructure(NodalBasedStructure&& other)
       : NodalBasedStructure(std::move(other)) {}

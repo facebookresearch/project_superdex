@@ -2460,6 +2460,68 @@ TEST_F(ActorQueryTest, QueryNodesInVolumeLocal) {
   }
 }
 
+// Without a contact skin, node contact forces are indexed by the nodes of Actor::GetMesh. They must
+// match the forces of the contact points, scattered to the nodes at the vertices of their
+// triangles.
+TEST_F(ActorQueryTest, NodeContactForcesMatchContactPointsByNode) {
+  _scene->SetGravity(Real3{0_r, -10_r, 0_r});
+  CreateStaticGroundPlane(_scene, 0_r);
+  ShapeHandle const shape = CreateInteriorNodeFirstTetShape(_scene);
+  SoftActorParams softParams;
+  softParams.shape = shape;
+  Actor* const soft = _scene->CreateSoftActor(softParams, test::ExpectOK{});
+  RigidActorParams rigidParams;
+  rigidParams.shape = shape;
+  rigidParams.colliderType = ColliderType::None;
+  rigidParams.worldFromLocal.SetTranslation(Real3{5_r, 0_r, 0_r});
+  rigidParams.linearVelocity = Real3{0.5_r, 0_r, 0_r}; // Tells the forces of the nodes apart.
+  Actor* const rigid = _scene->CreateRigidActor(rigidParams, test::ExpectOK{});
+
+  for (Actor* const actor : {soft, rigid}) {
+    actor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
+    actor->RegisterQuery(QueryType::NodeContactForces, test::ExpectOK{});
+  }
+  for (int i = 0; i < 20; ++i) {
+    _scene->Step(0.01);
+  }
+
+  for (Actor* const actor : {soft, rigid}) {
+    MeshDataView const surface = actor->GetSurfaceMesh();
+    auto const triangles = Unflatten<Int3 const>(surface.connectivity);
+    auto const surfaceNodes = Unflatten<Real3 const>(surface.coordinates);
+    auto const nodes = Unflatten<Real3 const>(actor->GetMesh().coordinates);
+    DynamicArray<Real3> expected(isize(nodes), Real3{});
+    for (ContactPoint const& point : actor->GetContactPointsWorld(test::ExpectOK{})) {
+      if (point.actorA != actor->GetHandle()) {
+        continue;
+      }
+      ASSERT_GE(point.elementIndex, 0);
+      ASSERT_LT(point.elementIndex, isize(triangles));
+      for (int k = 0; k < 3; ++k) {
+        // The two meshes may number the nodes differently, so match them by position.
+        auto const node = std::ranges::find(nodes, surfaceNodes[triangles[point.elementIndex][k]]);
+        ASSERT_NE(nodes.end(), node);
+        expected[node - nodes.begin()] += point.parametricCoords[k] * point.force;
+      }
+    }
+
+    DynamicArray<Real3> forces(isize(nodes), Real3{});
+    for (NodeContactForce const& node : actor->GetNodeContactForcesWorld(test::ExpectOK{})) {
+      ASSERT_GE(node.index, 0);
+      ASSERT_LT(node.index, isize(nodes));
+      forces[node.index] += node.force;
+    }
+    real maxForce = 0_r;
+    for (Real3 const& force : expected) {
+      maxForce = Max(maxForce, Norm(force));
+    }
+    EXPECT_GT(maxForce, 0_r);
+    for (int i = 0; i < isize(nodes); ++i) {
+      EXPECT_NEAR_TOL(expected[i], forces[i], 1e-5_r * maxForce);
+    }
+  }
+}
+
 static Actor* CreateArticulatedChain(
     Scene* scene,
     Real3 position,

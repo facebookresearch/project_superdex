@@ -29,21 +29,16 @@
 using namespace mochi;
 
 static std::vector<Int3> GetNodeIndices(entt::registry const& reg, entt::entity entity) {
-  auto extract = [](auto const& discretization) {
-    return discretization.Visit([&](auto const& discretizationImpl) {
-      using ElementT = typename std::decay_t<decltype(discretizationImpl)>::ElementT;
-      int const numSamples = ElementT::kNumQuadPoints * isize(discretizationImpl.femElements);
-      std::vector<Int3> outNodeIndices(numSamples);
-      for (int i = 0; i < numSamples; i++) {
-        outNodeIndices[i] = GetNodeInfo<ElementT>(discretizationImpl.femElements, i);
-      }
-      return outNodeIndices;
-    });
-  };
-  if (auto const* boundary = ecs::TryGet<CFemBoundaryDiscretization const>(reg, entity)) {
-    return extract(*boundary);
-  }
-  return extract(ecs::Get<CFemSurfaceDiscretization const>(reg, entity));
+  auto const& discretization = ecs::Get<CFemSurfaceDiscretization const>(reg, entity);
+  return discretization.Visit([](auto const& discretizationImpl) {
+    using ElementT = typename std::decay_t<decltype(discretizationImpl)>::ElementT;
+    int const numSamples = discretizationImpl.GetNumQuadPoints();
+    std::vector<Int3> outNodeIndices(numSamples);
+    for (int i = 0; i < numSamples; i++) {
+      outNodeIndices[i] = GetNodeInfo<ElementT>(discretizationImpl.femElements, i);
+    }
+    return outNodeIndices;
+  });
 }
 
 // Gather, per collision sample, the sorted-unique set of governing bones that depend on articulated

@@ -78,7 +78,6 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagExcludedFromDebugDraw>(reg);
   ecs::RegisterComponent<TagSkinnedContact>(reg);
   ecs::RegisterComponent<CNodalBasedStructure>(reg);
-  ecs::RegisterComponent<CBoundaryNodalBasedStructure>(reg);
   ecs::RegisterComponent<CContactNodalBasedStructure>(reg);
 
 #undef MOCHI_REGISTER_ALL_TIME_STEPS

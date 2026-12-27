@@ -3240,7 +3240,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, DebugSamplesFollowTheQueriedPose) {
 
   // Expects the samples of the active faces at their reference positions, translated locally.
   auto& active = ecs::Get<CActiveBoundaryFaces>(reg, e);
-  auto const& boundary = ecs::Get<CFemBoundaryDiscretization const>(reg, e);
+  auto const& boundary = ecs::Get<CFemSurfaceDiscretization const>(reg, e);
   auto const expectDrawnAt = [&](Real3 const& translation) {
     auto const drawn = debugDraw.GatherData().spheres.positions;
     TransformRT const root = actor->GetRootTransform();
@@ -3573,7 +3573,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, SharedBonesKeepsOnlyActiveSkinningBone
         MakeConstSpan(c.expectedBoneIds),
         MakeConstSpan(std::get<DynamicArray<int>>(descriptors[0])));
     EXPECT_EQ(
-        reg.get<CFemBoundaryDiscretization const>(entity).GetNumQuadPoints(),
+        reg.get<CFemSurfaceDiscretization const>(entity).GetNumQuadPoints(),
         partitions[0].GetIndices().size());
   }
 }
@@ -4389,14 +4389,10 @@ class NonColliderContactInputsTest
     params.worldFromLocal = TransformRT{position};
     return scene->CreateRigidActor(params, test::ExpectOK{});
   }
-};
 
-TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
-  auto const [kind, staticCollider, explicitNormals] = GetParam();
-  Scene* const reference = _mochiContext->CreateScene("Reference");
-  ASSERT_NE(nullptr, reference);
-  MOCHI_DEFER(_mochiContext->DestroyScene(reference));
-  auto const setup = [&](Scene* scene) {
+  // Create the falling actor above a floor. Returns the colliding actor, its root and the floor.
+  std::tuple<Actor*, Actor*, Actor*> CreateFallingScene(Scene* scene) {
+    auto const [kind, staticCollider, explicitNormals] = GetParam();
     scene->SetGravity(kDefaultGravity);
     SolverParams params = scene->GetSolverParams();
     params.integrationMethod = IntegrationMethod::BackwardEuler;
@@ -4407,11 +4403,21 @@ TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
     Actor* const actor = kind == NonCollider::NestedSoft
         ? scene->GetActor(root->GetNestedSoftActors(test::ExpectOK{})[0])
         : root;
-    actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
-    return std::tuple{actor, root, floor};
-  };
-  auto const [actor, root, floor] = setup(_scene);
-  auto const [refActor, refRoot, refFloor] = setup(reference);
+    return {actor, root, floor};
+  }
+};
+
+TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
+  bool const staticCollider = std::get<1>(GetParam());
+  bool const explicitNormals = std::get<2>(GetParam());
+  Scene* const reference = _mochiContext->CreateScene("Reference");
+  ASSERT_NE(nullptr, reference);
+  MOCHI_DEFER(_mochiContext->DestroyScene(reference));
+  auto const [actor, root, floor] = CreateFallingScene(_scene);
+  auto const [refActor, refRoot, refFloor] = CreateFallingScene(reference);
+  actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+  refActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+
   // The extra box is within the conservative margin, but never touches the falling actor.
   Actor* const box = CreateBox(reference, Real3{-1.02_r, 0_r, 0_r}, /*isStatic*/ true);
   auto& reg = GetRegistry();
@@ -4476,6 +4482,55 @@ TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
   EXPECT_EQ(0_r, Norm(actor->GetContactForceWorld(test::ExpectOK{})));
   EXPECT_FALSE(currentAsync.HasColliders() || currentSync.HasColliders());
   EXPECT_FALSE(startAsync.HasColliders() || startSync.HasColliders());
+}
+
+// Contact points lie on the triangle they name, except those of rods, which name none.
+TEST_P(NonColliderContactInputsTest, ContactPointsNameTheirTriangle) {
+  NonCollider const kind = std::get<0>(GetParam());
+  Actor* const actor = std::get<0>(CreateFallingScene(_scene));
+  bool const isRod = actor->GetType() == ActorType::Rod;
+  bool const usesSkin =
+      kind == NonCollider::ContactSkinSoft || kind == NonCollider::ContactSkinShell;
+  actor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
+  if (!isRod) {
+    actor->RegisterQuery(
+        usesSkin ? QueryType::ContactSkinNodePositions : QueryType::SurfaceNodePositions,
+        test::ExpectOK{});
+  }
+
+  Span<ContactPoint const> points;
+  for (int i = 0; points.empty(); ++i) {
+    ASSERT_LT(i, 50);
+    _scene->Step(CSceneTime::kDefaultTimeStep);
+    points = actor->GetContactPointsWorld(test::ExpectOK{});
+  }
+
+  if (isRod) {
+    for (ContactPoint const& point : points) {
+      EXPECT_EQ(actor->GetHandle(), point.actorA);
+      EXPECT_EQ(0, point.elementIndex);
+      EXPECT_EQ(Real3{}, point.parametricCoords);
+    }
+    return;
+  }
+
+  auto const triangles = Unflatten<Int3 const>(
+      (usesSkin ? actor->GetContactSkinMesh() : actor->GetSurfaceMesh()).connectivity);
+  auto const positions = Unflatten<Real3 const>(
+      usesSkin ? actor->GetContactSkinMeshNodePositionsLocal(test::ExpectOK{})
+               : actor->GetSurfaceMeshNodePositionsLocal(test::ExpectOK{}));
+  for (ContactPoint const& point : points) {
+    EXPECT_EQ(actor->GetHandle(), point.actorA);
+    ASSERT_GE(point.elementIndex, 0);
+    ASSERT_LT(point.elementIndex, isize(triangles));
+    EXPECT_NEAR_EQ(1_r, Sum(point.parametricCoords));
+    Real3 position = {};
+    for (int k = 0; k < 3; ++k) {
+      EXPECT_GE(point.parametricCoords[k], 0_r);
+      position += point.parametricCoords[k] * positions[triangles[point.elementIndex][k]];
+    }
+    EXPECT_NEAR_EQ(actor->GetRootTransform().TransformPoint(position), point.posA);
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(

@@ -90,11 +90,10 @@ static void SetupRigidStructureJacobians(
   }
 }
 
-template <typename DiscretizationT>
 void articulated::compound::SetupCollidingJacobians(
     ecs::Included<TagArticulatedActor>,
-    ecs::Excluded<TagBlendedActor>,
-    DiscretizationT const& discretization,
+    ecs::Excluded<TagBlendedActor, TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& discretization,
     CDofOffset const& dofOffset,
     CArticulatedJacobian const& jacobian,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
@@ -141,23 +140,9 @@ void articulated::compound::SetupCollidingJacobians(
   });
 }
 
-#define MOCHI_ARTICULATED_COMPOUND_SETUP_COLLIDING_JACOBIANS_INST(DISCRETIZATION_TYPE) \
-  template void articulated::compound::SetupCollidingJacobians<DISCRETIZATION_TYPE>(   \
-      ecs::Included<TagArticulatedActor>,                                              \
-      ecs::Excluded<TagBlendedActor>,                                                  \
-      DISCRETIZATION_TYPE const&,                                                      \
-      CDofOffset const&,                                                               \
-      CArticulatedJacobian const&,                                                     \
-      CArticulatedLinkTransforms<TimeStep::Current> const&,                            \
-      CArticulatedSkinningData const&,                                                 \
-      CContactPartitions const&,                                                       \
-      CCollJacs<CollRole::Colliding>&);
-MOCHI_ARTICULATED_COMPOUND_SETUP_COLLIDING_JACOBIANS_INST(CFemBoundaryDiscretization);
-MOCHI_ARTICULATED_COMPOUND_SETUP_COLLIDING_JACOBIANS_INST(CFemSurfaceDiscretization);
-#undef MOCHI_ARTICULATED_COMPOUND_SETUP_COLLIDING_JACOBIANS_INST
-
 void skinned::SetupCollidingJacobians(
     ecs::Included<TagNestedSoftActor>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::PartialRegistry<
         CDofOffset const,
         CArticulatedLinkTransforms<TimeStep::Current> const,
@@ -165,7 +150,7 @@ void skinned::SetupCollidingJacobians(
     CSkinnedComposition const& composition,
     CDofOffset const& dofOffset,
     CContactPartitions const& contactPartitions,
-    CFemBoundaryDiscretization const& discretization,
+    CFemSurfaceDiscretization const& discretization,
     CNodePositions const& positions,
     CArticulatedSkinningData const& skinningInfo,
     rom::CRomJacobian const* romJacobian,
@@ -214,14 +199,14 @@ void skinned::SetupCollidingJacobians(
   });
 }
 
-template <typename DiscretizationT>
 void blended::SetupCollidingJacobians(
     ecs::Included<TagBlendedActor>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::PartialRegistry<CDofOffset const, rom::CRomJacobian const> reg,
     CBlendedComposition const& composition,
     CDofOffset const& dofOffset,
     CArticulatedJacobian const& jacobian,
-    DiscretizationT const& discretization,
+    CFemSurfaceDiscretization const& discretization,
     CBlendingData const& blendingData,
     CContactPartitions const& contactPartitions,
     CNodePositions const& positions,
@@ -294,21 +279,3 @@ void blended::SetupCollidingJacobians(
     });
   });
 }
-
-#define MOCHI_BLENDED_SETUP_COLLIDING_JACOBIANS_INST(DISCRETIZATION_TYPE) \
-  template void blended::SetupCollidingJacobians<DISCRETIZATION_TYPE>(    \
-      ecs::Included<TagBlendedActor>,                                     \
-      ecs::PartialRegistry<CDofOffset const, rom::CRomJacobian const>,    \
-      CBlendedComposition const&,                                         \
-      CDofOffset const&,                                                  \
-      CArticulatedJacobian const&,                                        \
-      DISCRETIZATION_TYPE const&,                                         \
-      CBlendingData const&,                                               \
-      CContactPartitions const&,                                          \
-      CNodePositions const&,                                              \
-      CArticulatedSkinningData const&,                                    \
-      CArticulatedLinkTransforms<TimeStep::Current> const&,               \
-      CCollJacs<CollRole::Colliding>&);
-MOCHI_BLENDED_SETUP_COLLIDING_JACOBIANS_INST(CFemBoundaryDiscretization);
-MOCHI_BLENDED_SETUP_COLLIDING_JACOBIANS_INST(CFemSurfaceDiscretization);
-#undef MOCHI_BLENDED_SETUP_COLLIDING_JACOBIANS_INST

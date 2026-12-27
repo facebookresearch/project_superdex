@@ -184,12 +184,12 @@ std::optional<Real3> deformable::TranslateRootForRecentering(
   return shift;
 }
 
-template <bool kIsSync, typename DiscretizationT>
+template <bool kIsSync>
 void deformable::SetupActiveCollisionNormals(
     ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,
     ecs::CtxGlobal<CSimulationParams const> simParams,
-    DiscretizationT const& femDisc,
-    CollisionNormalMesh<DiscretizationT> mesh,
+    CFemSurfaceDiscretization const& femDisc,
+    CSimplicialMesh const& mesh,
     CFinalDisplacementRef<TimeStep::Current> const& currentDispl,
     CFinalDisplacementRef<TimeStep::StageStart> const& stageStartDispl,
     CRootTransform const& transform,
@@ -203,16 +203,9 @@ void deformable::SetupActiveCollisionNormals(
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
   ColumnVectorView<real const> displForNormals =
       explicitNormals ? stageStartDispl.value : currentDispl.value;
+  auto const restCoordinates = mesh.mesh->GetNodeCoordinates();
 
-  auto const restCoordinates = [&] {
-    if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
-      return mesh.mesh->GetNodeCoordinates();
-    } else {
-      return femDisc.restCoordinates;
-    }
-  }();
-
-  details::SetupActiveCollisionNormalsFromElements(
+  details::SetupActiveCollisionNormalsFromElements</*kUseShortestEdge*/ true>(
       explicitNormals,
       transform,
       femDisc,
@@ -222,21 +215,19 @@ void deformable::SetupActiveCollisionNormals(
       });
 }
 
-#define MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(IS_SYNC, DISCRETIZATION_TYPE)    \
-  template void deformable::SetupActiveCollisionNormals<IS_SYNC, DISCRETIZATION_TYPE>( \
-      ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,          \
-      ecs::CtxGlobal<CSimulationParams const>,                                         \
-      DISCRETIZATION_TYPE const&,                                                      \
-      deformable::CollisionNormalMesh<DISCRETIZATION_TYPE>,                            \
-      CFinalDisplacementRef<TimeStep::Current> const&,                                 \
-      CFinalDisplacementRef<TimeStep::StageStart> const&,                              \
-      CRootTransform const&,                                                           \
-      CContactSamples<TimeStep::Current> const&,                                       \
+#define MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(IS_SYNC)                \
+  template void deformable::SetupActiveCollisionNormals<IS_SYNC>(             \
+      ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>, \
+      ecs::CtxGlobal<CSimulationParams const>,                                \
+      CFemSurfaceDiscretization const&,                                       \
+      CSimplicialMesh const&,                                                 \
+      CFinalDisplacementRef<TimeStep::Current> const&,                        \
+      CFinalDisplacementRef<TimeStep::StageStart> const&,                     \
+      CRootTransform const&,                                                  \
+      CContactSamples<TimeStep::Current> const&,                              \
       CActiveCollisions<IS_SYNC, TimeStep::Current>&);
-MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ false, CFemBoundaryDiscretization);
-MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ true, CFemBoundaryDiscretization);
-MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ false, CFemSurfaceDiscretization);
-MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ true, CFemSurfaceDiscretization);
+MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ false);
+MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ true);
 #undef MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST
 
 template <typename DiscretizationType>
@@ -443,12 +434,12 @@ void deformable::EvaluateAsyncContacts(
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
-template void deformable::EvaluateAsyncContacts<CFemBoundaryDiscretization>(
+template void deformable::EvaluateAsyncContacts<CFemSurfaceDiscretization>(
     ContactAssemblyReg,
     entt::entity,
     CSimulationParams const&,
     ecs::OptionalTag<TagQueryActiveContacts>,
-    CFemBoundaryDiscretization const&,
+    CFemSurfaceDiscretization const&,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,
     CTimeIntegratorState const&,
     CRootTransform const&,
@@ -600,7 +591,7 @@ void deformable::SetupCollidingJacobians(
       CRootTransform const& transform,                                               \
       CDofOffset const& dofOffset,                                                   \
       CCollJacs<CollRole::Colliding>& outJacobians);
-MOCHI_SETUP_COLLIDING_JACOBIANS_INST(TagSoftActor, CFemBoundaryDiscretization);
+MOCHI_SETUP_COLLIDING_JACOBIANS_INST(TagSoftActor, CFemSurfaceDiscretization);
 MOCHI_SETUP_COLLIDING_JACOBIANS_INST(TagShellActor, CFemSurfaceDiscretization);
 MOCHI_SETUP_COLLIDING_JACOBIANS_INST(TagRodActor, CFemSegmentDiscretization);
 

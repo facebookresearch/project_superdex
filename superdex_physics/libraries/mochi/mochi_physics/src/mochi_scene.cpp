@@ -3632,20 +3632,15 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
         !ecs::Has<CFemSegmentDiscretization>(_registry, e),
         "Only rods have a centerline discretization.");
   }
-  if (ecs::Has<TagShellActor>(_registry, e)) {
+  if (ecs::HasAny<TagSoftActor, TagShellActor>(_registry, e)) {
+    MOCHI_ASSERT(
+        ecs::Has<CFemSurfaceDiscretization>(_registry, e),
+        "Soft and shell contact requires a surface discretization.");
     bool const hasDirectContactAssembly =
         ecs::HasAll<CContactLocal2GlobalMap, CContactNodalBasedStructure>(_registry, e);
     MOCHI_ASSERT(
         usesContactSkin != hasDirectContactAssembly,
-        "Shell contact must use exactly one of contact-skin or direct assembly.");
-  }
-  if (ecs::Has<TagSoftActor>(_registry, e) && !ecs::Has<TagNestedSoftActor>(_registry, e)) {
-    bool const hasDirectContactDiscretization = ecs::
-        HasAll<CFemBoundaryDiscretization, CBoundaryLocal2GlobalMap, CBoundaryNodalBasedStructure>(
-            _registry, e);
-    MOCHI_ASSERT(
-        usesContactSkin != hasDirectContactDiscretization,
-        "Soft contact must use exactly one of contact-skin or direct boundary discretization.");
+        "Soft and shell contact must use exactly one of contact-skin or direct assembly.");
   }
 
   auto const* pointCloudParams = ecs::TryGet<CPointCloudColliderParams const>(_registry, e);
