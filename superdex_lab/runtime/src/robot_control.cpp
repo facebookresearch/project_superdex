@@ -710,7 +710,7 @@ void RobotControllers::CurrentInput(int c, std::vector<real>& input, Error& erro
 TransformRT
 RobotControllers::WriteTargets(int c, Span<real const> input, Span<real> pose, bool plan) const {
   std::vector<int> const& dofs = _controllers[c].dofs;
-  if (auto const* const source = dynamic_cast<TargetSource const*>(_controllers[c].controller)) {
+  if (TargetSource const* const source = SourceOf(c)) {
     return source->WriteTargets(pose, plan);
   }
   LabJointPd const* const pd = _jointPds[c];
@@ -729,6 +729,10 @@ RobotControllers::WriteTargets(int c, Span<real const> input, Span<real> pose, b
     }
   }
   return TransformRT::Identity();
+}
+
+TargetSource const* RobotControllers::SourceOf(int c) const {
+  return dynamic_cast<TargetSource const*>(_controllers[c].controller);
 }
 
 Actor* RobotControllers::Robot() const {

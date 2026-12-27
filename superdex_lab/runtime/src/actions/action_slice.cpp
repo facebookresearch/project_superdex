@@ -388,6 +388,10 @@ bool ActionSlice::Anchored() const {
   return _p.anchored;
 }
 
+bool ActionSlice::CorrectsPlan() const {
+  return _p.offsetOutput != nullptr;
+}
+
 TransformRT ActionSlice::Anchor(mochi::Span<real const> input) {
   return PoseFromInput(input);
 }

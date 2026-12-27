@@ -368,6 +368,10 @@ struct RobotUnit {
   /// steps while it is not 0, oldest first.
   ActionDelay const* delay = nullptr;
   std::deque<std::vector<std::vector<real>>> delayed;
+  bool keepsPlan = false; // TaskEnv::KeepPlan
+  bool hasPlan = false; // a plan kept since the last reset
+  /// The plan's inputs of the same steps, while the action manager keeps one.
+  std::deque<std::vector<std::vector<real>>> delayedPlan;
   /// A registry hand's joint target couplings (RobotRoles::targetConstraints).
   std::vector<JointTargetFloor> targetConstraints;
   /// Whether the inputs are a decision's not yet applied, and that flag for each of `delayed`, so
@@ -564,6 +568,14 @@ struct RobotUnit {
     delayedDecisions.assign(1, false);
     decided = false;
     actionManager.Reset({inputs.data(), inputs.size()}, ReadJoints());
+    delayedPlan.clear();
+    hasPlan = actionManager.KeepsPlan();
+    if (hasPlan) {
+      delayedPlan.push_back(inputs);
+    }
+    for (int c = 0; keepsPlan && c < isize(inputs); ++c) {
+      hasPlan = hasPlan || controllers->SourceOf(c) != nullptr;
+    }
   }
 
   /* The velocity of `actor`'s point `pointLocal` in the task frame's axes (not relative to a
@@ -676,7 +688,14 @@ struct RobotUnit {
     if (delay == nullptr || delay->steps == 0) {
       delayed.clear();
       delayedDecisions.clear();
+      delayedPlan.clear();
       return inputs;
+    }
+    if (actionManager.KeepsPlan()) {
+      delayedPlan.push_back(PlannedInputs());
+      while (delayedPlan.size() > static_cast<std::size_t>(delay->steps) + 1) {
+        delayedPlan.pop_front();
+      }
     }
     delayed.push_back(inputs);
     delayedDecisions.push_back(decided);
@@ -692,6 +711,23 @@ struct RobotUnit {
     return delayed.empty() ? inputs : delayed.front();
   }
 
+  /* The plan's inputs of the same moment: the held ones, with those that correct a plan as the
+     plan has them (ActionManager::KeepPlan). */
+  [[nodiscard]] std::vector<std::vector<real>> PlanInForce() const {
+    if (!actionManager.KeepsPlan()) {
+      return InputsInForce(); // a TargetSource's plan alone
+    }
+    return delayedPlan.empty() ? PlannedInputs() : delayedPlan.front();
+  }
+  [[nodiscard]] std::vector<std::vector<real>> PlannedInputs() const {
+    std::vector<std::vector<real>> planned = inputs;
+    for (std::size_t c = 0; c < planned.size(); ++c) {
+      if (std::vector<real> const* const plan = actionManager.Plan(static_cast<int>(c))) {
+        planned[c] = *plan;
+      }
+    }
+    return planned;
+  }
   /* Fills `effectors`, with the robot as built, before any encoder offset. */
   void FindEffectors();
 
@@ -1437,6 +1473,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   void ClearLimits(Error& error);
 
   [[nodiscard]] bool TargetsAreFinite() const;
+  /* TaskEnv::CommandedEndEffectors, or with `plan` PlannedEndEffectors. */
+  [[nodiscard]] std::vector<EndEffectorTarget> EndEffectors(bool plan, Error& error) const;
 
   /* The first robot target that is not finite, as text (see RobotUnit::NonFiniteTarget). */
   [[nodiscard]] std::string NonFiniteTarget() const;

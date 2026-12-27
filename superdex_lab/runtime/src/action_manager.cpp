@@ -1411,6 +1411,9 @@ void ActionManager::SetRandomness(
 
 void ActionManager::Reset(Span<std::vector<real> const> inputs, JointState joints) {
   _decided = _held = false;
+  if (_keepsPlan) {
+    _plan.assign(inputs.begin(), inputs.end());
+  }
   for (Filter& f : _filters) {
     std::vector<real> const& input = inputs[f.controller];
     f.filter->Reset({input.data(), static_cast<std::size_t>(f.inputWidth)}, joints);
@@ -1458,6 +1461,7 @@ void ActionManager::Process(
     return;
   }
   _decided = true;
+  ApplyPlan(step, current, inputs, /*substep*/ 0);
   Apply(action, step, current, inputs, /*substep*/ 0);
 }
 
@@ -1470,6 +1474,7 @@ void ActionManager::Substep(
   if (_held) {
     return;
   }
+  ApplyPlan(step, current, inputs, substep);
   Apply(action, step, current, inputs, substep);
 }
 
@@ -1555,16 +1560,54 @@ Span<std::vector<real> const> ActionManager::ControllerInputs(
   return {_filtered.data(), _filtered.size()};
 }
 
+void ActionManager::KeepPlan() {
+  int width = 0;
+  for (Term const& term : _terms) {
+    _keepsPlan = _keepsPlan || term.CorrectsPlan();
+    width += term.width;
+  }
+  _zeroAction.assign(static_cast<std::size_t>(width), 0.0f);
+}
+
+std::vector<real> const* ActionManager::Plan(int controller) const {
+  bool const corrected =
+      !_plan.empty() && std::any_of(_terms.begin(), _terms.end(), [controller](Term const& term) {
+        return term.controller == controller && term.CorrectsPlan();
+      });
+  return corrected ? &_plan[controller] : nullptr;
+}
+
+void ActionManager::ApplyPlan(
+    int step,
+    CurrentInputFn const& current,
+    Span<std::vector<real> const> inputs,
+    int substep) {
+  if (_plan.empty()) {
+    return;
+  }
+  for (Term const& term : _terms) {
+    if (term.CorrectsPlan() && (!substep || term.substeps || term.stream)) {
+      _plan[term.controller] = inputs[term.controller];
+    }
+  }
+  Span<float const> const zeros{_zeroAction.data(), _zeroAction.size()};
+  Apply(zeros, step, current, {_plan.data(), _plan.size()}, substep, /*plan*/ true);
+}
+
 void ActionManager::Apply(
     Span<float const> action,
     int step,
     CurrentInputFn const& current,
     Span<std::vector<real>> inputs,
-    int substep) {
+    int substep,
+    bool plan) {
   float const* cursor = action.data();
   for (Term& term : _terms) {
     Span<float const> const values{cursor, static_cast<std::size_t>(term.width)};
     cursor += term.width;
+    if (plan && !term.CorrectsPlan()) {
+      continue;
+    }
     if (term.stream) {
       WriteStream(*term.stream, substep, inputs[term.controller]);
     } else if (term.posture) {
@@ -1609,10 +1652,11 @@ void ActionManager::Apply(
             step,
             {_current.data(), _current.size()},
             inputs[term.controller],
-            DrawNormals(term.place, step, term.slice->NoiseWidth()));
+            plan ? Span<real const>{} : DrawNormals(term.place, step, term.slice->NoiseWidth()));
       } else {
-        term.bound = term.slice->Apply(
+        int const bound = term.slice->Apply(
             values, step, {_current.data(), _current.size()}, inputs[term.controller]);
+        term.bound = plan ? term.bound : bound;
       }
     } else if (!substep) {
       // A reference input: positions, velocities, accelerations, efforts.

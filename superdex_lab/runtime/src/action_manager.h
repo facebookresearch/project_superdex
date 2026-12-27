@@ -507,6 +507,16 @@ class ActionManager {
   /// Whether a term acts before every physics step (Substep): a slice with ActionSpec::substeps,
   /// a stream or a posture slice.
   [[nodiscard]] bool TakesSubsteps() const;
+  /// From the next Reset on, keeps the plan of the terms that correct one: what each decision
+  /// makes of a zero action without noise. The held inputs themselves don't change.
+  void KeepPlan();
+  /// Whether it keeps one: not without a term that corrects a plan.
+  [[nodiscard]] bool KeepsPlan() const {
+    return _keepsPlan;
+  }
+  /// The plan's input of controller `controller`, or null: no plan is kept, or its terms correct
+  /// none.
+  [[nodiscard]] std::vector<mochi::real> const* Plan(int controller) const;
 
   /// The inputs the controllers track over the next physics step, `dt` long: `inputs`, with each
   /// filtered controller's joint reference its filter's; a filtered controller whose held input is
@@ -554,6 +564,10 @@ class ActionManager {
     int width = 0;
     /// How many input values the slice's last Apply moved onto a bound, for BoundTargets.
     int bound = 0;
+    /// Whether the term's input is a component's output, plus the policy's part.
+    [[nodiscard]] bool CorrectsPlan() const {
+      return stream || (slice && slice->CorrectsPlan());
+    }
   };
 
   struct Filter {
@@ -580,11 +594,19 @@ class ActionManager {
     double predictedMinDistance = std::numeric_limits<double>::infinity();
   };
 
+  /* The decision's or the substep's terms on `inputs`; with `plan`, only those that correct one,
+     without noise. */
   void Apply(
       mochi::Span<float const> action,
       int step,
       CurrentInputFn const& current,
       mochi::Span<std::vector<mochi::real>> inputs,
+      int substep,
+      bool plan = false);
+  void ApplyPlan(
+      int step,
+      CurrentInputFn const& current,
+      mochi::Span<std::vector<mochi::real> const> inputs,
       int substep);
   /* Whether decision `step` is held (see SetRandomness). */
   [[nodiscard]] bool DrawHold(int step) const;
@@ -616,6 +638,10 @@ class ActionManager {
   /// Whether a decision has been taken since Reset, and whether the last one was held.
   bool _decided = false;
   bool _held = false;
+  /// Whether to keep the plan (KeepPlan), its inputs, one per controller, and the action it takes.
+  bool _keepsPlan = false;
+  std::vector<std::vector<mochi::real>> _plan;
+  std::vector<float> _zeroAction;
   /// Scratch for a slice's noise draws.
   std::vector<mochi::real> _normals;
   std::vector<mochi::real> _anchor;

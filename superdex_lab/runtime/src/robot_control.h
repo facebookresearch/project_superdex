@@ -36,6 +36,7 @@ struct ActuatorLimits;
 class LabJointActuators;
 class LabJointPd;
 class LabSharedIkArm;
+class TargetSource;
 
 } // namespace superdex::lab
 
@@ -134,6 +135,8 @@ class RobotControllers {
       mochi::Span<mochi::real const> input,
       mochi::Span<mochi::real> pose,
       bool plan) const;
+  /// Controller `c` as a TargetSource, or null.
+  [[nodiscard]] TargetSource const* SourceOf(int c) const;
 
   [[nodiscard]] mochi::Actor* Robot() const;
   /// The articulation's root link, by name: the frame of pose inputs.

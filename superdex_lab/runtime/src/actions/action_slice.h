@@ -128,6 +128,8 @@ class ActionSlice {
   /// Whether the slice is held around the episode-start input (Params::anchored): the caller keeps
   /// that input's Anchor and calls ApplyAnchored in place of Apply.
   [[nodiscard]] bool Anchored() const;
+  /// Whether the action corrects a component's output (Params::offsetOutput), a plan.
+  [[nodiscard]] bool CorrectsPlan() const;
   /// A pose input as the anchor ApplyAnchored takes.
   [[nodiscard]] static mochi::TransformRT Anchor(mochi::Span<mochi::real const> input);
   /// An anchored pose delta. The scaled action and the offset output (Params::offsetOutput) move

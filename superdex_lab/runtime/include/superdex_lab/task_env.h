@@ -478,6 +478,13 @@ class TaskEnv final : public Env {
   /// decision that ended the episode with inputs that are not finite, which no controller took, and
   /// when `error` is set; sets `error` when the physics refuses a read.
   [[nodiscard]] std::vector<EndEffectorTarget> CommandedEndEffectors(mochi::Error& error) const;
+  /// The same for the plan that the policy corrects. An action that corrects a component's output
+  /// (ActionSpec::offset) or streams one has the plan that this decision makes of a zero action
+  /// without noise. A controller with a path of its own has that path (TargetSource). The robot's
+  /// other controllers have none, and are where they're commanded. Only for robots with a plan, and
+  /// only from the first reset after KeepPlan on. For viewers, too; it changes no episode.
+  [[nodiscard]] std::vector<EndEffectorTarget> PlannedEndEffectors(mochi::Error& error) const;
+  void KeepPlan();
   /// What the next decision's joint delta slice on controller `controller` adds to (its anchor,
   /// see ActionSpec::deltaFrom): the held input, or with deltaFrom "filter" or "stop" its Ruckig
   /// filter's reference now or stop point, one value per joint.
