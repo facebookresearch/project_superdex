@@ -33,6 +33,7 @@ SR_WARNING_POP()
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <iterator>
@@ -520,12 +521,27 @@ static Attribute const* FindAttribute(TypeId attrType, TypeInfo::AttributeList c
   return nullptr; // Not found
 }
 
+// The type info of a primitive type T also handles values of other types that are represented like
+// T: enums, and size_t on some platforms. Accessing those as a T can break the strict aliasing
+// rules, so their bytes are copied instead.
+template <typename T>
+static T LoadPrimitive(void const* src) {
+  T value;
+  std::memcpy(&value, src, sizeof(T));
+  return value;
+}
+
+template <typename T>
+static void StorePrimitive(T value, void* dst) {
+  std::memcpy(dst, &value, sizeof(T));
+}
+
 template <typename PrimType, typename AttribRangeType>
 static bool IsRangeValid(void const* src, SReflect::TypeInfo::AttributeList const& attribs) {
   auto* range =
       static_cast<AttribRangeType const*>(FindAttribute(AttribRangeType::GetTypeId(), attribs));
   if (range) {
-    PrimType const& v = *reinterpret_cast<PrimType const*>(src);
+    auto const v = LoadPrimitive<PrimType>(src);
     if ((v < static_cast<PrimType>(range->_min)) || (v > static_cast<PrimType>(range->_max))) {
       return false;
     }
@@ -987,6 +1003,8 @@ void TypeInfo::FromUInt64(uint64_t /*val*/, void* /*dst*/) const {
 
 template <typename T>
 class PrimitiveTypeInfo : public TypeInfo {
+  static_assert(std::is_arithmetic_v<T>);
+
  public:
   using TypeInfo::TypeInfo;
 
@@ -1005,29 +1023,32 @@ class PrimitiveTypeInfo : public TypeInfo {
   }
 
   void SetInner(void const* src, void* dst) const override {
-    *reinterpret_cast<T*>(dst) = *reinterpret_cast<T const*>(src);
+    std::memmove(dst, src, sizeof(T));
   }
 
   void SerializeInner(void const* src, picojson::value& dst) const override {
-    dst = *static_cast<const T*>(src);
+    dst = LoadPrimitive<T>(src);
   }
 
   bool SerializeToBytesInner(void const* src, StreamWriter& dst) const override {
-    return serde::bytes::Serialize(*static_cast<T const*>(src), dst);
+    return dst.Write(src, sizeof(T));
   }
 
   bool DeserializeFromBytesInner(StreamReader& src, void* dst) const override {
-    return serde::bytes::Deserialize(src, *static_cast<T*>(dst));
+    return src.Read(dst, sizeof(T));
   }
 
   void DeserializeInner(picojson::value const& src, void* dst, DeserializeContext& context)
       const override {
-    ReadJsonValue(src, *static_cast<T*>(dst), context);
+    T value;
+    if (ReadJsonValue(src, value, context)) {
+      StorePrimitive(value, dst);
+    }
   }
 
   uint64_t ToUInt64([[maybe_unused]] void const* src) const override {
     if constexpr (std::is_arithmetic_v<T>) {
-      return static_cast<uint64_t>(*reinterpret_cast<const T*>(src));
+      return static_cast<uint64_t>(LoadPrimitive<T>(src));
     } else {
       throw std::runtime_error("TypeInfo::ToUInt64 not supported for this type");
     }
@@ -1035,7 +1056,7 @@ class PrimitiveTypeInfo : public TypeInfo {
 
   void FromUInt64([[maybe_unused]] uint64_t val, [[maybe_unused]] void* dst) const override {
     if constexpr (std::is_arithmetic_v<T>) {
-      *reinterpret_cast<T*>(dst) = static_cast<T>(val);
+      StorePrimitive(static_cast<T>(val), dst);
     } else {
       throw std::runtime_error("TypeInfo::FromUInt64 not supported for this type");
     }
