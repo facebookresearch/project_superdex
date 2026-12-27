@@ -24,7 +24,9 @@
 // frame is its decision's, at the physics step's simulation time. Each episode also records
 // the lab's goal as an overlay, which a replay draws beside the bodies' render models: a ghost of
 // the goal's object at lab/goals/<goal>, placed so that the object's pose is on the goal
-// (the lab's default goal, DefaultGoalPoses; none for a lab without one). --series also
+// (the lab's default goal, DefaultGoalPoses; none for a lab without one). A second overlay per
+// robot, at lab/commanded/<bot>, is its end effector where its controllers are told to hold it
+// (TaskEnv::CommandedEndEffectors); --ghosts off leaves it out. --series also
 // records each observation, record and action feature as a scalar series,
 // data/env/{observation,record,action}/<name>; each component output, data/env/output/<name>, a
 // pose output also as a point with its x axis at world/env/<name>; and the episode and its step,
@@ -44,7 +46,7 @@
 //
 //   superdex_record_episodes --lab LAB.superdex_lab --out DIR --policy POLICY [--variant train]
 //       [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]
-//       [--revision REV] [--viz]
+//       [--revision REV] [--viz] [--ghosts on|off]
 //       [--seconds S] [--scene auto|none]
 //
 //   superdex_record_episodes --list-kinds
@@ -163,6 +165,10 @@ constexpr char const* kActionSeries = "data/env/action/";
 constexpr char const* kOutputSeries = "data/env/output/";
 constexpr char const* kEpisodeSeries = "data/env/episode";
 constexpr char const* kPoseEntities = "world/env/";
+// Overlay links: rec::WriteOverlay's superdex.render.body names the body, and a link of it written
+// with this component is drawn at its own pose in the overlay.
+constexpr char const* kOverlayArchetype = "superdex.archetypes.RenderOverlay";
+constexpr char const* kOverlayLink = "superdex.render.overlay_link";
 
 static_assert(std::is_same_v<mochi::real, float>, "features are written as Mochi reals");
 
@@ -206,6 +212,8 @@ struct Options {
   bool series = false;
   /// Also record the env-viz layers (see VizLayers).
   bool viz = false;
+  /// Also record where the controllers are told to hold the end effectors (see EndEffectorGhosts).
+  bool ghosts = true;
   /// The episodes' length (s) instead of the lab's; 0 keeps it.
   double seconds = 0.0;
   /// The policy file that drives (see LoadPolicyFile).
@@ -260,6 +268,9 @@ bool ParseOptions(int argc, char** argv, Options& o) {
       o.policy = value;
     } else if (arg == "--revision") {
       o.revision = value;
+    } else if (arg == "--ghosts") {
+      o.ghosts = value == "on";
+      parsed = o.ghosts || value == "off";
     } else if (arg == "--scene") {
       o.scene = value;
       parsed = o.scene == "auto" || o.scene == "none";
@@ -768,11 +779,6 @@ class GoalGhost {
   TaskEnv& _env;
   std::string _goal;
   std::string _object;
-  // Overlay links (rec::WriteOverlay's superdex.render.body names the body; a link of it written
-  // here is drawn at its own pose in the overlay, see GoalGhost).
-  static constexpr char const* kOverlayArchetype = "superdex.archetypes.RenderOverlay";
-  static constexpr char const* kOverlayLink = "superdex.render.overlay_link";
-
   struct GhostLink {
     mochi::ActorHandle link{};
     std::string path;
@@ -1135,6 +1141,90 @@ class GoalGhost {
   }
 };
 
+/* Where the robots' controllers are told to hold their end effectors, as an overlay each
+   (rec::WriteOverlay) at lab/commanded/<bot>. An error ends them with a warning, not the episode.
+ */
+class EndEffectorGhosts {
+ public:
+  EndEffectorGhosts(
+      rec::Episode& episode,
+      TaskEnv const& env,
+      std::vector<rec::RecordedBody> const& bodies)
+      : _env{env} {
+    mochi::Error error;
+    for (EndEffectorTarget const& target : env.CommandedEndEffectors(error)) {
+      Add(episode, target, bodies, error);
+    }
+    EndOn(error);
+  }
+
+  void Record(rec::SampleTime time) {
+    if (_ghosts.empty()) {
+      return;
+    }
+    mochi::Error error;
+    for (EndEffectorTarget const& target : _env.CommandedEndEffectors(error)) {
+      auto const ghost = std::ranges::find(_ghosts, target.links[0], &Ghost::first);
+      for (std::size_t l = 0; ghost != _ghosts.end() && l < target.poses.size(); ++l) {
+        ghost->series[l]->Append(time, target.poses[l], error);
+      }
+    }
+    EndOn(error);
+  }
+
+ private:
+  struct Ghost {
+    mochi::ActorHandle first{}; // the end effector's first link
+    std::string path;
+    std::vector<rec::TransformSeries*> series; // per link
+  };
+
+  void Add(
+      rec::Episode& episode,
+      EndEffectorTarget const& target,
+      std::vector<rec::RecordedBody> const& bodies,
+      mochi::Error& error) {
+    std::vector<rec::RecordedBody const*> links;
+    for (mochi::ActorHandle const link : target.links) {
+      auto const body = std::ranges::find(bodies, link, &rec::RecordedBody::link);
+      MOCHI_ERROR_IF(body == bodies.end(), error, "an end effector's link is not recorded");
+      MOCHI_ERROR_RETURN(error);
+      links.push_back(&*body);
+    }
+    std::string const& drawn = links[0]->entityPath;
+    Ghost ghost{
+        .first = target.links[0],
+        .path = "lab/commanded/" + rec::detail::EncodeEntityPathSegment(target.bot)};
+    if (std::ranges::find(_ghosts, ghost.path, &Ghost::path) != _ghosts.end()) {
+      // Another arm of this bot.
+      ghost.path = "lab/commanded/" +
+          rec::detail::EncodeEntityPathSegment(target.bot + "." + links[0]->linkName);
+    }
+    rec::WriteOverlay(episode, ghost.path, drawn, error);
+    for (rec::RecordedBody const* const link : links) {
+      std::string const path = ghost.path + link->entityPath.substr(drawn.size());
+      if (link != links[0]) {
+        episode.WriteConstantText(path, {kOverlayArchetype, kOverlayLink}, "commanded", error);
+      }
+      ghost.series.push_back(episode.CreateTransformSeries(path, error));
+    }
+    MOCHI_ERROR_RETURN(error);
+    _ghosts.push_back(std::move(ghost));
+  }
+
+  void EndOn(mochi::Error const& error) {
+    if (!error.IsOK()) {
+      MOCHI_LOG_WARNING(
+          "superdex_record_episodes: no more commanded end effectors in this recording: %s",
+          error.GetDescription());
+      _ghosts.clear();
+    }
+  }
+
+  TaskEnv const& _env;
+  std::vector<Ghost> _ghosts;
+};
+
 /* One episode being recorded: its file, the recorders that write the scene and the robot, and with
    series the env's features, component outputs and step beside them. The recorders and series
    refer to the episode, so they are declared after it and destroyed first. */
@@ -1425,6 +1515,7 @@ class Recording {
       std::vector<CommandSpec> const& commands,
       bool series,
       bool viz,
+      bool ghosts,
       RoomPlan const& room,
       mochi::Error& error)
       : _env{env},
@@ -1461,6 +1552,9 @@ class Recording {
       MOCHI_ERROR_RETURN(error);
     }
     _goal = std::make_unique<GoalGhost>(*_episode, env, commands, _physics->GetBodies(), error);
+    if (ghosts) {
+      _ghosts = std::make_unique<EndEffectorGhosts>(*_episode, env, _physics->GetBodies());
+    }
     WriteRoom(*_episode, room, env.PhysicsScene().GetGravity(), error);
     _physicsDt = 1.0 / spec.physicsHz;
     _decisionSteps = std::max<int64_t>(1, std::llround(spec.controlDt * spec.physicsHz));
@@ -1514,6 +1608,9 @@ class Recording {
       robot->Record(time, error);
     }
     _goal->Record(time, error);
+    if (_ghosts) {
+      _ghosts->Record(time);
+    }
     if (_viz) {
       _viz->Record(time, error);
     }
@@ -1536,6 +1633,7 @@ class Recording {
     _robotics.clear();
     _viz.reset();
     _goal.reset();
+    _ghosts.reset();
     if (!keep || !error.IsOK()) {
       mochi::Error ignored;
       _episode->Abort(keep ? "recording failed" : outcome, ignored);
@@ -1554,11 +1652,14 @@ class Recording {
     }
     ++_substep;
     if (_substep < _decisionSteps) {
-      _physics->RecordTransforms(
-          {.frame = _frame,
-           .simulationTimeSec = static_cast<double>(_frame - 1) / _controlHz +
-               static_cast<double>(_substep) * _physicsDt},
-          _stepError);
+      rec::SampleTime const time{
+          .frame = _frame,
+          .simulationTimeSec = static_cast<double>(_frame - 1) / _controlHz +
+              static_cast<double>(_substep) * _physicsDt};
+      _physics->RecordTransforms(time, _stepError);
+      if (_ghosts) {
+        _ghosts->Record(time);
+      }
     }
   }
 
@@ -1701,6 +1802,7 @@ class Recording {
   std::vector<std::unique_ptr<rec::RoboticsRecorder>> _robotics;
   std::unique_ptr<VizLayers> _viz;
   std::unique_ptr<GoalGhost> _goal;
+  std::unique_ptr<EndEffectorGhosts> _ghosts;
   // The current decision's frame and physics steps so far.
   mochi::CallbackHandle _callback{};
   double _physicsDt = 0.0; // [s]
@@ -1845,6 +1947,7 @@ void RecordEpisodes(
         config.commands,
         opts.series,
         opts.viz,
+        opts.ghosts,
         room,
         status};
     recording.Record(e, env->Result().steps, {}, status);
@@ -1913,7 +2016,8 @@ int main(int argc, char** argv) {
     MOCHI_LOG_ERROR(
         "usage: %s --lab LAB.superdex_lab --out DIR --policy (POLICY.superdex_policy | SCRIPTED.json)\n"
         "          [--variant train] [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]\n"
-        "          [--revision REV] [--viz] [--seconds S] [--scene auto|none]\n"
+        "          [--revision REV] [--viz] [--ghosts on|off] [--seconds S]\n"
+        "          [--scene auto|none]\n"
         "   or: %s --list-kinds",
         argv[0],
         argv[0]);
