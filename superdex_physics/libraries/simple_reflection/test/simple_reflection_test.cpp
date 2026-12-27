@@ -2874,6 +2874,14 @@ TEST(SReflect, Serde_Arrays) {
   SerdeBinaryArraysStruct v1 = {{3.f, 1.f, 3.f}, {3.0, 7.0}};
 
   SerdeBinary_Roundtrip_Helper(v1);
+
+  // Fail to read too few or too many elements into a fixed-size array
+  for (size_t numElements : {2, 4}) {
+    auto const bytes = SReflect::ToBytes(std::vector<int>(numElements));
+    SReflect::SpanStreamReader reader(bytes);
+    std::array<int, 3> dst{};
+    EXPECT_FALSE(SReflect::FromBytes(reader, dst));
+  }
 }
 
 #if SR_USE_NLOHMANN_JSON

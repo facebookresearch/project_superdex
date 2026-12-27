@@ -2065,8 +2065,11 @@ bool ArrayTypeInfo::DeserializeFromBytesInner(StreamReader& src, void* dst) cons
     return false;
   }
 
-  // Deserialize each elements
-  SetNumElements(dst, numElements);
+  if (!SetNumElements(dst, numElements)) {
+    return false;
+  }
+
+  // Deserialize each element
   for (size_t i = 0; i < numElements; ++i) {
     if (!_innerTypeInfo->DeserializeFromBytesInner(src, GetElement(dst, i))) {
       return false;
