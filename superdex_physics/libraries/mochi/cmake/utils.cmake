@@ -238,6 +238,12 @@ function (mochi_set_compiler_options target_name)
             ${MOCHI_COMPILE_OPTIONS}
     )
 
+    # PRIVATE, so that targets that only link Mochi keep their own setting. Every target passed to
+    # this function must follow the strict aliasing rules, also outside Mochi.
+    if (_mochi_compiler_clang)
+        target_compile_options(${target_name} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-fstrict-aliasing>)
+    endif ()
+
     # In WebAssembly Release builds the default is -Oz; Mochi's own code is optimized for speed, as in
     # Buck. PRIVATE, so that code using Mochi keeps its own optimization level.
     if (EMSCRIPTEN)
