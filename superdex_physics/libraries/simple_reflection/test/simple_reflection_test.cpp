@@ -2462,6 +2462,13 @@ void SerdeBinary_Roundtrip_Helper(T const& v1, T& v2) {
   EXPECT_TRUE(SReflect::ToBytes(v1, writer));
   EXPECT_TRUE(writer.GetNumBytesWritten() > 0);
 
+  // Fail to serialize into any buffer that is too small
+  std::vector<uint8_t> buffer(writer.GetNumBytesWritten());
+  for (size_t size = 0; size < buffer.size(); ++size) {
+    SReflect::SpanStreamWriter smallWriter{SReflect::Span<uint8_t>{buffer.data(), size}};
+    EXPECT_FALSE(SReflect::ToBytes(v1, smallWriter));
+  }
+
   // Deserialize
   SReflect::SpanStreamReader reader(writer.GetBytes());
   EXPECT_TRUE(SReflect::FromBytes<T>(reader, v2));
@@ -4504,6 +4511,9 @@ static void TestMatrixRoundTrip() {
       EXPECT_EQ(m1, m2);
     }
   }
+
+  // Empty matrix
+  SerdeBinary_Roundtrip_Helper(TestMatrix<int, kIsRowMajor>{});
 
   // Fail. Zero bytes.
   {

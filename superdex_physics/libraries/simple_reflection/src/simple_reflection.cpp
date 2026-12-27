@@ -2524,7 +2524,7 @@ bool MatrixTypeInfo::SerializeToBytesInner(void const* src, StreamWriter& dst) c
   }
 
   if (!(srcLayout._numRows && srcLayout._numColumns)) {
-    return true; // No values. We're done.
+    return ok; // No values. We're done.
   }
 
   size_t dim0 = _isRowMajor ? srcLayout._numRows : srcLayout._numColumns;
@@ -2822,7 +2822,7 @@ bool MapTypeInfo::SerializeToBytesInner(void const* src, SReflect::StreamWriter&
     return ok; // Keep enumerating if OK
   });
 
-  return true;
+  return ok;
 }
 
 bool MapTypeInfo::DeserializeFromBytesInner(SReflect::StreamReader& src, void* dst) const {
