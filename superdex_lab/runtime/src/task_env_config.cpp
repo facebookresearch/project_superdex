@@ -18,7 +18,9 @@
 #include <superdex_lab/task_env_config.h>
 
 #include "dr/apply.h"
+#include "official_names.h"
 #include "robot_setup.h"
+#include "unique_keys.h"
 
 #include <superdex/control/golden_collision.h>
 
@@ -1675,52 +1677,6 @@ std::string CheckLabConfig(LabConfig& config) {
 }
 
 namespace {
-
-/* picojson's parse context, stopping at the first key an object repeats (`repeated`), whose later
-   value picojson would otherwise keep. */
-class UniqueKeys : public picojson::default_parse_context {
- public:
-  // The vendored and standalone builds need the same nesting bound, even on picojson versions
-  // without a default depth limit. Children share the parent's remaining container budget.
-  static constexpr unsigned int kMaxContainerDepth = 100;
-
-  UniqueKeys(
-      picojson::value* out,
-      std::optional<std::string>& repeated,
-      unsigned int containersLeft = kMaxContainerDepth)
-      : default_parse_context(out), _repeated(repeated), _containersLeft(containersLeft) {}
-
-  bool parse_array_start() {
-    return _containersLeft != 0 && default_parse_context::parse_array_start();
-  }
-
-  bool parse_object_start() {
-    return _containersLeft != 0 && default_parse_context::parse_object_start();
-  }
-
-  template <typename Iter>
-  bool parse_array_item(picojson::input<Iter>& in, size_t /*index*/) {
-    picojson::array& items = out_->get<picojson::array>();
-    items.emplace_back();
-    UniqueKeys item{&items.back(), _repeated, _containersLeft - 1};
-    return picojson::_parse(item, in);
-  }
-
-  template <typename Iter>
-  bool parse_object_item(picojson::input<Iter>& in, std::string const& key) {
-    picojson::object& fields = out_->get<picojson::object>();
-    if (fields.contains(key)) {
-      _repeated = key;
-      return false;
-    }
-    UniqueKeys field{&fields[key], _repeated, _containersLeft - 1};
-    return picojson::_parse(field, in);
-  }
-
- private:
-  std::optional<std::string>& _repeated;
-  unsigned int _containersLeft;
-};
 
 template <typename T>
 SReflect::StructTypeInfo const& StructInfo() {
@@ -3582,6 +3538,30 @@ std::string_view TaskCriteriaAt(LabConfig const& config) {
                                        : std::string_view{config.taskCriteriaAt};
 }
 
+namespace {
+
+void LogWarningOnce(std::string const& line);
+
+/* Says once when a name in the lab `path` means something else in the lists of official names. */
+void WarnAboutNames(std::string const& path, LabConfig const& config) {
+  OfficialNames names;
+  for (std::filesystem::path const& list : OfficialNameLists(
+           {path,
+            config.baseSource,
+            config.sharedBaseSource,
+            config.embodimentBaseSource,
+            config.controlBaseSource})) {
+    if (std::string const problem = ReadOfficialNames(list, names); !problem.empty()) {
+      LogWarningOnce(problem);
+    }
+  }
+  for (std::string const& warning : NameWarnings(config, names)) {
+    LogWarningOnce(path + ": " + warning);
+  }
+}
+
+} // namespace
+
 bool LoadLabFile(
     std::string const& path,
     std::string const& variant,
@@ -3848,6 +3828,7 @@ bool LoadLabFile(
   }
   loaded.baseSource = std::move(mergeInfo.baseFile);
   loaded.sharedBaseSource = std::move(mergeInfo.sharedBaseFile);
+  WarnAboutNames(path, loaded);
   config = std::move(loaded);
   return true;
 }
@@ -3857,13 +3838,17 @@ namespace {
 void LogOnce(bool isWarning, std::string const& line) {
   static std::mutex mutex;
   static std::set<std::string, std::less<>> logged;
-  std::scoped_lock const lock{mutex};
-  if (logged.insert(line).second) {
-    if (isWarning) {
-      MOCHI_LOG_WARNING("%s", line.c_str());
-    } else {
-      MOCHI_LOG("%s", line.c_str());
+  {
+    std::scoped_lock const lock{mutex};
+    if (!logged.insert(line).second) {
+      return;
     }
+  }
+  // Without the lock: a log callback may load a lab, too.
+  if (isWarning) {
+    MOCHI_LOG_WARNING("%s", line.c_str());
+  } else {
+    MOCHI_LOG("%s", line.c_str());
   }
 }
 

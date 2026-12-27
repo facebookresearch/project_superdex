@@ -1,0 +1,794 @@
+{
+  "about": "The official names of what a lab’s policy and critic read: “Official names” in superdex_lab/runtime/README.md. One entry in `reads` is one meaning; ` | ` joins readings that mean the same. `critic`: names that only a critic uses.",
+  "observations": {
+    "joint_pos": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joints.from_initial | body.joints.from_initial | end_effector.joints.from_initial | yam.joints.from_initial": {"what": "Where each joint is, counted from the lab’s home pose. Some tries start a little away from it.", "unit": "rad (m for joints that slide)"},
+        "end_effector.joints.normalized": {"what": "Each joint’s angle as a share of its range. That has a name of its own: `joint_pos_norm`.", "unit": "none, about −1 to 1", "older": true}
+      }
+    },
+    "joint_pos_norm": {
+      "topic": "Joints",
+      "note": "The “ends” are the soft limits. Depending on the lab, that’s the joint’s whole range or a little less, so the same angle can be two different numbers. Noise comes on top, so it can go a little beyond −1 and 1.",
+      "reads": {
+        "end_effector.joints.normalized": {"what": "Each joint’s angle as a share of its range. −1 is one end, 0 the middle, 1 the other end.", "unit": "none, about −1 to 1"}
+      }
+    },
+    "joint_vel": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joint_velocities | body.joint_velocities | end_effector.joint_velocities | yam.joint_velocities": {"what": "How fast each joint moves.", "unit": "rad/s (m/s for joints that slide)"}
+      }
+    },
+    "joint_target_error": {
+      "topic": "Joints",
+      "reads": {
+        "end_effector.target_error.normalized": {"what": "Where each finger joint is, minus where it was told to go. If a finger presses on something, it can’t get there, and this stays away from 0. So it also tells the policy, roughly, how hard a finger presses.", "unit": "none, on the scale of `joint_pos_norm`"}
+      }
+    },
+    "arm_joints": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joints.normalized": {"what": "The arm’s joint angles as a share of their range.", "unit": "none, about −1 to 1"}
+      }
+    },
+    "base_joint_pos": {
+      "topic": "Joints",
+      "reads": {
+        "base.joints.normalized": {"what": "The joints of the base that carries the hand, as a share of their range.", "unit": "none, −1 to 1"}
+      }
+    },
+    "base_joint_vel": {
+      "topic": "Joints",
+      "reads": {
+        "base.joint_velocities": {"what": "How fast the joints of the base that carries the hand move.", "unit": "m/s or rad/s, by joint"}
+      }
+    },
+    "base_dof_pos": {
+      "topic": "Joints",
+      "reads": {
+        "base.joints.from_initial": {"what": "The joints of the base that carries the hand, counted from the lab’s home pose.", "unit": "m or rad, by joint"}
+      }
+    },
+    "base_dof_vel": {
+      "topic": "Joints",
+      "reads": {
+        "base.joint_velocities": {"what": "How fast the joints of the base that carries the hand move. The same as `base_joint_vel`.", "unit": "m/s or rad/s, by joint"}
+      }
+    },
+    "arm_joint_pos": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joints.from_initial": {"what": "The arm’s joint angles, counted from the lab’s home pose.", "unit": "rad"}
+      }
+    },
+    "arm_dof_vel": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joint_velocities": {"what": "How fast each joint of the arm turns.", "unit": "rad/s"}
+      }
+    },
+    "filter_pos": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.position.from_initial": {"what": "The arm gets a smooth path to each new target. This is where that path is now, counted from the lab’s home pose.", "unit": "rad"}
+      }
+    },
+    "filter_vel": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.velocity": {"what": "How fast the smooth path to the arm’s target moves now.", "unit": "rad/s"}
+      }
+    },
+    "filter_acc": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.acceleration": {"what": "How fast the smooth path to the arm’s target speeds up or slows down now.", "unit": "rad/s²"}
+      }
+    },
+    "filter_stop": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.stop.from_initial": {"what": "Where the arm would come to rest if its smooth path braked now, counted from the lab’s home pose.", "unit": "rad"}
+      }
+    },
+    "hand_dof_pos": {
+      "topic": "Joints",
+      "reads": {
+        "end_effector.joints.from_initial": {"what": "The finger angles, counted from the lab’s home pose.", "unit": "rad"}
+      }
+    },
+    "hand_dof_vel": {
+      "topic": "Joints",
+      "reads": {
+        "end_effector.joint_velocities": {"what": "How fast each finger joint turns.", "unit": "rad/s"}
+      }
+    },
+    "gripper_pos": {
+      "topic": "Joints",
+      "reads": {
+        "end_effector.joints.from_initial": {"what": "How far the gripper is open or closed, compared with the lab’s home pose.", "unit": "m or rad, by gripper"}
+      }
+    },
+    "arm_joints_raw": {
+      "topic": "Joints",
+      "note": "`arm_joints` is usually a share of the range instead.",
+      "reads": {
+        "arm.joints": {"what": "The arm’s joint angles, as they are.", "unit": "rad"}
+      }
+    },
+    "arm_filter_position": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.position": {"what": "Where the smooth path to the arm’s target has each joint now.", "unit": "rad"}
+      }
+    },
+    "arm_filter_velocity": {
+      "topic": "Joints",
+      "reads": {
+        "arm.filter.velocity": {"what": "How fast the smooth path to the arm’s target moves each joint now.", "unit": "rad/s"}
+      }
+    },
+    "palm_angvel": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.root.angular_velocity_from_base | links:link_01_wrist.angular_velocity_from_base": {"what": "How fast the hand turns.", "unit": "rad/s"}
+      }
+    },
+    "palm_linvel": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.root.linear_velocity_from_base | links:link_01_wrist.linear_velocity_from_base": {"what": "How fast the hand moves.", "unit": "m/s"}
+      }
+    },
+    "palm_pos": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.root.translation_from_base | links:link_01_wrist.translation_from_base": {"what": "Where the hand is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "palm_quat": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.root.rotation_from_base.quat | links:link_01_wrist.rotation_from_base.quat": {"what": "How the hand is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "tips_rel_palm": {
+      "topic": "Hand",
+      "reads": {
+        "goal.tips_from_palm | reorient.tips_from_palm": {"what": "Where the fingertips are, counted from the palm, three numbers each.", "unit": "m"}
+      }
+    },
+    "hand_root_angvel": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.palmLink.angular_velocity_from_base scale=0.2 | links:link_01_wrist.angular_velocity_from_base scale=0.2": {"what": "A fifth of how fast the hand turns.", "unit": "0.2 × rad/s"}
+      }
+    },
+    "hand_root_linvel": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.groups.palmLink.linear_velocity_from_base scale=0.2 | links:link_01_wrist.linear_velocity_from_base scale=0.2": {"what": "A fifth of how fast the hand moves.", "unit": "0.2 × m/s"}
+      }
+    },
+    "hand_root_pos": {
+      "topic": "Hand",
+      "reads": {
+        "palm.translation_from_base": {"what": "Where the palm is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "hand_root_quat": {
+      "topic": "Hand",
+      "reads": {
+        "palm.rotation_from_base.quat": {"what": "How the palm is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "keypoint_pos_rel": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.fingers.*.groups.distal.translation_in_palm": {"what": "Where the last part of each finger is, seen from the palm, three numbers each.", "unit": "m"}
+      }
+    },
+    "ee_position": {
+      "topic": "Arm and tool",
+      "note": "`tcp_position` sounds the same but usually counts from the start.",
+      "reads": {
+        "arm.tcp.translation_from_base": {"what": "Where the tool’s working point is, for example the middle between a gripper’s jaws.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "tcp_position": {
+      "topic": "Arm and tool",
+      "reads": {
+        "tcp_from_start.translation scale=10": {"what": "How far the wrist or tool has moved since the start, times ten. So 0.1 is 1 cm.", "unit": "0.1 m"}
+      }
+    },
+    "tcp_rotation": {
+      "topic": "Arm and tool",
+      "reads": {
+        "tcp_from_start.rotation": {"what": "How far the wrist or tool has turned since the start.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "tcp_command_position": {
+      "topic": "Arm and tool",
+      "reads": {
+        "command_from_start.translation scale=10": {"what": "Where the wrist was told to be, counted from the start, times ten. Compared with `tcp_position`, it shows how far the arm lags behind.", "unit": "0.1 m"}
+      }
+    },
+    "ik_target_error": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp_target.translation_from_arm.tcp scale=100": {"what": "How far the tool still is from where it was told to be.", "unit": "cm, along the axes of the lab’s frame"}
+      }
+    },
+    "arm_tcp_pos": {
+      "topic": "Arm and tool",
+      "note": "`tcp_position` is usually the same times ten.",
+      "reads": {
+        "tcp_from_start.translation": {"what": "How far the tool has moved since the start.", "unit": "m"}
+      }
+    },
+    "arm_tcp_rot": {
+      "topic": "Arm and tool",
+      "reads": {
+        "tcp_from_start.rotation": {"what": "How far the tool has turned since the start.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "tcp_command_rotation": {
+      "topic": "Arm and tool",
+      "reads": {
+        "command_from_start.rotation": {"what": "How the wrist was told to be turned, counted from the start.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "arm_filter_tcp_pose": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.filter.tcp_pose": {"what": "Where the smooth path to the arm’s target has the tool now: its place, then its rotation.", "unit": "m, in the lab’s frame, and four numbers, in the order x, y, z, w"}
+      }
+    },
+    "arm_filter_tcp_twist": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.filter.tcp_twist": {"what": "How fast the smooth path to the arm’s target moves the tool now, then how fast it turns it.", "unit": "m/s and rad/s"}
+      }
+    },
+    "arm_tcp_linear_velocity_from_base": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp.linear_velocity_from_base": {"what": "How fast the tool moves.", "unit": "m/s, along the axes of the lab’s frame"}
+      }
+    },
+    "arm_tcp_angular_velocity_from_base": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp.angular_velocity_from_base": {"what": "How fast the tool turns.", "unit": "rad/s, about the axes of the lab’s frame"}
+      }
+    },
+    "arm_tcp_rotation_from_base_quat": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp.rotation_from_base.quat": {"what": "How the tool is turned, as a quaternion.", "unit": "four numbers, in the order x, y, z, w"}
+      }
+    },
+    "arm_tcp_translation_from_base": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp.translation_from_base": {"what": "Where the tool’s working point is, like `ee_position`.", "unit": "m, in the lab’s frame", "older": true}
+      }
+    },
+    "cube_position": {
+      "topic": "Object",
+      "note": "In the cube-turning tasks, the lab’s frame is the wrist or the palm.",
+      "reads": {
+        "object.translation_from_base": {"what": "Where the cube’s center really is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "cube_rotation": {
+      "topic": "Object",
+      "reads": {
+        "object.rotation_from_base.rot6d": {"what": "How the cube is turned. Six numbers out of the rotation’s 3×3 matrix, because angles would jump at a full turn.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "layer_twist": {
+      "topic": "Object",
+      "reads": {
+        "goal.twist | layers.twist": {"what": "How far the layers of a puzzle cube are from lying straight, one number per axis.", "unit": "rad"}
+      }
+    },
+    "object_pos": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where the object’s center is. The object can be a cube, a cylinder or something else.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "object_quat": {
+      "topic": "Object",
+      "note": "The same turn can be written in two ways, with all four signs flipped.",
+      "reads": {
+        "object.rotation_from_base.quat": {"what": "How the object is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "object_linvel": {
+      "topic": "Object",
+      "reads": {
+        "object.linear_velocity_from_base": {"what": "How fast the object moves.", "unit": "m/s"},
+        "object.linear_velocity_from_base scale=0.2": {"what": "A fifth of that.", "unit": "0.2 × m/s", "older": true}
+      }
+    },
+    "object_angvel": {
+      "topic": "Object",
+      "reads": {
+        "object.angular_velocity_from_base": {"what": "How fast the object spins.", "unit": "rad/s"},
+        "object.angular_velocity_from_base scale=0.2": {"what": "A fifth of that.", "unit": "0.2 × rad/s", "older": true}
+      }
+    },
+    "kp_rel_palm": {
+      "topic": "Object",
+      "reads": {
+        "goal.keypoints_from_palm | reorient.keypoints_from_palm": {"what": "Where some fixed points of the object are, counted from the palm.", "unit": "m"}
+      }
+    },
+    "object_pos_rel_hand": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_in_palm": {"what": "Where the object is, seen from the palm.", "unit": "m"}
+      }
+    },
+    "object_quat_rel_hand": {
+      "topic": "Object",
+      "reads": {
+        "object.rotation_in_palm.quat": {"what": "How the object is turned, seen from the palm, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "ball_a_angvel": {
+      "topic": "Object",
+      "reads": {
+        "object.angular_velocity_from_base scale=0.2": {"what": "A fifth of how fast the first ball spins.", "unit": "0.2 × rad/s"}
+      }
+    },
+    "ball_a_linvel": {
+      "topic": "Object",
+      "reads": {
+        "object.linear_velocity_from_base scale=0.2": {"what": "A fifth of how fast the first ball moves.", "unit": "0.2 × m/s"}
+      }
+    },
+    "ball_a_quat": {
+      "topic": "Object",
+      "reads": {
+        "object.rotation_from_base.quat": {"what": "How the first ball is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "ball_b_angvel": {
+      "topic": "Object",
+      "reads": {
+        "object.angular_velocity_from_base scale=0.2": {"what": "A fifth of how fast the second ball spins.", "unit": "0.2 × rad/s"}
+      }
+    },
+    "ball_b_linvel": {
+      "topic": "Object",
+      "reads": {
+        "object.linear_velocity_from_base scale=0.2": {"what": "A fifth of how fast the second ball moves.", "unit": "0.2 × m/s"}
+      }
+    },
+    "ball_b_quat": {
+      "topic": "Object",
+      "reads": {
+        "object.rotation_from_base.quat": {"what": "How the second ball is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "balls_from_rest": {
+      "topic": "Object",
+      "reads": {
+        "spin.relative_positions": {"what": "Where the two balls are, counted from the point between them at the start.", "unit": "m"}
+      }
+    },
+    "object_position": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where the object’s center is. The same as `object_pos`.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "object_orientation": {
+      "topic": "Object",
+      "reads": {
+        "object.rotation_from_base.quat": {"what": "How the object is turned, as a quaternion: four numbers for one rotation, in the order x, y, z, w. The same as `object_quat`.", "unit": "none"}
+      }
+    },
+    "ee_to_cube": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_grasp_site": {"what": "The way from the point between the gripper’s jaws to the cube.", "unit": "m, along the axes of the lab’s frame"}
+      }
+    },
+    "obstacle_0_position": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where obstacle number 0 is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "obstacle_1_position": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where obstacle number 1 is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "obstacle_2_position": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where obstacle number 2 is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "obstacle_3_position": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where obstacle number 3 is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "rotation_error": {
+      "topic": "Goal",
+      "reads": {
+        "object.rotation_error_to_goal.pose.rot6d_mjlab": {"what": "How the real cube is turned compared with its goal, along the axes of the room.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "turn_goal": {
+      "topic": "Goal",
+      "reads": {
+        "goal.goal": {"what": "The next step of a puzzle cube’s plan: which kind of move; for a turn, about which axis, how far, and how much of it is left; and how the whole cube still has to turn.", "unit": "none"}
+      }
+    },
+    "target_position": {
+      "topic": "Goal",
+      "reads": {
+        "goal.target.translation_from_base": {"what": "The point that the tool should reach.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "goal_position": {
+      "topic": "Goal",
+      "reads": {
+        "goal.target.translation_from_base": {"what": "The point that the tool, or in some labs the object, should reach.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "goal_quat": {
+      "topic": "Goal",
+      "reads": {
+        "goal.goal.rotation_from_base.quat | goal.pose.rotation_from_base.quat | reorient.goal.rotation_from_base.quat": {"what": "How the object should be turned in the end, as a quaternion: four numbers, in the order x, y, z, w. Where turning doesn’t matter, it never changes.", "unit": "none"}
+      }
+    },
+    "contacts": {
+      "topic": "Goal",
+      "reads": {
+        "goal.contact | reorient.contact": {"what": "1 while the hand touches the object, or nearly, else 0.", "unit": "none"}
+      }
+    },
+    "goal_pos": {
+      "topic": "Goal",
+      "reads": {
+        "goal.goal.translation_from_base | reorient.goal.translation_from_base": {"what": "Where the object should go.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "kp_rel_goal": {
+      "topic": "Goal",
+      "reads": {
+        "goal.keypoints_from_goal | reorient.keypoints_from_goal": {"what": "How far some points of the object are from where they should be, three numbers per point. In some labs, that’s only its center, so turning doesn’t count.", "unit": "m"}
+      }
+    },
+    "progress": {
+      "topic": "Goal",
+      "reads": {
+        "goal.progress | reorient.progress": {"what": "How far this try has come: the best so far for this goal, of the object’s points to where they should be and of each fingertip to the object; whether the object was lifted; and the steps for this goal and the goals so far, both squeezed by a logarithm.", "unit": "m for the distances"}
+      }
+    },
+    "error_history": {
+      "topic": "Goal",
+      "reads": {
+        "goal.error_history": {"what": "Two numbers: the smallest error before this step, place and rotation together, and how much worse it is now.", "unit": "none, 0 to 1"}
+      }
+    },
+    "keypoint_offsets": {
+      "topic": "Goal",
+      "reads": {
+        "goal.keypoint_offsets": {"what": "How far three points around the tool are from where they should be, three numbers each.", "unit": "m, along the axes of the lab’s frame"}
+      }
+    },
+    "orientation_coarse": {
+      "topic": "Goal",
+      "note": "`orientation_fine` is the same through a magnifying glass.",
+      "reads": {
+        "goal.rotation_error_in_frame scale=2.864789 clip=-0.34906584:0.34906584": {"what": "The turn that’s still missing to the goal. The scale ends at 20 degrees.", "unit": "none, −1 to 1"}
+      }
+    },
+    "orientation_fine": {
+      "topic": "Goal",
+      "reads": {
+        "goal.rotation_error_in_frame scale=229.18312 clip=-0.004363323:0.004363323": {"what": "The turn that’s still missing to the goal. The scale ends at a quarter of a degree, for the last bit.", "unit": "none, −1 to 1"}
+      }
+    },
+    "position_coarse": {
+      "topic": "Goal",
+      "note": "`position_fine` is the same through a magnifying glass.",
+      "reads": {
+        "goal.position_error_in_frame scale=100 clip=-0.01:0.01": {"what": "The way that’s still missing to the goal, seen from the tool. The scale ends at 1 cm.", "unit": "none, −1 to 1"}
+      }
+    },
+    "position_fine": {
+      "topic": "Goal",
+      "reads": {
+        "goal.position_error_in_frame scale=2000 clip=-5e-04:5e-04": {"what": "The way that’s still missing to the goal, seen from the tool. The scale ends at half a millimeter, for the last bit.", "unit": "none, −1 to 1"}
+      }
+    },
+    "throw_stage": {
+      "topic": "Goal",
+      "reads": {
+        "throw.stage": {"what": "How far a throw has come: grasped, let go, in the bucket, time in the air, and where the bucket is.", "unit": "0 or 1, s and m"}
+      }
+    },
+    "obj_quat_rel_goal": {
+      "topic": "Goal",
+      "reads": {
+        "reorient.rotation_from_goal": {"what": "How the object is turned compared with its goal, as a quaternion: four numbers for one rotation, in the order x, y, z, w.", "unit": "none"}
+      }
+    },
+    "object_goal_dist": {
+      "topic": "Goal",
+      "reads": {
+        "progress.goal_distance": {"what": "How far the object is from its goal.", "unit": "m"}
+      }
+    },
+    "object_goal_pos": {
+      "topic": "Goal",
+      "reads": {
+        "goal.target.translation_from_base": {"what": "Where the object should go.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "direction": {
+      "topic": "Goal",
+      "reads": {
+        "spin.direction": {"what": "Which way the two balls should circle: 1 is counterclockwise, −1 is clockwise.", "unit": "none"}
+      }
+    },
+    "goal_rel_rot": {
+      "topic": "Goal",
+      "reads": {
+        "object.rotation_error_to_goal.pose.rot6d_mjlab": {"what": "How the object is turned compared with its goal, along the axes of the room. The same as `rotation_error`.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "target_object_position": {
+      "topic": "Goal",
+      "reads": {
+        "goal.target.translation_from_base": {"what": "Where the object should go.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "cube_to_goal": {
+      "topic": "Goal",
+      "reads": {
+        "lift_height.target.translation_from_cube": {"what": "The way from the cube to the point where it should be.", "unit": "m, along the axes of the lab’s frame"}
+      }
+    },
+    "last_action_t1": {
+      "topic": "Own commands",
+      "reads": {
+        "action": {"what": "The command that the policy gave last, the one that led to this moment.", "unit": "as the policy gave it, within the lab’s limits"}
+      }
+    },
+    "last_action": {
+      "topic": "Own commands",
+      "reads": {
+        "action": {"what": "The command that led to this moment.", "unit": "as the policy gave it, within the lab’s limits"},
+        "action.previous": {"what": "The command before that one.", "unit": "as the policy gave it, within the lab’s limits", "older": true}
+      }
+    },
+    "actions": {
+      "topic": "Own commands",
+      "reads": {
+        "action": {"what": "The command that led to this moment. The same as `last_action_t1`, under an older name.", "unit": "as the policy gave it, within the lab’s limits", "older": true}
+      }
+    },
+    "action": {
+      "topic": "Own commands",
+      "reads": {
+        "action | action clip=-50:50": {"what": "The command that led to this moment. The same as `last_action_t1`.", "unit": "as the policy gave it, within the lab’s limits"}
+      }
+    },
+    "command_state": {
+      "topic": "Own commands",
+      "reads": {
+        "arm.target_offset | arm.target_offset clip=-6.2831855:6.2831855": {"what": "How far each joint of the arm still is from where it was told to go.", "unit": "rad"}
+      }
+    },
+    "gravity": {
+      "topic": "Walking and balance",
+      "note": "`projected_gravity` is the same thing in the walking labs.",
+      "reads": {
+        "gravity_from_base scale=0.1019368": {"what": "Gravity divided by 9.81: an arrow that points down, with length 1 under normal gravity. It tells a policy how it’s tilted.", "unit": "none, along the axes of the lab’s frame"}
+      }
+    },
+    "projected_gravity": {
+      "topic": "Walking and balance",
+      "reads": {
+        "gravity_from_base scale=0.1019368": {"what": "Gravity divided by 9.81, seen from the walking robot: an arrow that points down, with length 1 under normal gravity.", "unit": "none"}
+      }
+    },
+    "base_ang_vel": {
+      "topic": "Walking and balance",
+      "reads": {
+        "link_01_wrist.angular_velocity_from_base | pelvis.angular_velocity_from_base | walk_base.angular_velocity_from_base": {"what": "How fast a walking robot’s body turns.", "unit": "rad/s"}
+      }
+    },
+    "command": {
+      "topic": "Walking and balance",
+      "reads": {
+        "twist.command": {"what": "The speed that a walking robot is asked for: forward, sideways, and turning.", "unit": "m/s and rad/s"}
+      }
+    },
+    "phase": {
+      "topic": "Walking and balance",
+      "reads": {
+        "twist.phase": {"what": "The rhythm of the steps, as sine and cosine. 0, 0 while the robot should stand.", "unit": "none"}
+      }
+    }
+  },
+  "critic": {
+    "joint_pos_offset": {
+      "topic": "Joints",
+      "reads": {
+        "end_effector.joints.from_initial | end_effector_sim.joints.from_initial": {"what": "The finger angles, counted from the lab’s home pose.", "unit": "rad"}
+      }
+    },
+    "cage_fill": {
+      "topic": "Hand",
+      "reads": {
+        "cage_escape.state scale=0.1 clip=0:10": {"what": "For how long the cube has been outside the hand: the steps so far, which count down again once it’s back, times 0.1.", "unit": "none"}
+      }
+    },
+    "fingertips": {
+      "topic": "Hand",
+      "reads": {
+        "end_effector.fingers.*.groups.distal.translation_from_base scale=5": {"what": "Where the last part of each finger is, times five.", "unit": "0.2 m, in the lab’s frame"}
+      }
+    },
+    "palm_rotation": {
+      "topic": "Hand",
+      "reads": {
+        "palm_tilt.rotation": {"what": "How the hand is tilted in this try.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "tcp_tracking": {
+      "topic": "Arm and tool",
+      "reads": {
+        "arm.tcp_target.translation_from_arm.tcp scale=100": {"what": "The way from the tool to where it was told to be, times 100.", "unit": "cm, along the axes of the lab’s frame"}
+      }
+    },
+    "wrist_rotation": {
+      "topic": "Arm and tool",
+      "reads": {
+        "wrist_from_start.rotation": {"what": "How the wrist has turned since the start.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "cube_angvel": {
+      "topic": "Object",
+      "reads": {
+        "object.angular_velocity_from_base": {"what": "How fast the cube really turns.", "unit": "rad/s"}
+      }
+    },
+    "cube_linvel": {
+      "topic": "Object",
+      "reads": {
+        "object.linear_velocity_from_base": {"what": "How fast the cube really moves.", "unit": "m/s"}
+      }
+    },
+    "cube_pos": {
+      "topic": "Object",
+      "reads": {
+        "object.translation_from_base": {"what": "Where the cube’s center really is.", "unit": "m, in the lab’s frame"}
+      }
+    },
+    "dr_params": {
+      "topic": "Object",
+      "reads": {
+        "dr key=dr/robot/hand_link_friction_scale key=cube_mass key=dr/robot/actuator_stiffness_scale key=dr/robot/actuator_damping_scale key=cube_shell_friction key=cube_joint_friction | dr key=dr/robot/hand_link_friction_scale key=dr/task/object_mass_com[0] key=dr/robot/actuator_stiffness_scale key=dr/robot/actuator_damping_scale key= key=dr/task/object_size_scale": {"what": "How this try differs from the normal one: how stiff and damped the hand is and, by lab, friction, mass or size. 1 is normal for a factor. A place that a lab doesn’t use is 0.", "unit": "none"}
+      }
+    },
+    "lattice_error": {
+      "topic": "Object",
+      "reads": {
+        "goal.lattice_error | layers.lattice_error": {"what": "How far the cube’s layers are from lying straight, as one number.", "unit": "rad"}
+      }
+    },
+    "off_axis": {
+      "topic": "Object",
+      "reads": {
+        "goal.off_axis": {"what": "How far the cube’s corners are turned in other ways than the measured turn.", "unit": "rad"}
+      }
+    },
+    "push_direction": {
+      "topic": "Object",
+      "reads": {
+        "push.direction": {"what": "The direction drawn for the last push on the cube. 0 before the first one.", "unit": "none, an arrow of length 1"}
+      }
+    },
+    "push_velocity": {
+      "topic": "Object",
+      "reads": {
+        "push.velocity": {"what": "The speed drawn for the last push on the cube. 0 before the first one. The last three numbers are always 0.", "unit": "m/s"}
+      }
+    },
+    "episode_progress": {
+      "topic": "Goal",
+      "reads": {
+        "episode.progress": {"what": "How much of the longest possible try is over.", "unit": "none, 0 to 1"}
+      }
+    },
+    "hold_progress": {
+      "topic": "Goal",
+      "reads": {
+        "goal.hold_progress": {"what": "How much of the time for which a goal has to be held is over. Once it’s reached, this starts again.", "unit": "none, 0 to 1"}
+      }
+    },
+    "window_progress": {
+      "topic": "Goal",
+      "reads": {
+        "goal.window_progress": {"what": "How much of the pause after a reached goal is over.", "unit": "none, 0 to 1"}
+      }
+    },
+    "reach_count": {
+      "topic": "Goal",
+      "reads": {
+        "goal.reach_count": {"what": "How many goals have been reached in this try.", "unit": "none"}
+      }
+    },
+    "plan_left": {
+      "topic": "Goal",
+      "reads": {
+        "goal.left": {"what": "How many moves the plan still has.", "unit": "none"}
+      }
+    },
+    "rot_error": {
+      "topic": "Goal",
+      "reads": {
+        "object.rotation_error_to_goal.pose.rot6d_mjlab": {"what": "How the real cube is turned compared with its goal, along the axes of the room.", "unit": "six numbers for a rotation"}
+      }
+    },
+    "turn_error": {
+      "topic": "Goal",
+      "reads": {
+        "goal.error": {"what": "How far the cube is from the goal of the current move.", "unit": "rad"}
+      }
+    },
+    "base_lin_vel": {
+      "topic": "Walking and balance",
+      "reads": {
+        "link_01_wrist.linear_velocity_from_base | pelvis.linear_velocity_from_base | walk_base.linear_velocity_from_base": {"what": "How fast the robot’s body moves.", "unit": "m/s, along the axes of the lab’s frame"}
+      }
+    },
+    "foot_air_time": {
+      "topic": "Walking and balance",
+      "reads": {
+        "feet.air_time": {"what": "For how long each foot hasn’t pressed on the ground. 0 while it does.", "unit": "s"}
+      }
+    },
+    "foot_contact": {
+      "topic": "Walking and balance",
+      "reads": {
+        "feet.found": {"what": "Whether each foot presses on the ground, with more than a small force: 1 or 0.", "unit": "none"}
+      }
+    },
+    "foot_contact_forces": {
+      "topic": "Walking and balance",
+      "reads": {
+        "feet.force_log1p": {"what": "How hard each foot presses on the ground, as the logarithm of 1 plus the force in N.", "unit": "none"}
+      }
+    },
+    "foot_height": {
+      "topic": "Walking and balance",
+      "reads": {
+        "feet.height": {"what": "How high each foot is.", "unit": "m"}
+      }
+    },
+    "arm_joint_vel": {
+      "topic": "Joints",
+      "reads": {
+        "arm.joint_velocities scale=0.1": {"what": "A tenth of how fast each joint of the arm turns.", "unit": "0.1 × rad/s"}
+      }
+    }
+  }
+}

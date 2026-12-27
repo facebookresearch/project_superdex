@@ -43,6 +43,7 @@ superdex_lab_add_library(superdex_lab_runtime
     src/finite_state.cpp
     src/lab_kinds.cpp
     src/log_repeats.cpp
+    src/official_names.cpp
     src/params.cpp
     src/policy_check.cpp
     src/reset_sampler.cpp
@@ -197,6 +198,7 @@ if (MOCHI_BUILD_TESTS)
         test/lab_kinds_test.cpp
         test/log_repeats_test.cpp
         test/mlp_policy_test.cpp
+        test/official_names_test.cpp
         test/params_test.cpp
         test/pose_test.cpp
         test/prefab_dr_test.cpp

@@ -19,6 +19,9 @@
 #include "process_id.h"
 
 #include <superdex_lab/lab_authoring.h>
+#include <superdex_lab/task_env_config.h>
+
+#include <mochi_core/utils/log.h>
 
 #include <gtest/gtest.h>
 #include <picojson/picojson.h>
@@ -340,6 +343,19 @@ inline LabTreeLintResult AuditLabFilesForDuplicates(
     }
   }
   return out;
+}
+
+/// What loading the lab file `path` logs.
+inline std::string SaidWhenLoading(std::filesystem::path const& path) {
+  std::string said;
+  mochi::LogFn const previous = mochi::GetLogCallback();
+  mochi::SetLogCallback(
+      [&said](mochi::LogChannel, char const* message, char const*, int) { said += message; });
+  LabConfig config;
+  std::string error;
+  EXPECT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  mochi::SetLogCallback(previous);
+  return said;
 }
 
 } // namespace superdex::lab::test

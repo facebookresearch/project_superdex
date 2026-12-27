@@ -344,8 +344,22 @@ file says what its inputs read (`reading`):
   `goal.seen_twist` what the source shows. An output without such a twin that follows the source
   says so in its kind's header. No test sees a mix-up here.
 
-Some older names still mean two things, `joint_pos` and `last_action` among them: look up what a
-name reads before you use it.
+### Official names
+
+[`assets/observation_names.json`](../../assets/observation_names.json) lists the names that our labs
+use for what a policy or a critic reads. Each has a sentence that says what it is, its unit, and
+the features that count as it. Look a name up there before you use it: some older ones still mean
+two things, `joint_pos` and `last_action` among them.
+
+- **Loading a lab warns about two things,** once each: an official name for something else, and a
+  name that is a letter or two off the official one for what it reads. The lab still loads. Any
+  other new name is fine and says nothing. Only what the policy reads is checked, not the critic.
+- **Labs elsewhere are checked, too,** if they build on a station, control or task file from
+  `assets`. A lab looks for lists in its own folder, in those of the files it builds on, and in all
+  folders above them. So a project can keep a list of its own names next to its labs.
+- **A new name in `assets/tasks` needs an entry,** and a test over all labs says which one is
+  missing. One entry in `reads` is one meaning, and ` | ` joins features that mean the same. A new
+  meaning gets a new name. `"older": true` marks a use that new labs shouldn't take over.
 
 ## Base physics profile
 
