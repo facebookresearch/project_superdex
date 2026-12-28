@@ -718,6 +718,10 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF_NOT(IsFinite(displacements), error, "Displacements must be finite.");
     MOCHI_ERROR_RETURN(error);
 
+    if (ecs::Has<CShellPlasticState>(reg, e)) {
+      ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
+      shell::CommitPendingPlasticity(reg, e);
+    }
     currentDisplacement->value = AsConstView(displacements);
 
     if (ecs::Has<TagNestedSoftActor>(reg, e)) {
@@ -2040,6 +2044,10 @@ class ActorInterfaceImpl : public ActorInterface {
       prevDispl->value.SetZero();
       currVel->value.SetZero();
       prevVel->value.SetZero();
+      // Shell plasticity returns to the stress-free reference configuration too.
+      if (auto* plasticState = ecs::TryGet<CShellPlasticState>(reg, e)) {
+        plasticState->SetZero();
+      }
     }
 
     if (ecs::Has<TagNestedSoftActor>(reg, e)) {

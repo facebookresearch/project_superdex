@@ -24,6 +24,10 @@
 #include "mochi_ecs.h"
 #include "mochi_integration.h"
 
+#include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/task_scheduler.h>
+
+#include <algorithm>
 #include <optional>
 
 using namespace mochi;
@@ -32,6 +36,7 @@ using namespace mochi;
 namespace mochi::shell {
 void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CShellExportParams>(reg);
+  ecs::RegisterComponent<CShellPlasticState>(reg);
 }
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
@@ -94,7 +99,11 @@ void mochi::shell::ValidateShellMaterialParams(ShellMaterialParams const& params
           IsFinite(params.arealDensity) && IsFinite(params.massDampingCoefficient) &&
           IsFinite(params.stiffnessDampingCoefficient) &&
           IsFinite(params.membraneCollapseBarrierScale) &&
-          IsFinite(params.membraneStrainStiffeningScale),
+          IsFinite(params.membraneStrainStiffeningScale) &&
+          IsFinite(params.bendingYieldEnergyDensity.value_or(1_r)) &&
+          IsFinite(params.bendingPostYieldStiffnessFraction) &&
+          IsFinite(params.membraneYieldEnergyDensity.value_or(1_r)) &&
+          IsFinite(params.membranePostYieldStiffnessFraction),
       error,
       "Invalid shell material params: All fields must be finite.");
   MOCHI_ERROR_IF_NOT(
@@ -134,6 +143,24 @@ void mochi::shell::ValidateShellMaterialParams(ShellMaterialParams const& params
       params.membraneStrainStiffeningScale >= 0_r,
       error,
       "Invalid shell material params: membraneStrainStiffeningScale must be non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      params.bendingYieldEnergyDensity.value_or(1_r) > 0_r,
+      error,
+      "Invalid shell material params: bendingYieldEnergyDensity must be positive if set.");
+  MOCHI_ERROR_IF_NOT(
+      params.bendingPostYieldStiffnessFraction >= 0_r &&
+          params.bendingPostYieldStiffnessFraction < 1_r,
+      error,
+      "Invalid shell material params: bendingPostYieldStiffnessFraction must be in [0, 1).");
+  MOCHI_ERROR_IF_NOT(
+      params.membraneYieldEnergyDensity.value_or(1_r) > 0_r,
+      error,
+      "Invalid shell material params: membraneYieldEnergyDensity must be positive if set.");
+  MOCHI_ERROR_IF_NOT(
+      params.membranePostYieldStiffnessFraction >= 0_r &&
+          params.membranePostYieldStiffnessFraction < 1_r,
+      error,
+      "Invalid shell material params: membranePostYieldStiffnessFraction must be in [0, 1).");
   MOCHI_ERROR_RETURN(error);
 }
 
@@ -201,6 +228,137 @@ void mochi::shell::AddExternalForces(
   }
 }
 
+static ShellPlasticity GetPlasticity(
+    std::optional<real> yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    DynamicArray<Real3> const& plasticStrain,
+    DynamicArray<real> const& accumulatedPlasticStrain) {
+  if (!yieldEnergyDensity) {
+    return {};
+  }
+  return {
+      .yieldEnergyDensity = *yieldEnergyDensity,
+      .postYieldStiffnessFraction = postYieldStiffnessFraction,
+      .plasticStrain = MakeConstSpan(plasticStrain),
+      .accumulatedPlasticStrain = MakeConstSpan(accumulatedPlasticStrain)};
+}
+
+static ShellPlasticity GetMembranePlasticity(
+    ShellMaterialParams const& materialParams,
+    CShellPlasticState const* plasticState) {
+  return plasticState ? GetPlasticity(
+                            materialParams.membraneYieldEnergyDensity,
+                            materialParams.membranePostYieldStiffnessFraction,
+                            plasticState->plasticMembraneStrain,
+                            plasticState->accumulatedPlasticMembraneStrain)
+                      : ShellPlasticity{};
+}
+
+static ShellPlasticity GetBendingPlasticity(
+    ShellMaterialParams const& materialParams,
+    CShellPlasticState const* plasticState) {
+  return plasticState ? GetPlasticity(
+                            materialParams.bendingYieldEnergyDensity,
+                            materialParams.bendingPostYieldStiffnessFraction,
+                            plasticState->plasticCurvatureStrain,
+                            plasticState->accumulatedPlasticCurvatureStrain)
+                      : ShellPlasticity{};
+}
+
+// Scatters the plastic state of a batch of elements [begin, begin + count).
+template <int kBatchSize>
+static void ScatterShellPlasticity(
+    fem::BatchShellPlasticity<kBatchSize> const& batch,
+    int begin,
+    int count,
+    DynamicArray<Real3>& outPlasticStrain,
+    DynamicArray<real>& outAccumulatedPlasticStrain) {
+  BatchSymMatrix2x2<kBatchSize> const& plasticStrain = batch.plasticStrain;
+  for (int b = 0; b < count; ++b) {
+    outPlasticStrain[begin + b] =
+        Real3{plasticStrain[0][b], plasticStrain[1][b], plasticStrain[2][b]};
+    outAccumulatedPlasticStrain[begin + b] = batch.accumulatedPlasticStrain[b];
+  }
+}
+
+void mochi::shell::CommitPendingPlasticity(entt::registry& reg, entt::entity actor) {
+  auto const* state = ecs::TryGet<CShellPlasticState const>(reg, actor);
+  if (state && state->hasPendingReturn) {
+    ecs::InvokeOnEntity(&AdvanceShellPlasticity, reg, actor);
+  }
+}
+
+void mochi::shell::AdvanceShellPlasticity(
+    ecs::Included<TagShellActor>,
+    CLocal2GlobalMap const& l2g,
+    CTriangularMesh const& triMesh,
+    CShellMaterialParams const& materialParams,
+    CDisplacementSlice<real, TimeStep::Current> const& currDispl,
+    CShellPlasticState& inOutPlasticState) {
+  inOutPlasticState.hasPendingReturn = false;
+  ShellPlasticity const membrane = GetMembranePlasticity(materialParams, &inOutPlasticState);
+  ShellPlasticity const bending = GetBendingPlasticity(materialParams, &inOutPlasticState);
+  if (!membrane.IsPlastic() && !bending.IsPlastic()) {
+    return;
+  }
+  MOCHI_PROFILE_SCOPE();
+  constexpr int kBatchSize = kDefaultFemBatchSize;
+  int const numElements = l2g.GetNumElements();
+  MOCHI_ASSERT_VERBOSE(
+      membrane.HasOneEntryPerElement(numElements) && bending.HasOneEntryPerElement(numElements),
+      "The plastic states have one entry per element.");
+  MOCHI_ASSERT_VERBOSE(l2g.HasPaddedIndices(), "Shell L2G maps must have padded indices.");
+  Span<int const> const indicesFlat = l2g.GetPaddedGlobalIndices();
+  Span<Real3 const> const meshNodes = triMesh.mesh->GetNodeCoordinates();
+
+  // Each batch reads and writes only its own elements.
+  int const numBatches = (numElements + kBatchSize - 1) / kBatchSize;
+  constexpr int kMinBatchesPerTask = 32;
+  ParallelForN("AdvanceShellPlasticity", numBatches, kMinBatchesPerTask, [&](int batch) {
+    // Tail lanes repeat the last element, and are not written.
+    int const begin = batch * kBatchSize;
+    int const count = Min(kBatchSize, numElements - begin);
+    NdArray<int, kBatchSize> elemIndices MOCHI_NO_INIT;
+    for (int b = 0; b < kBatchSize; ++b) {
+      elemIndices[b] = begin + Min(b, count - 1);
+    }
+    fem::BatchElementVector<kBatchSize, ShellStencilElement> disp MOCHI_NO_INIT;
+    fem::GatherBatchElementVector<
+        kBatchSize,
+        ShellStencilElement,
+        fem::kSpaceDim3,
+        fem::kBendingStencilDofs>(indicesFlat, elemIndices, currDispl.value.GetConstSpan(), disp);
+    fem::BatchShellPlasticity<kBatchSize> membraneBatch MOCHI_NO_INIT;
+    fem::BatchShellPlasticity<kBatchSize> bendingBatch MOCHI_NO_INIT;
+    fem::ReturnShellPlasticity<kBatchSize>(
+        GatherStencilGlobalNodes<kBatchSize>(indicesFlat, elemIndices),
+        meshNodes,
+        disp,
+        materialParams.membraneLambda,
+        materialParams.membraneMu,
+        materialParams.bendingAlpha,
+        materialParams.bendingBeta,
+        GatherShellPlasticity<kBatchSize>(membrane, elemIndices, membraneBatch),
+        GatherShellPlasticity<kBatchSize>(bending, elemIndices, bendingBatch));
+    if (membrane.IsPlastic()) {
+      ScatterShellPlasticity<kBatchSize>(
+          membraneBatch,
+          begin,
+          count,
+          inOutPlasticState.plasticMembraneStrain,
+          inOutPlasticState.accumulatedPlasticMembraneStrain);
+    }
+    if (bending.IsPlastic()) {
+      ScatterShellPlasticity<kBatchSize>(
+          bendingBatch,
+          begin,
+          count,
+          inOutPlasticState.plasticCurvatureStrain,
+          inOutPlasticState.accumulatedPlasticCurvatureStrain);
+    }
+  });
+}
+
 void mochi::shell::AssembleBody(
     AssemblyParams const& params, // external parameter
     ecs::Included<TagShellActor>,
@@ -217,6 +375,7 @@ void mochi::shell::AssembleBody(
     CDisplacementSlice<real, TimeStep::StageStart> const& stageStartDispl,
     CVelocitySlice<real, TimeStep::StageStart> const& stageStartVel,
     CExternalForces const& externalForces,
+    CShellPlasticState const* plasticState,
     CActorSnle& outActorSnle) {
   bool const hasGravity = hasGravityTag;
 
@@ -277,7 +436,9 @@ void mochi::shell::AssembleBody(
         stageStartDispl.value.GetConstSpan(),
         intState.dtStage,
         massDampingScale,
-        stiffnessDampingFactor);
+        stiffnessDampingFactor,
+        GetMembranePlasticity(materialParams, plasticState),
+        GetBendingPlasticity(materialParams, plasticState));
 
     AssembleObjResDRes<ShellStencilElement>(
         l2g,
@@ -379,11 +540,26 @@ void mochi::shell::EntityPostStage(
 
 void mochi::shell::EntityPostLastStage(
     ecs::Included<TagShellActor>,
+    CConvergenceStatus const& convergence,
     CTimeIntegratorState const& intState,
     CDisplacementSlice<real, TimeStep::Current>& currDispl,
     CVelocitySlice<real, TimeStep::Current>& currVel,
     CIntegrationDisplacementSlices& intDispls,
-    CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels) {
+    CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
+    CShellPlasticState* plasticState) {
+  if (plasticState) {
+    // A zeroed stage need not give a zero endpoint (e.g. midpoint extrapolates to −u₀).
+    // Never return to such an endpoint or extrapolate the next step from the failed history.
+    if (convergence.stepStatus == ConvergenceStatus::Diverged) {
+      currDispl.value.SetZero();
+      currVel.value.SetZero();
+      intDispls.prevSteps.clear();
+      intVels.prevSteps.clear();
+      plasticState->SetZero();
+      return;
+    }
+    plasticState->hasPendingReturn = true;
+  }
   // Displacement and velocity are differential variables. Compute their values at the end of
   // the time step using integration utilities.
   integration::ApplyTimeIntegration<TimeTarget::StepEnd>(intState, intDispls, currDispl);

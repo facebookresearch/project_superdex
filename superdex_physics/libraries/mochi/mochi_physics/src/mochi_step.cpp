@@ -383,6 +383,9 @@ void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& de
     Schedule(sem, "PreStepDeformableActorAsync", [&reg, e, advanceStep]() {
       if (advanceStep) {
         ecs::TryInvokeOnEntity(&shell::RecenterSolutionUsingPivotNode, reg, e);
+        // Return to the last endpoint or an externally imposed pose. A solve-free assembly keeps
+        // the history the last step used.
+        ecs::TryInvokeOnEntity(&shell::AdvanceShellPlasticity, reg, e);
       }
       PreStepDeformableActorAsync(reg, e);
     });

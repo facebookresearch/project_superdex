@@ -275,6 +275,13 @@ void mochi::InitShellActor(
   // Surface discretization
   auto& femSurfDisc = reg.emplace<CFemSurfaceDiscretizationP1Q1>(e);
   femSurfDisc.femElements = CFemSurfaceDiscretizationP1Q1::ElementT::CreateElements(actorTriMesh);
+  bool const hasMembranePlasticity = params.material.membraneYieldEnergyDensity.has_value();
+  bool const hasBendingPlasticity = params.material.bendingYieldEnergyDensity.has_value();
+  if (hasMembranePlasticity || hasBendingPlasticity) {
+    reg.emplace<CShellPlasticState>(e).Resize(
+        actorTriMesh.GetNumElements(), hasMembranePlasticity, hasBendingPlasticity);
+  }
+
   TriangularMesh const& contactMesh = params.useContactSkin ? *shapeContactSkinMesh : actorTriMesh;
   auto const& contactDisc = reg.emplace<CFemSurfaceDiscretization>(
       e, CFemSurfaceDiscretization::Create(params.contactElementType, contactMesh));

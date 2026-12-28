@@ -210,6 +210,14 @@ mochi::ShellMaterialParams UMochiShellMaterialParams::ToMochi() const {
   Result.stiffnessDampingCoefficient = mochi::real(StiffnessDampingCoefficient);
   Result.membraneCollapseBarrierScale = mochi::real(MembraneCollapseBarrierScale);
   Result.membraneStrainStiffeningScale = mochi::real(MembraneStrainStiffeningScale);
+  if (bEnableBendingPlasticity) {
+    Result.bendingYieldEnergyDensity = mochi::real(BendingYieldEnergyDensity);
+  }
+  Result.bendingPostYieldStiffnessFraction = mochi::real(BendingPostYieldStiffnessFraction);
+  if (bEnableMembranePlasticity) {
+    Result.membraneYieldEnergyDensity = mochi::real(MembraneYieldEnergyDensity);
+  }
+  Result.membranePostYieldStiffnessFraction = mochi::real(MembranePostYieldStiffnessFraction);
   return Result;
 }
 
@@ -220,6 +228,16 @@ void UMochiShellMaterialParams::FromMochi(const mochi::ShellMaterialParams& Moch
   StiffnessDampingCoefficient = Mochi.stiffnessDampingCoefficient;
   MembraneCollapseBarrierScale = Mochi.membraneCollapseBarrierScale;
   MembraneStrainStiffeningScale = Mochi.membraneStrainStiffeningScale;
+  bEnableBendingPlasticity = Mochi.bendingYieldEnergyDensity.has_value();
+  if (bEnableBendingPlasticity) {
+    BendingYieldEnergyDensity = *Mochi.bendingYieldEnergyDensity;
+  }
+  BendingPostYieldStiffnessFraction = Mochi.bendingPostYieldStiffnessFraction;
+  bEnableMembranePlasticity = Mochi.membraneYieldEnergyDensity.has_value();
+  if (bEnableMembranePlasticity) {
+    MembraneYieldEnergyDensity = *Mochi.membraneYieldEnergyDensity;
+  }
+  MembranePostYieldStiffnessFraction = Mochi.membranePostYieldStiffnessFraction;
 }
 
 #if WITH_EDITOR

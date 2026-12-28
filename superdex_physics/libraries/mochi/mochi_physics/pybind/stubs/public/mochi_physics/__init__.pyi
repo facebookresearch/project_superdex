@@ -6618,7 +6618,14 @@ class ShellMaterialParams:
     mass_damping_coefficient: float
     """Mass-proportional damping coefficient [1/s]. Must be non-negative."""
     stiffness_damping_coefficient: float
-    """Stiffness-proportional damping coefficient [s]. Must be non-negative."""
+    """Stiffness-proportional damping coefficient [s]. Must be non-negative.
+
+    Note:
+        Damps only elastic strain, not plastic flow (see
+        :attr:`~superdex.physics.ShellMaterialParams.bending_yield_energy_density`
+        and
+        :attr:`~superdex.physics.ShellMaterialParams.membrane_yield_energy_density`).
+    """
     membrane_collapse_barrier_scale: float
     """Dimensionless scale of an optional barrier against membrane collapse. Must be
     non-negative.
@@ -6644,6 +6651,110 @@ class ShellMaterialParams:
     in-plane direction is stretched, adds no stiffness at rest, and stiffens the
     membrane progressively under tension. Zero disables it.
     """
+    bending_yield_energy_density: Optional[float]
+    """[Experimental] Bending yield energy density [Pa*m = J/m^2]: the elastic bending
+    energy per unit undeformed area at the onset of yield. Unset by default, for
+    elastic bending. If set, it must be finite and positive.
+
+    If set, bending is plastic: it yields once its elastic bending energy per unit
+    undeformed area reaches this value ``W_y``, and then flows plastically, which
+    leaves a permanent curvature after unloading. Beyond yield, bending keeps the
+    fraction
+    :attr:`~superdex.physics.ShellMaterialParams.bending_post_yield_stiffness_fraction`
+    of its elastic stiffness (linear isotropic hardening). It is independent of
+    membrane yield (see
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_yield_energy_density`).
+
+    Each triangle keeps a plastic curvature strain ``κₚ``, initially zero. The
+    moment ``M = 𝔻:(κ - κₚ)`` of the curvature strain ``κ``, with the bending
+    stiffness ``𝔻`` of :attr:`~superdex.physics.ShellMaterialParams.bending_alpha`
+    and :attr:`~superdex.physics.ShellMaterialParams.bending_beta`, satisfies the
+    yield criterion ``½·M:𝔻⁻¹:M ≤ W``, with flow normal to the yield surface. The
+    yield energy density ``W`` starts at ``W_y`` and grows with the accumulated
+    plastic flow, so bending that is worked repeatedly yields at a higher moment
+    (work hardening).
+
+    Note:
+        For a plate of homogeneous isotropic material of thickness ``h``, Young's
+        modulus ``E`` and uniaxial yield stress ``σ_y``, matching the onset of yield
+        at its surfaces under uniaxial bending gives ``σ_y²·h / (6·E)``. Otherwise,
+        fit it to a bend-and-release test.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    bending_post_yield_stiffness_fraction: float
+    """[Experimental] Fraction of the elastic bending stiffness that bending keeps
+    beyond yield, with
+    :attr:`~superdex.physics.ShellMaterialParams.bending_yield_energy_density` set.
+    It must be in [0, 1); it has no effect otherwise.
+
+    Zero gives perfectly plastic bending, whose moment cannot exceed that of yield.
+    A positive value hardens bending isotropically: its yield surface grows with the
+    accumulated plastic flow, which keeps bending stiff beyond yield and makes
+    simulations much more robust. Elastic unloading after uniaxial bending to a
+    curvature ``k`` beyond the yield curvature ``k_y`` leaves the permanent
+    curvature ``(1 - φ)·(k - k_y)``, where ``φ`` is this value.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    membrane_yield_energy_density: Optional[float]
+    """[Experimental] Membrane yield energy density [Pa*m = J/m^2]: the elastic
+    membrane energy per unit undeformed area at the onset of yield. Unset by
+    default, for an elastic membrane. If set, it must be finite and positive.
+
+    If set, the membrane is plastic: it yields once its elastic membrane energy per
+    unit undeformed area reaches this value ``W_y``, and then flows plastically,
+    which leaves a permanent in-plane strain after unloading. Beyond yield, the
+    membrane keeps the fraction
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_post_yield_stiffness_fraction`
+    of its elastic stiffness (linear isotropic hardening). It is independent of
+    bending yield (see
+    :attr:`~superdex.physics.ShellMaterialParams.bending_yield_energy_density`).
+
+    Each triangle keeps a plastic membrane strain ``εₚ``, initially zero. The
+    membrane force ``N = C:(ε - εₚ)`` of the Green-Lagrange membrane strain ``ε``,
+    with the membrane stiffness ``C`` of
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_lambda` and
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, satisfies the yield
+    criterion ``½·N:C⁻¹:N ≤ W``, with flow normal to the yield surface. The yield
+    energy density ``W`` starts at ``W_y`` and grows with the accumulated plastic
+    flow. The collapse barrier
+    (:attr:`~superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale`)
+    and strain stiffening
+    (:attr:`~superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale`)
+    stay elastic functions of the total strain, which do not yield and oppose
+    permanent compression and stretch.
+
+    Note:
+        For a sheet of homogeneous isotropic material of thickness ``h``, Young's
+        modulus ``E`` and uniaxial yield stress ``σ_y``, with the membrane stiffness
+        of plane stress, matching the onset of yield under uniaxial stress gives
+        ``σ_y²·h / (2·E)``. Otherwise, fit it to a stretch-and-release test.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    membrane_post_yield_stiffness_fraction: float
+    """[Experimental] Fraction of the elastic membrane stiffness that the membrane
+    keeps beyond yield, with
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_yield_energy_density` set.
+    It must be in [0, 1); it has no effect otherwise.
+
+    Zero caps the quadratic membrane force at yield. A positive value hardens the
+    membrane isotropically. Proportional stretching from rest to a strain ``t``
+    beyond the yield strain ``t_y`` gives a plastic strain ``(1 - φ)·(t - t_y)``,
+    where ``φ`` is this value. The collapse barrier and strain stiffening can change
+    the total force and the strain after unloading.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -6659,6 +6770,10 @@ class ShellMaterialParams:
         stiffness_damping_coefficient: float = ...,
         membrane_collapse_barrier_scale: float = ...,
         membrane_strain_stiffening_scale: float = ...,
+        bending_yield_energy_density: Optional[float] = ...,
+        bending_post_yield_stiffness_fraction: float = ...,
+        membrane_yield_energy_density: Optional[float] = ...,
+        membrane_post_yield_stiffness_fraction: float = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -11064,6 +11179,11 @@ class Actor:
             only (before skinning is applied).
 
         Note:
+            For shells, preserves plastic strain and hardening through the last
+            completed step. The next step accounts for the final pose set before it, not
+            intermediate edits.
+
+        Note:
             Does not change the elastic velocity DoFs, but changes the skinned node
             velocities of nested soft actors.
 
@@ -11744,6 +11864,9 @@ class Actor:
             Skeleton-driven displacement and velocity are preserved.
 
         Note:
+            For shells, also clears plastic strain and hardening.
+
+        Note:
             For rod actors, it zeroes both the translational displacement DoFs and the
             twist-angle DoFs, and returns each element's cross-section to its rest
             orientation.
@@ -11791,6 +11914,10 @@ class Actor:
 
         Note:
             Only supported for standalone soft actors and shell actors.
+
+        Note:
+            For shells, preserves plastic strain and hardening as in
+            :meth:`~superdex.physics.Actor.set_displacements`.
 
         Note:
             Does not change node velocities.
@@ -14699,9 +14826,9 @@ class Scene:
         restoration.
 
         Captured state includes actor solutions, transforms and velocities, current and
-        previous constraint and controller targets, external forces, and API-set
-        Dirichlet boundary conditions. Restoring replaces both clearable and permanent
-        entries.
+        previous constraint and controller targets, external forces, friction preload,
+        shell plastic strain and hardening, and API-set Dirichlet boundary conditions.
+        Restoring replaces both clearable and permanent entries.
 
         Returns:
             :class:`~superdex.physics.StateHandle` to be used with

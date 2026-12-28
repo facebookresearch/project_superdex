@@ -376,6 +376,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // actors, use @ref SetRodPose.
   // @note For nested soft actors, displacements are the elastic deformation component only (before
   // skinning is applied).
+  // @note For shells, preserves plastic strain and hardening through the last completed step. The
+  // next step accounts for the final pose set before it, not intermediate edits.
   // @note Does not change the elastic velocity DoFs, but changes the skinned node velocities of
   // nested soft actors.
   // @note Invalidates the actor history (see @ref Actor). For nested soft actors of a blended
@@ -741,6 +743,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Only supported for standalone soft actors, nested soft actors, shell actors, and rod actors.
   // @note For nested soft actors, it zeroes only elastic displacement and velocity.
   // Skeleton-driven displacement and velocity are preserved.
+  // @note For shells, also clears plastic strain and hardening.
   // @note For rod actors, it zeroes both the translational displacement DoFs and the twist-angle DoFs,
   // and returns each element's cross-section to its rest orientation.
   // @note Invalidates the actor history (see @ref Actor). For nested soft actors of a blended
@@ -766,6 +769,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // local frame.
   //
   // @note Only supported for standalone soft actors and shell actors.
+  // @note For shells, preserves plastic strain and hardening as in @ref SetDisplacements.
   // @note Does not change node velocities.
   // @note Invalidates the actor history (see @ref Actor).
   fn SetNodePositionsLocal(Span<real const> positionsLocal [units("m")]) -> void [pure, virtual, mochi_error, batchable];

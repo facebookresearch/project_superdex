@@ -4652,6 +4652,13 @@ class ExportParams:
         Velocities are never exported.
 
     Note:
+        Even with the current pose, prefabs omit contact and joint friction preload
+        and shell plastic strain and hardening. Use
+        :meth:`~superdex.physics.Scene.capture_state` or
+        :meth:`~superdex.physics.Scene.capture_state_to_bytes` to resume a
+        simulation with its history intact.
+
+    Note:
         A prefab with exported soft displacements cannot be added to a scene with
         ``mochi::experimental::RomParams``. Set this to false to export a prefab for
         that use.

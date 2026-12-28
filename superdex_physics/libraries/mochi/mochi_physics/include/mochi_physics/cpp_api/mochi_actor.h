@@ -478,6 +478,8 @@ class Actor {
   ///   actors, use @ref mochi::Actor::SetRodPose "SetRodPose".
   /// @note For nested soft actors, displacements are the elastic deformation component only (before
   ///   skinning is applied).
+  /// @note For shells, preserves plastic strain and hardening through the last completed step. The
+  ///   next step accounts for the final pose set before it, not intermediate edits.
   /// @note Does not change the elastic velocity DoFs, but changes the skinned node velocities of
   ///   nested soft actors.
   /// @note Invalidates the actor history (see @ref mochi::Actor "Actor"). For nested soft actors of
@@ -944,6 +946,7 @@ class Actor {
   ///   actors.
   /// @note For nested soft actors, it zeroes only elastic displacement and velocity.
   ///   Skeleton-driven displacement and velocity are preserved.
+  /// @note For shells, also clears plastic strain and hardening.
   /// @note For rod actors, it zeroes both the translational displacement DoFs and the twist-angle
   ///   DoFs, and returns each element's cross-section to its rest orientation.
   /// @note Invalidates the actor history (see @ref mochi::Actor "Actor"). For nested soft actors of
@@ -974,6 +977,8 @@ class Actor {
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
   /// @note Only supported for standalone soft actors and shell actors.
+  /// @note For shells, preserves plastic strain and hardening as in
+  ///   @ref mochi::Actor::SetDisplacements "SetDisplacements".
   /// @note Does not change node velocities.
   /// @note Invalidates the actor history (see @ref mochi::Actor "Actor").
   virtual void SetNodePositionsLocal(Span<real const> positionsLocal, Error& error) = 0;

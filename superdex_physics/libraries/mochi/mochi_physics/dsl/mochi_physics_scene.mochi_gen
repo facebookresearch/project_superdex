@@ -233,8 +233,9 @@ class Scene [no_init, no_destruct] {
   // @brief Capture the simulation state that changes from step to step for later restoration.
   //
   // @details Captured state includes actor solutions, transforms and velocities, current and
-  // previous constraint and controller targets, external forces, and API-set Dirichlet boundary
-  // conditions. Restoring replaces both clearable and permanent entries.
+  // previous constraint and controller targets, external forces, friction preload, shell plastic
+  // strain and hardening, and API-set Dirichlet boundary conditions. Restoring replaces both
+  // clearable and permanent entries.
   //
   // @return @ref StateHandle to be used with @ref RestoreState. Call @ref ReleaseState or @ref
   // ReleaseAllStates when you're done with it.

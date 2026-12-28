@@ -36,13 +36,88 @@
 #include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/linear_algebra/matrix_fwd.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/transform_rt.h>
+
+#include <algorithm>
 
 namespace mochi {
 // Shell creation params that are consumed during InitShellActor and cannot be recovered from the
 // ECS afterward. Used for lossless prefab export.
 struct CShellExportParams : NoCopy {
   ActorBoundaryElementType contactElementType = ActorBoundaryElementType::Default;
+};
+
+/**
+ * @brief Plastic state of each element of a shell actor with bending or membrane plasticity (see
+ * ShellMaterialParams::bendingYieldEnergyDensity and membraneYieldEnergyDensity): its plastic
+ * curvature strain and plastic membrane strain, in the covariant [00, 01, 11] components of its
+ * reference triangle, and their accumulated plastic strains, which harden them (see
+ * fem::BatchShellPlasticity). The arrays of a mode are empty unless it is plastic. It is the
+ * committed state that the last step used, zero at creation.
+ *
+ * @details Every stage, Newton iteration and line-search trial of a step evaluates the incremental
+ * potential from it. The return to a completed step's endpoint is deferred until the next solve
+ * or until a pose setter would overwrite that endpoint. Intermediate pose edits are not steps.
+ * A solve-free assembly uses the same history as the completed step. If any stage diverges,
+ * the shell and its plastic state reset together at step end.
+ *
+ * @note Capture preserves both the history and whether the current pose is a solved endpoint.
+ * Recentering and rigid motion do not change either.
+ */
+struct CShellPlasticState : NoCopy {
+  DynamicArray<Real3> plasticCurvatureStrain;
+  DynamicArray<real> accumulatedPlasticCurvatureStrain;
+  DynamicArray<Real3> plasticMembraneStrain;
+  DynamicArray<real> accumulatedPlasticMembraneStrain;
+  bool hasPendingReturn = false;
+
+  // Allocates the zero state of the plastic modes.
+  void Resize(int numElements, bool hasMembranePlasticity, bool hasBendingPlasticity) {
+    if (hasMembranePlasticity) {
+      plasticMembraneStrain.resize(numElements, Real3{});
+      accumulatedPlasticMembraneStrain.resize(numElements, 0_r);
+    }
+    if (hasBendingPlasticity) {
+      plasticCurvatureStrain.resize(numElements, Real3{});
+      accumulatedPlasticCurvatureStrain.resize(numElements, 0_r);
+    }
+  }
+
+  void SetZero() {
+    std::ranges::fill(plasticCurvatureStrain, Real3{});
+    std::ranges::fill(accumulatedPlasticCurvatureStrain, 0_r);
+    std::ranges::fill(plasticMembraneStrain, Real3{});
+    std::ranges::fill(accumulatedPlasticMembraneStrain, 0_r);
+    hasPendingReturn = false;
+  }
+
+  MOCHI_STRUCT_BEGIN(mochi::CShellPlasticState);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_FIELD(plasticCurvatureStrain);
+  MOCHI_FIELD(accumulatedPlasticCurvatureStrain);
+  MOCHI_FIELD(plasticMembraneStrain);
+  MOCHI_FIELD(accumulatedPlasticMembraneStrain);
+  MOCHI_FIELD(hasPendingReturn);
+  MOCHI_STRUCT_END();
+};
+
+/// @brief Plasticity of the membrane or bending of a shell actor: its material parameters (see
+/// ShellMaterialParams) and committed plastic state (see CShellPlasticState), empty if elastic.
+struct ShellPlasticity {
+  real yieldEnergyDensity = 0_r;
+  real postYieldStiffnessFraction = 0_r;
+  Span<Real3 const> plasticStrain;
+  Span<real const> accumulatedPlasticStrain;
+
+  [[nodiscard]] bool IsPlastic() const {
+    return !plasticStrain.empty();
+  }
+
+  [[nodiscard]] bool HasOneEntryPerElement(int numElements) const {
+    return !IsPlastic() ||
+        (isize(plasticStrain) == numElements && isize(accumulatedPlasticStrain) == numElements);
+  }
 };
 } // namespace mochi
 
@@ -59,6 +134,42 @@ using ShellTriangleElement = fem::ShellTriangleElement;
 // Discretization info
 using FemInfo = CFemSurfaceDiscretizationP1Q1;
 
+// Global nodes of the bending stencils of a batch of elements, with kSentinelIndex for missing
+// hinge nodes, from the padded stencil DoFs @p indicesFlat.
+template <int kBatchSize>
+[[nodiscard]] NdArray<int, fem::kBendingStencilNodes, kBatchSize> GatherStencilGlobalNodes(
+    Span<int const> indicesFlat,
+    NdArray<int, kBatchSize> const& elemIndices) {
+  NdArray<int, fem::kBendingStencilNodes, kBatchSize> stencilGlobalNodes MOCHI_NO_INIT;
+  for (int b = 0; b < kBatchSize; ++b) {
+    auto const stencil = fem::GlobalStencilIndices(
+        indicesFlat.subspan(elemIndices[b] * fem::kBendingStencilDofs, fem::kBendingStencilDofs));
+    for (int n = 0; n < fem::kBendingStencilNodes; ++n) {
+      stencilGlobalNodes[n][b] = stencil[n];
+    }
+  }
+  return stencilGlobalNodes;
+}
+
+// Gathers the plasticity of a batch of elements into @p outBatch, and returns it, or null if
+// elastic.
+template <int kBatchSize>
+[[nodiscard]] fem::BatchShellPlasticity<kBatchSize>* GatherShellPlasticity(
+    ShellPlasticity const& plasticity,
+    NdArray<int, kBatchSize> const& elemIndices,
+    fem::BatchShellPlasticity<kBatchSize>& outBatch) {
+  if (!plasticity.IsPlastic()) {
+    return nullptr;
+  }
+  outBatch = fem::GatherShellPlasticity<kBatchSize>(
+      plasticity.yieldEnergyDensity,
+      plasticity.postYieldStiffnessFraction,
+      plasticity.plasticStrain,
+      plasticity.accumulatedPlasticStrain,
+      elemIndices);
+  return &outBatch;
+}
+
 /**
  * @brief Creates a batched shell assembly operator composing stress (membrane + bending), gravity,
  * inertia and damping into a single ElOpFnType over the 6-node bending stencil.
@@ -73,6 +184,8 @@ using FemInfo = CFemSurfaceDiscretizationP1Q1;
  * @param[in] meshNodes Rest positions of the shell's simulation mesh, not its contact skin.
  * @param[in] predTarget Predicted target u₀ + dt·v₀ of each DoF. Read only for a finite @p dtStage,
  * for the objective and residual.
+ * @param[in] membranePlasticity, bendingPlasticity Membrane and bending plasticity, whose plastic
+ * states have one entry per element. Empty if elastic.
  */
 template <typename TriElementT>
 [[nodiscard]] ElOpFnType<ShellStencilElement> MakeBatchedBodyOp(
@@ -91,9 +204,15 @@ template <typename TriElementT>
     Span<real const> stageStartDispl,
     real dtStage,
     real massDampingScale,
-    real stiffnessDampingFactor) {
+    real stiffnessDampingFactor,
+    ShellPlasticity const& membranePlasticity = {},
+    ShellPlasticity const& bendingPlasticity = {}) {
   static_assert(TriElementT::kSpaceDim == ShellTriangleElement::kSpaceDim);
   static_assert(TriElementT::kNumDofs == ShellTriangleElement::kNumDofs);
+  MOCHI_ASSERT_VERBOSE(
+      membranePlasticity.HasOneEntryPerElement(isize(triElements)) &&
+          bendingPlasticity.HasOneEntryPerElement(isize(triElements)),
+      "The plastic states have one entry per element.");
   constexpr int kBatchSize = kDefaultFemBatchSize;
   constexpr int kStencilDofs = fem::kBendingStencilDofs;
   real const dtfi2 = 1_r / Sqr(dtStage);
@@ -122,14 +241,7 @@ template <typename TriElementT>
     // tangent, so it is gathered on every evaluation. Without stiffness damping, only the
     // triangle's (its first 9 DoFs) is gathered, for the gravity energy and the mass damping energy
     // and residual.
-    NdArray<int, fem::kBendingStencilNodes, kBatchSize> stencilGlobalNodes MOCHI_NO_INIT;
-    for (int b = 0; b < kBatchSize; ++b) {
-      auto const stencil = fem::GlobalStencilIndices(
-          indicesFlat.subspan(elemIndices[b] * kStencilDofs, kStencilDofs));
-      for (int n = 0; n < fem::kBendingStencilNodes; ++n) {
-        stencilGlobalNodes[n][b] = stencil[n];
-      }
-    }
+    auto const stencilGlobalNodes = GatherStencilGlobalNodes<kBatchSize>(indicesFlat, elemIndices);
     fem::BatchElementVector<kBatchSize, ShellStencilElement> stageStartDispBatch MOCHI_NO_INIT;
     if (hasStiffnessDamping) {
       fem::GatherBatchElementVector<kBatchSize, ShellStencilElement>(
@@ -192,6 +304,8 @@ template <typename TriElementT>
     }
 
     // --- Stress (membrane + bending) on the full 6-node stencil ---
+    fem::BatchShellPlasticity<kBatchSize> membraneBatch MOCHI_NO_INIT;
+    fem::BatchShellPlasticity<kBatchSize> bendingBatch MOCHI_NO_INIT;
     out |= fem::ShellWork<kBatchSize>(
         stencilGlobalNodes,
         meshNodes,
@@ -207,7 +321,9 @@ template <typename TriElementT>
         membraneStrainStiffeningStiffness,
         projectPsd,
         stiffnessDampingFactor,
-        hasStiffnessDamping ? &stageStartDispBatch : nullptr);
+        hasStiffnessDamping ? &stageStartDispBatch : nullptr,
+        GatherShellPlasticity<kBatchSize>(membranePlasticity, elemIndices, membraneBatch),
+        GatherShellPlasticity<kBatchSize>(bendingPlasticity, elemIndices, bendingBatch));
 
     // --- Inertia and mass-damping dresidual on the 3-node triangle sub-stencil ---
     if (hasInertia && outDRes) {
@@ -236,7 +352,27 @@ void AssembleBody(
     CDisplacementSlice<real, TimeStep::StageStart> const& stageStartDispl,
     CVelocitySlice<real, TimeStep::StageStart> const& stageStartVel,
     CExternalForces const& externalForces,
+    CShellPlasticState const* plasticState,
     CActorSnle& outActorSnle);
+
+/**
+ * @brief Returns the plastic state of a shell actor with bending or membrane plasticity to its
+ * current displacement (see CShellPlasticState): the plastic state that a step ending there reaches
+ * from it.
+ *
+ * @note Called at the start of a solving step, including after an externally imposed pose, or
+ * before a setter overwrites the endpoint of a completed step.
+ */
+void AdvanceShellPlasticity(
+    ecs::Included<TagShellActor>,
+    CLocal2GlobalMap const& l2g,
+    CTriangularMesh const& triMesh,
+    CShellMaterialParams const& materialParams,
+    CDisplacementSlice<real, TimeStep::Current> const& currDispl,
+    CShellPlasticState& inOutPlasticState);
+
+// Called after validating a pose edit, before overwriting the only copy of the solved endpoint.
+void CommitPendingPlasticity(entt::registry& reg, entt::entity actor);
 
 /**
  * @brief Add per-DoF external forces to the residual and objective for a shell actor with
@@ -330,11 +466,13 @@ void EntityPostStage(
 
 void EntityPostLastStage(
     ecs::Included<TagShellActor>,
+    CConvergenceStatus const& convergence,
     CTimeIntegratorState const& intState,
     CDisplacementSlice<real, TimeStep::Current>& currDispl,
     CVelocitySlice<real, TimeStep::Current>& currVel,
     CIntegrationDisplacementSlices& intDispls,
-    CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels);
+    CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
+    CShellPlasticState* plasticState);
 
 void EntityPostNewSolution(
     ColumnVectorView<real const> solution,
@@ -412,6 +550,10 @@ void InitializeOnce(entt::registry& reg);
 //  - stiffnessDampingCoefficient >= 0.
 //  - membraneCollapseBarrierScale >= 0.
 //  - membraneStrainStiffeningScale >= 0.
+//  - bendingYieldEnergyDensity, if set, > 0.
+//  - 0 <= bendingPostYieldStiffnessFraction < 1.
+//  - membraneYieldEnergyDensity, if set, > 0.
+//  - 0 <= membranePostYieldStiffnessFraction < 1.
 void ValidateShellMaterialParams(ShellMaterialParams const& params, Error& error);
 
 } // namespace mochi::shell

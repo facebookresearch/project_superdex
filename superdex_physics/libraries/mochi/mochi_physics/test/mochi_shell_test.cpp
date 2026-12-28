@@ -19,6 +19,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_contact.h>
+#include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_linear_contact_skin.h>
 #include <mochi_physics/src/mochi_point_cloud_contact.h>
 #include <mochi_physics/src/mochi_rod.h>
@@ -1767,3 +1768,755 @@ INSTANTIATE_TEST_SUITE_P(
       return std::string(std::get<0>(info.param) ? "Pinned" : "Free") +
           (std::get<1>(info.param) > 0_r ? "WithTranslationEpsilon" : "");
     });
+
+// ---------------------------------------------------------------------------
+// Shell plasticity
+// ---------------------------------------------------------------------------
+
+// A copy of a plastic state, which is not copyable.
+static void CopyPlasticState(CShellPlasticState const& from, CShellPlasticState& to) {
+  to.plasticCurvatureStrain = from.plasticCurvatureStrain;
+  to.accumulatedPlasticCurvatureStrain = from.accumulatedPlasticCurvatureStrain;
+  to.plasticMembraneStrain = from.plasticMembraneStrain;
+  to.accumulatedPlasticMembraneStrain = from.accumulatedPlasticMembraneStrain;
+  to.hasPendingReturn = from.hasPendingReturn;
+}
+
+static void ExpectZeroPlasticState(CShellPlasticState const& state) {
+  EXPECT_FALSE(state.hasPendingReturn);
+  for (Span<Real3 const> const values :
+       {MakeConstSpan(state.plasticCurvatureStrain), MakeConstSpan(state.plasticMembraneStrain)}) {
+    for (Real3 const& plasticStrain : values) {
+      EXPECT_EQ(Real3{}, plasticStrain);
+    }
+  }
+  for (Span<real const> const values :
+       {MakeConstSpan(state.accumulatedPlasticCurvatureStrain),
+        MakeConstSpan(state.accumulatedPlasticMembraneStrain)}) {
+    for (real const accumulated : values) {
+      EXPECT_EQ(0_r, accumulated);
+    }
+  }
+}
+
+// A strip along y, clamped flat at its middle three rows of nodes, whose free halves are bent into
+// circular arcs of curvature kBentCurvature, tangent to the clamp, without stretching, or stretched
+// along y, and released. With ν = 0, bending to curvature k stores ½·D·k² per unit area,
+// D = E·h³/12, so the yield curvature is k_y = √(2·W_y / D). With the post-yield stiffness fraction
+// φ, the radial return leaves a plastic curvature strain of magnitude (1 - φ)·(k - k_y), and grows
+// the yield surface to the moment at k. The springback is elastic, since the yield surface stays
+// centered at zero moment: the halves come to rest where the curvature strain equals the plastic
+// one. Likewise, stretching to the Green–Lagrange strain e along y stores μ·e² per unit area, and
+// leaves the plastic membrane strain (1 - φ)·(e - e_y) along y, e_y = √(W_y / μ), at which the
+// halves come to rest.
+class MochiShellPlasticityScene : public test::MochiSceneTestBase {
+ protected:
+  static constexpr int kNumCellsX = 2;
+  static constexpr int kNumCellsY = 16;
+  static constexpr real kWidth = 0.25_r;
+  static constexpr real kLength = 1_r;
+  static constexpr real kYoungsModulus3d = 1e7_r;
+  static constexpr real kThickness = 1e-2_r;
+  static constexpr real kDensity3d = 1e3_r;
+  static constexpr real kFlexuralRigidity =
+      kYoungsModulus3d * kThickness * kThickness * kThickness / 12_r;
+  static constexpr real kBentCurvature = 2_r;
+  static constexpr real kYieldCurvature = 1_r;
+  static constexpr real kYieldEnergy =
+      0.5_r * kFlexuralRigidity * kYieldCurvature * kYieldCurvature;
+  // Membrane shear modulus μ = E·h/2 with ν = 0, and Green–Lagrange strain of the stretch 1.1.
+  static constexpr real kMembraneMu = 0.5_r * kYoungsModulus3d * kThickness;
+  static constexpr real kStretch = 1.1_r;
+  static constexpr real kStretchStrain = 0.5_r * (kStretch * kStretch - 1_r);
+  // Membrane yield at half the stretch strain.
+  static constexpr real kMembraneYieldEnergy =
+      0.25_r * kMembraneMu * kStretchStrain * kStretchStrain;
+  static constexpr real kDt = 1_r;
+  static constexpr real kLoadingDt = 2e-4_r;
+  // Half-width of the clamp, one cell on each side of the middle row.
+  static constexpr real kClamp = kLength / kNumCellsY;
+
+  Actor* _actor = nullptr;
+  DynamicArray<Real3> _refCoords;
+
+  void SetUp() override {
+    test::MochiSceneTestBase::SetUp();
+    // The springback forces are small, so a tighter tolerance resolves its end.
+    SolverParams params = _scene->GetSolverParams();
+    params.nonLinearSolver.absTol = 1e-6_r;
+    _scene->SetSolverParams(params, ErrorAssert{});
+  }
+
+  void CreateStrip(
+      std::optional<real> bendingYieldEnergyDensity,
+      real bendingPostYieldStiffnessFraction =
+          ShellMaterialParams{}.bendingPostYieldStiffnessFraction,
+      std::optional<real> membraneYieldEnergyDensity = std::nullopt,
+      real membranePostYieldStiffnessFraction =
+          ShellMaterialParams{}.membranePostYieldStiffnessFraction) {
+    auto&& [coordinates, connectivity] =
+        UniformSquareTriangularMeshData(Int2{kNumCellsX, kNumCellsY}, Real2{kWidth, kLength});
+    _refCoords = coordinates;
+    ShellActorParams params;
+    params.material = ShellMaterialParamsFrom3dIsotropic(
+        kYoungsModulus3d, 0_r, kDensity3d, kThickness, ErrorAssert{});
+    params.material.bendingYieldEnergyDensity = bendingYieldEnergyDensity;
+    params.material.bendingPostYieldStiffnessFraction = bendingPostYieldStiffnessFraction;
+    params.material.membraneYieldEnergyDensity = membraneYieldEnergyDensity;
+    params.material.membranePostYieldStiffnessFraction = membranePostYieldStiffnessFraction;
+    params.hasGravity = false;
+    params.colliderType = ColliderType::None;
+    params.shape = _scene->GetContext()->CreateTriMeshShape(
+        Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
+    ConstrainNodesByPosition(
+        _actor, [](int, Real3 const& x) { return Abs(x[1]) < kClamp + 1e-4_r; }, ErrorAssert{});
+  }
+
+  // Bends the free halves into arcs of curvature @p curvature, stretched by @p stretch along y.
+  [[nodiscard]] DynamicArray<Real3> DeformedPositions(real curvature, real stretch) const {
+    DynamicArray<Real3> deformed(_refCoords.size());
+    for (int i = 0; i < isize(_refCoords); ++i) {
+      real const y = _refCoords[i][1];
+      real const arcLength = stretch * Max(Abs(y) - kClamp, 0_r);
+      real const along = curvature == 0_r ? arcLength : Sin(curvature * arcLength) / curvature;
+      real const across = curvature == 0_r ? 0_r : (1_r - Cos(curvature * arcLength)) / curvature;
+      deformed[i] = Real3{_refCoords[i][0], Sign(y) * (Min(Abs(y), kClamp) + along), across};
+    }
+    return deformed;
+  }
+
+  void Deform(real curvature, real stretch) {
+    auto const deformed = DeformedPositions(curvature, stretch);
+    _actor->SetNodePositionsLocal(Flatten(MakeConstSpan(deformed)), ErrorAssert{});
+  }
+
+  // Drive both modes beyond yield during the solve, not just at the imposed starting pose.
+  void LoadPastYield() {
+    auto params = _scene->GetSolverParams();
+    params.integrationMethod = IntegrationMethod::BackwardEuler;
+    // The short loading step has large inertial forces, unlike the slow springback tests.
+    params.nonLinearSolver.relTol = 1e-3_r;
+    _scene->SetSolverParams(params, test::ExpectOK{});
+    auto const target = DeformedPositions(kBentCurvature, kStretch);
+    auto const displacements = Unflatten<Real3 const>(GetDisplacements());
+    DynamicArray<Real3> velocities(target.size());
+    for (int i = 0; i < isize(target); ++i) {
+      velocities[i] = (target[i] - _refCoords[i] - displacements[i]) / kLoadingDt;
+    }
+    _actor->SetNodeVelocitiesLocal(Flatten(MakeConstSpan(velocities)), test::ExpectOK{});
+    _scene->Step(kLoadingDt);
+    ASSERT_EQ(ConvergenceStatus::Converged, _actor->GetConvergenceStatus());
+    ASSERT_TRUE(GetPlasticState().hasPendingReturn);
+  }
+
+  void Bend() {
+    Deform(kBentCurvature, 1_r);
+  }
+
+  void Stretch() {
+    Deform(0_r, kStretch);
+  }
+
+  // Green–Lagrange strain along y of the free halves, from the mean positions of their end rows.
+  [[nodiscard]] real MeasureStretchStrain() const {
+    auto const displacements = Unflatten<Real3 const>(GetDisplacements());
+    real length = 0_r;
+    int count = 0;
+    for (int i = 0; i < isize(_refCoords); ++i) {
+      real const y = _refCoords[i][1];
+      if (Abs(Abs(y) - 0.5_r * kLength) < 1e-4_r) {
+        length += Abs(y + displacements[i][1]) - kClamp;
+        ++count;
+      }
+    }
+    real const stretch = length / (static_cast<real>(count) * (0.5_r * kLength - kClamp));
+    return 0.5_r * (stretch * stretch - 1_r);
+  }
+
+  [[nodiscard]] Span<real const> GetDisplacements() const {
+    return ecs::Get<CDisplacementSlice<real, TimeStep::Current> const>(
+               GetRegistry(), GetEntity(_actor))
+        .value.GetConstSpan();
+  }
+
+  // Mean curvature of the circles through three rows of nodes of each half, away from the clamp,
+  // from their mean positions in the yz-plane, positive when the halves bend up.
+  [[nodiscard]] real MeasureCurvature() const {
+    auto const displacements = Unflatten<Real3 const>(GetDisplacements());
+    auto const meanRowPosition = [&](real y) {
+      Real2 sum{};
+      for (int i = 0; i < isize(_refCoords); ++i) {
+        if (Abs(_refCoords[i][1] - y) < 1e-4_r) {
+          sum += Real2{y + displacements[i][1], displacements[i][2]};
+        }
+      }
+      return sum / static_cast<real>(kNumCellsX + 1);
+    };
+    real curvature = 0_r;
+    for (real const side : {-1_r, 1_r}) {
+      Real2 p[3];
+      for (int r = 0; r < 3; ++r) {
+        p[r] = meanRowPosition(side * (0.25_r + 0.125_r * r) * kLength);
+        p[r][0] *= side;
+      }
+      Real2 const a = p[1] - p[0];
+      Real2 const b = p[2] - p[0];
+      real const cross = a[0] * b[1] - a[1] * b[0];
+      curvature += 2_r * cross / (Norm(a) * Norm(b) * Norm(p[2] - p[1]));
+    }
+    return 0.5_r * curvature;
+  }
+
+  [[nodiscard]] CShellPlasticState const& GetPlasticState() const {
+    return ecs::Get<CShellPlasticState const>(GetRegistry(), GetEntity(_actor));
+  }
+
+  [[nodiscard]] Span<Real3 const> GetPlasticCurvatureStrain() const {
+    return MakeConstSpan(GetPlasticState().plasticCurvatureStrain);
+  }
+
+  [[nodiscard]] Span<Real3 const> GetPlasticMembraneStrain() const {
+    return MakeConstSpan(GetPlasticState().plasticMembraneStrain);
+  }
+
+  void ComputeReturnedState(CShellPlasticState& expected) const {
+    auto const& reg = GetRegistry();
+    entt::entity const e = GetEntity(_actor);
+    CopyPlasticState(GetPlasticState(), expected);
+    AdvanceShellPlasticity(
+        ecs::Included<TagShellActor>{},
+        ecs::Get<CLocal2GlobalMap const>(reg, e),
+        ecs::Get<CTriangularMesh const>(reg, e),
+        ecs::Get<CShellMaterialParams const>(reg, e),
+        ecs::Get<CDisplacementSlice<real, TimeStep::Current> const>(reg, e),
+        expected);
+  }
+
+  void ExpectPlasticHistory(CShellPlasticState const& expected) const {
+    auto const& actual = GetPlasticState();
+    EXPECT_SPAN_EQ(MakeConstSpan(expected.plasticCurvatureStrain), GetPlasticCurvatureStrain());
+    EXPECT_SPAN_EQ(
+        MakeConstSpan(expected.accumulatedPlasticCurvatureStrain),
+        MakeConstSpan(actual.accumulatedPlasticCurvatureStrain));
+    EXPECT_SPAN_EQ(MakeConstSpan(expected.plasticMembraneStrain), GetPlasticMembraneStrain());
+    EXPECT_SPAN_EQ(
+        MakeConstSpan(expected.accumulatedPlasticMembraneStrain),
+        MakeConstSpan(actual.accumulatedPlasticMembraneStrain));
+  }
+
+  // Creates a strip with bending and membrane plasticity, bent and stretched beyond both yield
+  // surfaces.
+  void CreateDeformedPlasticStrip() {
+    CreateStrip(
+        kYieldEnergy,
+        ShellMaterialParams{}.bendingPostYieldStiffnessFraction,
+        kMembraneYieldEnergy);
+    Deform(kBentCurvature, kStretch);
+  }
+
+  void Step(int numSteps) {
+    for (int i = 0; i < numSteps; ++i) {
+      _scene->Step(kDt);
+    }
+  }
+};
+
+// Released below the yield curvature, or without plasticity, the strip springs back flat, without
+// plastic curvature strain. Beyond it, it keeps the permanent set of the radial return, all of it
+// without hardening, and less with the default hardening.
+TEST_F(MochiShellPlasticityScene, PermanentSetAfterRelease) {
+  real constexpr kTol = 0.01_r;
+  real const defaultFraction = ShellMaterialParams{}.bendingPostYieldStiffnessFraction;
+  struct Case {
+    std::optional<real> yieldEnergy;
+    real postYieldStiffnessFraction;
+    real expectedCurvature;
+  };
+  real const elasticYieldEnergy = 0.5_r * kFlexuralRigidity * Sqr(2_r * kBentCurvature);
+  for (Case const& c :
+       {Case{
+            .yieldEnergy = std::nullopt,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedCurvature = 0_r},
+        Case{
+            .yieldEnergy = elasticYieldEnergy,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedCurvature = 0_r},
+        Case{
+            .yieldEnergy = kYieldEnergy,
+            .postYieldStiffnessFraction = 0_r,
+            .expectedCurvature = kBentCurvature - kYieldCurvature},
+        Case{
+            .yieldEnergy = kYieldEnergy,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedCurvature = (1_r - defaultFraction) * (kBentCurvature - kYieldCurvature)}}) {
+    SCOPED_TRACE(c.yieldEnergy.value_or(-1_r));
+    SCOPED_TRACE(c.postYieldStiffnessFraction);
+    CreateStrip(c.yieldEnergy, c.postYieldStiffnessFraction);
+    Bend();
+    EXPECT_NEAR(kBentCurvature, MeasureCurvature(), kTol * kBentCurvature);
+    Step(10);
+    EXPECT_NEAR(c.expectedCurvature, MeasureCurvature(), kTol * kBentCurvature);
+    if (c.yieldEnergy == elasticYieldEnergy) {
+      for (Real3 const& kappaP : GetPlasticCurvatureStrain()) {
+        EXPECT_EQ(Real3{}, kappaP);
+      }
+    }
+    _scene->DestroyActor(_actor);
+  }
+}
+
+// Every integration method advances the plastic state once per step, at its start, from the end of
+// the last step: it is the return of the plastic state that the last step used.
+TEST_F(MochiShellPlasticityScene, AdvancesFromTheEndOfEachStep) {
+  for (int m = 0; m < static_cast<int>(IntegrationMethod::Count); ++m) {
+    auto const method = static_cast<IntegrationMethod>(m);
+    SCOPED_TRACE(static_cast<int>(method));
+    test::SetSceneIntegrationMethod(_scene, method);
+    CreateDeformedPlasticStrip();
+    for (int step = 0; step < 3; ++step) {
+      CShellPlasticState expected;
+      ComputeReturnedState(expected);
+      Step(1);
+      ExpectPlasticHistory(expected);
+    }
+    auto const isNonzero = [](Real3 const& plasticStrain) { return plasticStrain != Real3{}; };
+    EXPECT_TRUE(std::ranges::any_of(GetPlasticCurvatureStrain(), isNonzero));
+    EXPECT_TRUE(std::ranges::any_of(GetPlasticMembraneStrain(), isNonzero));
+    _scene->DestroyActor(_actor);
+  }
+}
+
+TEST_F(MochiShellPlasticityScene, PoseEditsCommitOnlyTheSolvedEndpoint) {
+  for (bool const useDisplacements : {false, true}) {
+    SCOPED_TRACE(useDisplacements);
+    // With 50% hardening, unloading to the reference pose stays inside both yield surfaces.
+    CreateStrip(kYieldEnergy, 0.5_r, kMembraneYieldEnergy, 0.5_r);
+    CShellPlasticState initial;
+    CopyPlasticState(GetPlasticState(), initial);
+    LoadPastYield();
+    CShellPlasticState returned;
+    ComputeReturnedState(returned);
+    ASSERT_GT(std::ranges::max(returned.accumulatedPlasticCurvatureStrain), 0_r);
+    ASSERT_GT(std::ranges::max(returned.accumulatedPlasticMembraneStrain), 0_r);
+
+    DynamicArray<real> const zero(_actor->GetNumDofs(), 0_r);
+    _actor->SetNodeVelocitiesLocal(zero, test::ExpectOK{});
+    EXPECT_TRUE(GetPlasticState().hasPendingReturn);
+    ExpectPlasticHistory(initial);
+    auto const unload = [&] {
+      if (useDisplacements) {
+        _actor->SetDisplacements(zero, test::ExpectOK{});
+      } else {
+        _actor->SetNodePositionsLocal(Flatten(MakeConstSpan(_refCoords)), test::ExpectOK{});
+      }
+    };
+    unload();
+    EXPECT_FALSE(GetPlasticState().hasPendingReturn);
+    ExpectPlasticHistory(returned);
+
+    // An unsolved excursion past yield must not become part of the loading path.
+    Deform(-kBentCurvature, 1.2_r);
+    unload();
+    ExpectPlasticHistory(returned);
+    _scene->Step(kLoadingDt);
+    ExpectPlasticHistory(returned);
+    _scene->DestroyActor(_actor);
+  }
+}
+
+TEST_F(MochiShellPlasticityScene, UpdateQueriesKeepsTheSolvedStepsPlasticHistory) {
+  CreateStrip(kYieldEnergy, 0.5_r, kMembraneYieldEnergy, 0.5_r);
+  _actor->RegisterQuery(QueryType::SdfDistances, test::ExpectOK{});
+  LoadPastYield();
+  CShellPlasticState before;
+  CopyPlasticState(GetPlasticState(), before);
+
+  // Inspect the single island during assembly, before UpdateQueries restores the scene.
+  CShellPlasticState duringAssembly;
+  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](entt::entity, auto) {
+    CopyPlasticState(GetPlasticState(), duringAssembly);
+  });
+  MOCHI_DEFER(island::SetTestCallback_AssembledResidual(GetRegistry(), {}));
+  _scene->UpdateQueries(test::ExpectOK{});
+  EXPECT_TRUE(duringAssembly.hasPendingReturn);
+  EXPECT_TRUE(GetPlasticState().hasPendingReturn);
+  ExpectPlasticHistory(duringAssembly);
+  ExpectPlasticHistory(before);
+}
+
+TEST_F(MochiShellPlasticityScene, CaptureRestoreReproducesPermanentSet) {
+  CreateStrip(kYieldEnergy, 0.5_r, kMembraneYieldEnergy, 0.5_r);
+  // Yield at the imposed pose, then load further so the pending return changes both histories.
+  Deform(1.3_r, 1.065_r);
+  ExpectZeroPlasticState(GetPlasticState());
+  CShellPlasticState captured;
+  ComputeReturnedState(captured);
+  ASSERT_GT(std::ranges::max(captured.accumulatedPlasticCurvatureStrain), 0_r);
+  ASSERT_GT(std::ranges::max(captured.accumulatedPlasticMembraneStrain), 0_r);
+  LoadPastYield();
+  ExpectPlasticHistory(captured);
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kLoadingDt);
+  DynamicArray<real> const displacements(GetDisplacements().begin(), GetDisplacements().end());
+  CShellPlasticState advanced;
+  CopyPlasticState(GetPlasticState(), advanced);
+  EXPECT_FALSE(
+      std::ranges::equal(captured.plasticCurvatureStrain, advanced.plasticCurvatureStrain));
+  EXPECT_FALSE(std::ranges::equal(captured.plasticMembraneStrain, advanced.plasticMembraneStrain));
+  EXPECT_GT(
+      std::ranges::max(advanced.accumulatedPlasticCurvatureStrain),
+      std::ranges::max(captured.accumulatedPlasticCurvatureStrain));
+  EXPECT_GT(
+      std::ranges::max(advanced.accumulatedPlasticMembraneStrain),
+      std::ranges::max(captured.accumulatedPlasticMembraneStrain));
+
+  _actor->SetZeroDisplacementsAndVelocities(test::ExpectOK{});
+  ExpectZeroPlasticState(GetPlasticState());
+  _scene->RestoreState(state, /*releaseImmediately*/ true, test::ExpectOK{});
+  EXPECT_TRUE(GetPlasticState().hasPendingReturn);
+  ExpectPlasticHistory(captured);
+  _scene->Step(kLoadingDt);
+  EXPECT_SPAN_EQ(MakeConstSpan(displacements), GetDisplacements());
+  ExpectPlasticHistory(advanced);
+}
+
+// Resets to the reference configuration, by a diverged step or SetZeroDisplacementsAndVelocities,
+// also reset the plastic state, to the stress-free state: the strip stays flat and unstretched.
+TEST_F(MochiShellPlasticityScene, ResetsClearPlasticState) {
+  CreateDeformedPlasticStrip();
+  DynamicArray<real> const zero(_actor->GetNumDofs(), 0_r);
+  auto const expectFlatAndStressFree = [&] {
+    ExpectZeroPlasticState(GetPlasticState());
+    EXPECT_SPAN_EQ(MakeConstSpan(zero), GetDisplacements());
+    EXPECT_SPAN_EQ(MakeConstSpan(zero), _actor->GetNodeVelocitiesLocal(test::ExpectOK{}));
+    Step(2);
+    EXPECT_NEAR(0_r, MeasureCurvature(), 1e-4_r);
+    EXPECT_NEAR(0_r, MeasureStretchStrain(), 1e-5_r);
+  };
+
+  Step(2);
+  _actor->SetZeroDisplacementsAndVelocities(test::ExpectOK{});
+  expectFlatAndStressFree();
+
+  auto const e = GetEntity(_actor);
+  auto const& displacements = ecs::Get<CIntegrationDisplacementSlices const>(GetRegistry(), e);
+  auto const& velocities =
+      ecs::Get<CIntegrationVelocitySlices<DisplacementLayer::Default> const>(GetRegistry(), e);
+  for (auto const method :
+       {IntegrationMethod::BackwardEuler,
+        IntegrationMethod::SymplecticDIRK12,
+        IntegrationMethod::DIRK23,
+        IntegrationMethod::BDF2}) {
+    SCOPED_TRACE(static_cast<int>(method));
+    test::SetSceneIntegrationMethod(_scene, method);
+    Deform(kBentCurvature, kStretch);
+    Step(2);
+    ASSERT_FALSE(std::ranges::equal(zero, GetDisplacements()));
+    ASSERT_FALSE(std::ranges::equal(zero, _actor->GetNodeVelocitiesLocal(test::ExpectOK{})));
+    if (method == IntegrationMethod::BDF2) {
+      ASSERT_FALSE(displacements.prevSteps.empty());
+      ASSERT_FALSE(velocities.prevSteps.empty());
+    }
+
+    SolverParams const params = _scene->GetSolverParams();
+    SolverParams divergingParams = params;
+    divergingParams.nonLinearSolver.absTol = 0_r;
+    divergingParams.nonLinearSolver.relTol = 0_r;
+    divergingParams.nonLinearSolver.relStepTol = 0_r;
+    divergingParams.nonLinearSolver.absDivTol = 1e-30_r;
+    _scene->SetSolverParams(divergingParams, test::ExpectOK{});
+    {
+      test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+      Step(1);
+    }
+    ASSERT_EQ(ConvergenceStatus::Diverged, _actor->GetConvergenceStatus());
+    EXPECT_TRUE(displacements.prevSteps.empty());
+    EXPECT_TRUE(velocities.prevSteps.empty());
+    _scene->SetSolverParams(params, test::ExpectOK{});
+    expectFlatAndStressFree();
+  }
+}
+
+// Only shells with bending or membrane plasticity keep a plastic state, one entry per element of
+// each plastic mode, zero at creation.
+TEST_F(MochiShellPlasticityScene, PlasticStateComponent) {
+  auto& reg = GetRegistry();
+  real const fraction = ShellMaterialParams{}.bendingPostYieldStiffnessFraction;
+  int constexpr kNumElements = 2 * kNumCellsX * kNumCellsY;
+  for (bool const bending : {false, true}) {
+    for (bool const membrane : {false, true}) {
+      SCOPED_TRACE(bending);
+      SCOPED_TRACE(membrane);
+      CreateStrip(
+          bending ? std::optional{kYieldEnergy} : std::nullopt,
+          fraction,
+          membrane ? std::optional{kMembraneYieldEnergy} : std::nullopt);
+      ASSERT_EQ(bending || membrane, ecs::Has<CShellPlasticState>(reg, GetEntity(_actor)));
+      if (bending || membrane) {
+        auto const& state = GetPlasticState();
+        int const bendingCount = bending ? kNumElements : 0;
+        int const membraneCount = membrane ? kNumElements : 0;
+        EXPECT_EQ(bendingCount, isize(state.plasticCurvatureStrain));
+        EXPECT_EQ(bendingCount, isize(state.accumulatedPlasticCurvatureStrain));
+        EXPECT_EQ(membraneCount, isize(state.plasticMembraneStrain));
+        EXPECT_EQ(membraneCount, isize(state.accumulatedPlasticMembraneStrain));
+        ExpectZeroPlasticState(state);
+      }
+      _scene->DestroyActor(_actor);
+    }
+  }
+}
+
+// The yield energy densities and post-yield stiffness fractions of membrane and bending.
+static constexpr std::array kPlasticityParams = {
+    std::pair{
+        &ShellMaterialParams::membraneYieldEnergyDensity,
+        &ShellMaterialParams::membranePostYieldStiffnessFraction},
+    std::pair{
+        &ShellMaterialParams::bendingYieldEnergyDensity,
+        &ShellMaterialParams::bendingPostYieldStiffnessFraction}};
+
+TEST(ShellMaterialValidation, ValidateYieldEnergyDensity) {
+  for (auto const [yieldEnergyDensity, fraction] : kPlasticityParams) {
+    ShellMaterialParams p = MakeValidShellMaterialParams();
+    p.*yieldEnergyDensity = 1e-3_r;
+    ValidateShellMaterialParams(p, test::ExpectOK{});
+    for (real const invalid :
+         {0_r,
+          -1_r,
+          std::numeric_limits<real>::infinity(),
+          std::numeric_limits<real>::quiet_NaN()}) {
+      p.*yieldEnergyDensity = invalid;
+      ValidateShellMaterialParams(p, test::ExpectNotOK{});
+    }
+  }
+}
+
+TEST(ShellMaterialValidation, ValidatePostYieldStiffnessFraction) {
+  for (auto const [yieldEnergyDensity, fraction] : kPlasticityParams) {
+    ShellMaterialParams p = MakeValidShellMaterialParams();
+    p.*yieldEnergyDensity = 1e-3_r;
+    for (real const valid : {0_r, 0.5_r}) {
+      p.*fraction = valid;
+      ValidateShellMaterialParams(p, test::ExpectOK{});
+    }
+    for (real const invalid :
+         {-0.1_r,
+          1_r,
+          std::numeric_limits<real>::infinity(),
+          std::numeric_limits<real>::quiet_NaN()}) {
+      p.*fraction = invalid;
+      ValidateShellMaterialParams(p, test::ExpectNotOK{});
+    }
+  }
+}
+
+// A cantilever whose clamp yields under gravity, without hardening, folds into a hinge and hangs
+// down, without divergence, while an elastic one bends by about a tenth of its length.
+TEST_F(MochiShellPlasticityScene, CantileverFoldsAtYieldingClamp) {
+  real constexpr kStiffYoungsModulus3d = 1e9_r;
+  // Only inertia resists the hinge rotation of a yielded clamp, which the iterative linear solver
+  // may not resolve within its iteration limit. This test checks the nonlinear robustness, so it
+  // silences the resulting warnings.
+  SolverParams solverParams;
+  solverParams.nonLinearSolver.verbosity = VerbosityLevel::Error;
+  _scene->SetSolverParams(solverParams, ErrorAssert{});
+  auto&& [coordinates, connectivity] =
+      UniformSquareTriangularMeshData(Int2{kNumCellsX, kNumCellsY}, Real2{kWidth, kLength});
+  _scene->SetGravity({0_r, 0_r, -9.81_r});
+  for (std::optional<real> const yieldEnergy :
+       {std::optional<real>{}, std::optional{1e-2_r * kYieldEnergy}}) {
+    SCOPED_TRACE(yieldEnergy.value_or(-1_r));
+    ShellActorParams params;
+    params.material = ShellMaterialParamsFrom3dIsotropic(
+        kStiffYoungsModulus3d, 0.3_r, kDensity3d, kThickness, ErrorAssert{});
+    params.material.bendingYieldEnergyDensity = yieldEnergy;
+    params.material.bendingPostYieldStiffnessFraction = 0_r;
+    params.colliderType = ColliderType::None;
+    params.shape = _scene->GetContext()->CreateTriMeshShape(
+        Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
+    // Clamp the two end rows of nodes.
+    ConstrainNodesByPosition(
+        _actor,
+        [](int, Real3 const& x) { return x[1] < (1.5_r / kNumCellsY - 0.5_r) * kLength; },
+        ErrorAssert{});
+    for (int i = 0; i < 120; ++i) {
+      _scene->Step(1_r / 60_r);
+      ASSERT_NE(ConvergenceStatus::Diverged, _actor->GetConvergenceStatus());
+    }
+    real minZ = 0_r;
+    for (Real3 const& d : Unflatten<Real3 const>(GetDisplacements())) {
+      minZ = Min(minZ, d[2]);
+    }
+    if (yieldEnergy) {
+      EXPECT_LT(minZ, -0.4_r * kLength);
+    } else {
+      EXPECT_GT(minZ, -0.2_r * kLength);
+    }
+    _scene->DestroyActor(_actor);
+  }
+}
+
+// The batched advance matches the return of each element alone, in both modes, including the tail
+// batch of a mesh whose element count is not a multiple of the batch size.
+TEST_F(MochiShellPlasticityScene, AdvanceMatchesPerElementReturn) {
+  int constexpr kOddCellsX = 3;
+  int constexpr kOddCellsY = 15;
+  static_assert((2 * kOddCellsX * kOddCellsY) % 4 != 0);
+  auto&& [coordinates, connectivity] =
+      UniformSquareTriangularMeshData(Int2{kOddCellsX, kOddCellsY}, Real2{kWidth, kLength});
+  ShellActorParams params;
+  params.material = ShellMaterialParamsFrom3dIsotropic(
+      kYoungsModulus3d, 0.3_r, kDensity3d, kThickness, ErrorAssert{});
+  params.material.bendingYieldEnergyDensity = kYieldEnergy;
+  params.material.membraneYieldEnergyDensity = kMembraneYieldEnergy;
+  params.colliderType = ColliderType::None;
+  params.shape = _scene->GetContext()->CreateTriMeshShape(
+      Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
+  _actor = _scene->CreateShellActor(params, ErrorAssert{});
+  DynamicArray<Real3> deformed(coordinates.size());
+  for (int i = 0; i < isize(coordinates); ++i) {
+    real const arcLength = kStretch * coordinates[i][1];
+    deformed[i] = Real3{
+        coordinates[i][0],
+        Sin(kBentCurvature * arcLength) / kBentCurvature,
+        (1_r - Cos(kBentCurvature * arcLength)) / kBentCurvature};
+  }
+  _actor->SetNodePositionsLocal(Flatten(MakeConstSpan(deformed)), ErrorAssert{});
+
+  auto& reg = GetRegistry();
+  entt::entity const e = GetEntity(_actor);
+  auto const& l2g = ecs::Get<CLocal2GlobalMap const>(reg, e);
+  auto const& triMesh = ecs::Get<CTriangularMesh const>(reg, e);
+  auto const& displ = ecs::Get<CDisplacementSlice<real, TimeStep::Current> const>(reg, e);
+  auto const& material = ecs::Get<CShellMaterialParams const>(reg, e);
+  int const numElements = l2g.GetNumElements();
+  CShellPlasticState plastic;
+  for (int i = 0; i < numElements; ++i) {
+    plastic.plasticCurvatureStrain.push_back(Real3{0.01_r * i, -0.2_r, 0.005_r * i});
+    plastic.accumulatedPlasticCurvatureStrain.push_back(1e-4_r * i);
+    plastic.plasticMembraneStrain.push_back(Real3{1e-4_r * i, 2e-3_r, -1e-4_r * i});
+    plastic.accumulatedPlasticMembraneStrain.push_back(1e-3_r * i);
+  }
+  CShellPlasticState before;
+  CopyPlasticState(plastic, before);
+  AdvanceShellPlasticity(ecs::Included<TagShellActor>{}, l2g, triMesh, material, displ, plastic);
+
+  auto const expectNear = [](fem::BatchShellPlasticity<1> const& expected,
+                             Real3 const& plasticStrain,
+                             real accumulatedPlasticStrain) {
+    for (int c = 0; c < 3; ++c) {
+      real const expectedStrain = expected.plasticStrain[c][0];
+      EXPECT_NEAR(expectedStrain, plasticStrain[c], 1e-5_r * (1_r + Abs(expectedStrain)));
+    }
+    real const expectedAccumulated = expected.accumulatedPlasticStrain[0];
+    EXPECT_NEAR(
+        expectedAccumulated, accumulatedPlasticStrain, 1e-5_r * (1_r + expectedAccumulated));
+  };
+  for (int i = 0; i < numElements; ++i) {
+    NdArray<int, 1> const elemIndices{i};
+    fem::BatchElementVector<1, ShellStencilElement> disp;
+    fem::
+        GatherBatchElementVector<1, ShellStencilElement, fem::kSpaceDim3, fem::kBendingStencilDofs>(
+            l2g.GetPaddedGlobalIndices(), elemIndices, displ.value.GetConstSpan(), disp);
+    auto membrane = fem::GatherShellPlasticity<1>(
+        kMembraneYieldEnergy,
+        material.membranePostYieldStiffnessFraction,
+        MakeConstSpan(before.plasticMembraneStrain),
+        MakeConstSpan(before.accumulatedPlasticMembraneStrain),
+        elemIndices);
+    auto bending = fem::GatherShellPlasticity<1>(
+        kYieldEnergy,
+        material.bendingPostYieldStiffnessFraction,
+        MakeConstSpan(before.plasticCurvatureStrain),
+        MakeConstSpan(before.accumulatedPlasticCurvatureStrain),
+        elemIndices);
+    fem::ReturnShellPlasticity<1>(
+        GatherStencilGlobalNodes<1>(l2g.GetPaddedGlobalIndices(), elemIndices),
+        triMesh.mesh->GetNodeCoordinates(),
+        disp,
+        material.membraneLambda,
+        material.membraneMu,
+        material.bendingAlpha,
+        material.bendingBeta,
+        &membrane,
+        &bending);
+    expectNear(
+        membrane, plastic.plasticMembraneStrain[i], plastic.accumulatedPlasticMembraneStrain[i]);
+    expectNear(
+        bending, plastic.plasticCurvatureStrain[i], plastic.accumulatedPlasticCurvatureStrain[i]);
+  }
+  EXPECT_NE(before.plasticCurvatureStrain.back(), plastic.plasticCurvatureStrain.back());
+  EXPECT_GT(
+      plastic.accumulatedPlasticCurvatureStrain.back(),
+      before.accumulatedPlasticCurvatureStrain.back());
+  EXPECT_NE(before.plasticMembraneStrain.back(), plastic.plasticMembraneStrain.back());
+  EXPECT_GT(
+      plastic.accumulatedPlasticMembraneStrain.back(),
+      before.accumulatedPlasticMembraneStrain.back());
+}
+
+// Released below the membrane yield strain, or without membrane plasticity, the stretched strip
+// springs back to its length, without plastic strain. Beyond it, it keeps the permanent stretch of
+// the radial return, all of it without hardening, and less with the default hardening.
+TEST_F(MochiShellPlasticityScene, PermanentStretchAfterRelease) {
+  real constexpr kTol = 0.01_r;
+  real const defaultFraction = ShellMaterialParams{}.membranePostYieldStiffnessFraction;
+  real const yieldStrain = 0.5_r * kStretchStrain;
+  struct Case {
+    std::optional<real> yieldEnergy;
+    real postYieldStiffnessFraction;
+    real expectedStrain;
+  };
+  for (Case const& c :
+       {Case{
+            .yieldEnergy = std::nullopt,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedStrain = 0_r},
+        Case{
+            .yieldEnergy = 16_r * kMembraneYieldEnergy,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedStrain = 0_r},
+        Case{
+            .yieldEnergy = kMembraneYieldEnergy,
+            .postYieldStiffnessFraction = 0_r,
+            .expectedStrain = kStretchStrain - yieldStrain},
+        Case{
+            .yieldEnergy = kMembraneYieldEnergy,
+            .postYieldStiffnessFraction = defaultFraction,
+            .expectedStrain = (1_r - defaultFraction) * (kStretchStrain - yieldStrain)}}) {
+    SCOPED_TRACE(c.yieldEnergy.value_or(-1_r));
+    SCOPED_TRACE(c.postYieldStiffnessFraction);
+    CreateStrip(std::nullopt, 0_r, c.yieldEnergy, c.postYieldStiffnessFraction);
+    Stretch();
+    EXPECT_NEAR(kStretchStrain, MeasureStretchStrain(), kTol * kStretchStrain);
+    Step(10);
+    EXPECT_NEAR(c.expectedStrain, MeasureStretchStrain(), kTol * kStretchStrain);
+    if (c.yieldEnergy && *c.yieldEnergy > kMembraneYieldEnergy) {
+      for (Real3 const& epsilonP : GetPlasticMembraneStrain()) {
+        EXPECT_EQ(Real3{}, epsilonP);
+      }
+    }
+    _scene->DestroyActor(_actor);
+  }
+}
+
+// Bending without stretching barely strains the membrane: with a membrane yield consistent with
+// the bending yield of a homogeneous plate (3 times its energy density), the membrane does not
+// yield, and the bending permanent set is unchanged.
+TEST_F(MochiShellPlasticityScene, BendingLeavesMembraneElastic) {
+  real const fraction = ShellMaterialParams{}.bendingPostYieldStiffnessFraction;
+  CreateStrip(kYieldEnergy, fraction, 3_r * kYieldEnergy);
+  Bend();
+  Step(10);
+  EXPECT_NEAR(
+      (1_r - fraction) * (kBentCurvature - kYieldCurvature),
+      MeasureCurvature(),
+      0.01_r * kBentCurvature);
+  for (real const accumulated : GetPlasticState().accumulatedPlasticMembraneStrain) {
+    EXPECT_EQ(0_r, accumulated);
+  }
+}

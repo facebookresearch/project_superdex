@@ -24,6 +24,7 @@
 #include "mochi_ecs_utils.h"
 #include "mochi_integration.h"
 #include "mochi_rom_jacobian.h"
+#include "mochi_shell.h"
 #include "mochi_simulation.h"
 #include "mochi_soft_rom_components.h"
 
@@ -1133,6 +1134,8 @@ void mochi::SetNodePositionsLocal(
   MOCHI_ERROR_IF(isize(inPositionsLocal) != numValues, error, "Array size mismatch");
   MOCHI_ERROR_IF_NOT(IsFinite(inPositionsLocal), error, "Node positions must be finite.");
   MOCHI_ERROR_RETURN(error);
+
+  shell::CommitPendingPlasticity(reg, e);
 
   // Subtract each position from the corresponding reference position because the
   // current solution vector stores just the displacements.

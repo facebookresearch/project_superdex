@@ -997,6 +997,10 @@ struct ShellMaterialParams {
   real massDampingCoefficient = 0.0_r;
 
   /// @brief Stiffness-proportional damping coefficient [s]. Must be non-negative.
+  ///
+  /// @note Damps only elastic strain, not plastic flow (see
+  ///   @ref mochi::ShellMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity" and
+  ///   @ref mochi::ShellMaterialParams::membraneYieldEnergyDensity "membraneYieldEnergyDensity").
   real stiffnessDampingCoefficient = 0.0_r;
 
   /// @brief Dimensionless scale of an optional barrier against membrane collapse. Must be
@@ -1022,6 +1026,97 @@ struct ShellMaterialParams {
   ///   some in-plane direction is stretched, adds no stiffness at rest, and stiffens the membrane
   ///   progressively under tension. Zero disables it.
   real membraneStrainStiffeningScale = 0.0_r;
+
+  /// @brief [Experimental] Bending yield energy density [Pa*m = J/m^2]: the elastic bending energy
+  ///   per unit undeformed area at the onset of yield. Unset by default, for elastic bending. If
+  ///   set, it must be finite and positive.
+  ///
+  /// @details If set, bending is plastic: it yields once its elastic bending energy per unit
+  ///   undeformed area reaches this value `W_y`, and then flows plastically, which leaves a
+  ///   permanent curvature after unloading. Beyond yield, bending keeps the fraction
+  ///   @ref mochi::ShellMaterialParams::bendingPostYieldStiffnessFraction
+  ///   "bendingPostYieldStiffnessFraction" of its elastic stiffness (linear isotropic hardening).
+  ///   It is independent of membrane yield (see
+  ///   @ref mochi::ShellMaterialParams::membraneYieldEnergyDensity "membraneYieldEnergyDensity").
+  ///
+  /// Each triangle keeps a plastic curvature strain `κₚ`, initially zero. The moment `M = 𝔻:(κ -
+  ///   κₚ)` of the curvature strain `κ`, with the bending stiffness `𝔻` of
+  ///   @ref mochi::ShellMaterialParams::bendingAlpha "bendingAlpha" and
+  ///   @ref mochi::ShellMaterialParams::bendingBeta "bendingBeta", satisfies the yield criterion
+  ///   `½·M:𝔻⁻¹:M ≤ W`, with flow normal to the yield surface. The yield energy density `W` starts
+  ///   at `W_y` and grows with the accumulated plastic flow, so bending that is worked repeatedly
+  ///   yields at a higher moment (work hardening).
+  ///
+  /// @note For a plate of homogeneous isotropic material of thickness `h`, Young's modulus `E` and
+  ///   uniaxial yield stress `σ_y`, matching the onset of yield at its surfaces under uniaxial
+  ///   bending gives `σ_y²·h / (6·E)`. Otherwise, fit it to a bend-and-release test.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  std::optional<real> bendingYieldEnergyDensity;
+
+  /// @brief [Experimental] Fraction of the elastic bending stiffness that bending keeps beyond
+  ///   yield, with
+  ///   @ref mochi::ShellMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity" set.
+  ///   It must be in [0, 1); it has no effect otherwise.
+  ///
+  /// @details Zero gives perfectly plastic bending, whose moment cannot exceed that of yield. A
+  ///   positive value hardens bending isotropically: its yield surface grows with the accumulated
+  ///   plastic flow, which keeps bending stiff beyond yield and makes simulations much more robust.
+  ///   Elastic unloading after uniaxial bending to a curvature `k` beyond the yield curvature `k_y`
+  ///   leaves the permanent curvature `(1 - φ)·(k - k_y)`, where `φ` is this value.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  real bendingPostYieldStiffnessFraction = 0.1_r;
+
+  /// @brief [Experimental] Membrane yield energy density [Pa*m = J/m^2]: the elastic membrane
+  ///   energy per unit undeformed area at the onset of yield. Unset by default, for an elastic
+  ///   membrane. If set, it must be finite and positive.
+  ///
+  /// @details If set, the membrane is plastic: it yields once its elastic membrane energy per unit
+  ///   undeformed area reaches this value `W_y`, and then flows plastically, which leaves a
+  ///   permanent in-plane strain after unloading. Beyond yield, the membrane keeps the fraction
+  ///   @ref mochi::ShellMaterialParams::membranePostYieldStiffnessFraction
+  ///   "membranePostYieldStiffnessFraction" of its elastic stiffness (linear isotropic hardening).
+  ///   It is independent of bending yield (see
+  ///   @ref mochi::ShellMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity").
+  ///
+  /// Each triangle keeps a plastic membrane strain `εₚ`, initially zero. The membrane force `N =
+  ///   C:(ε - εₚ)` of the Green-Lagrange membrane strain `ε`, with the membrane stiffness `C` of
+  ///   @ref mochi::ShellMaterialParams::membraneLambda "membraneLambda" and
+  ///   @ref mochi::ShellMaterialParams::membraneMu "membraneMu", satisfies the yield criterion
+  ///   `½·N:C⁻¹:N ≤ W`, with flow normal to the yield surface. The yield energy density `W` starts
+  ///   at `W_y` and grows with the accumulated plastic flow. The collapse barrier
+  ///   (@ref mochi::ShellMaterialParams::membraneCollapseBarrierScale
+  ///   "membraneCollapseBarrierScale") and strain stiffening
+  ///   (@ref mochi::ShellMaterialParams::membraneStrainStiffeningScale
+  ///   "membraneStrainStiffeningScale") stay elastic functions of the total strain, which do not
+  ///   yield and oppose permanent compression and stretch.
+  ///
+  /// @note For a sheet of homogeneous isotropic material of thickness `h`, Young's modulus `E` and
+  ///   uniaxial yield stress `σ_y`, with the membrane stiffness of plane stress, matching the onset
+  ///   of yield under uniaxial stress gives `σ_y²·h / (2·E)`. Otherwise, fit it to a
+  ///   stretch-and-release test.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  std::optional<real> membraneYieldEnergyDensity;
+
+  /// @brief [Experimental] Fraction of the elastic membrane stiffness that the membrane keeps
+  ///   beyond yield, with
+  ///   @ref mochi::ShellMaterialParams::membraneYieldEnergyDensity "membraneYieldEnergyDensity"
+  ///   set. It must be in [0, 1); it has no effect otherwise.
+  ///
+  /// @details Zero caps the quadratic membrane force at yield. A positive value hardens the
+  ///   membrane isotropically. Proportional stretching from rest to a strain `t` beyond the yield
+  ///   strain `t_y` gives a plastic strain `(1 - φ)·(t - t_y)`, where `φ` is this value. The
+  ///   collapse barrier and strain stiffening can change the total force and the strain after
+  ///   unloading.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  real membranePostYieldStiffnessFraction = 0.1_r;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ShellMaterialParams const&) const = default;

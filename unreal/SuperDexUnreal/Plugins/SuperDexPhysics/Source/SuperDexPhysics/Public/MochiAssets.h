@@ -291,6 +291,75 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
       Category = "SuperDex Physics|Shell Material")
   float MembraneStrainStiffeningScale;
 
+  /** [Experimental] Whether bending is plastic, with the bending yield energy density. */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (InlineEditConditionToggle),
+      Category = "SuperDex Physics|Shell Material")
+  bool bEnableBendingPlasticity = false;
+
+  /**
+   * [Experimental] Bending yield energy density [J/m^2]: the elastic bending energy per unit
+   * undeformed area at the onset of yield. Bending beyond it leaves a permanent curvature. Must be
+   * positive.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta =
+          (DisplayName = "Bending Yield Energy Density (J/m^2)",
+           ClampMin = "0.000000001",
+           EditCondition = "bEnableBendingPlasticity"),
+      Category = "SuperDex Physics|Shell Material")
+  float BendingYieldEnergyDensity = 1e-3f;
+
+  /**
+   * [Experimental] Dimensionless fraction of the elastic bending stiffness that bending keeps
+   * beyond yield, in [0, 1). Zero gives perfectly plastic bending; a positive value makes
+   * simulations much more robust.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (ClampMin = 0, ClampMax = 0.999, EditCondition = "bEnableBendingPlasticity"),
+      Category = "SuperDex Physics|Shell Material")
+  float BendingPostYieldStiffnessFraction;
+
+  /** [Experimental] Whether the membrane is plastic, with the membrane yield energy density. */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (InlineEditConditionToggle),
+      Category = "SuperDex Physics|Shell Material")
+  bool bEnableMembranePlasticity = false;
+
+  /**
+   * [Experimental] Membrane yield energy density [J/m^2]: the elastic membrane energy per unit
+   * undeformed area at the onset of yield. Stretching or compressing the membrane beyond it leaves
+   * a permanent in-plane strain. Must be positive.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta =
+          (DisplayName = "Membrane Yield Energy Density (J/m^2)",
+           ClampMin = "0.000000001",
+           EditCondition = "bEnableMembranePlasticity"),
+      Category = "SuperDex Physics|Shell Material")
+  float MembraneYieldEnergyDensity = 1e-3f;
+
+  /**
+   * [Experimental] Dimensionless fraction of the elastic membrane stiffness that the membrane
+   * keeps beyond yield, in [0, 1). Zero gives a perfectly plastic membrane.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (ClampMin = 0, ClampMax = 0.999, EditCondition = "bEnableMembranePlasticity"),
+      Category = "SuperDex Physics|Shell Material")
+  float MembranePostYieldStiffnessFraction;
+
  public:
   /** Initialize shell-material values from native defaults. */
   UMochiShellMaterialParams();
