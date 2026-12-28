@@ -860,14 +860,19 @@ static bool HasAnyActiveAxialLane(BatchLayout<kBS> const& layout) {
 }
 
 template <int kBS>
-static bool HasAnyActiveBendTwistLane(BatchLayout<kBS> const& layout) {
+[[nodiscard]] static bool IsActiveBendTwistLane(BatchLayout<kBS> const& layout, int lane) {
   Span<int const> const l2g = MakeConstSpan(layout.l2gFlat);
+  int const elementIndex = layout.elementIndices[lane];
+  int const node0 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 0);
+  int const node1 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 1);
+  int const node2 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 2);
+  return node0 != node1 && node1 != node2 && node0 != node2;
+}
+
+template <int kBS>
+[[nodiscard]] static bool HasAnyActiveBendTwistLane(BatchLayout<kBS> const& layout) {
   for (int b = 0; b < kBS; ++b) {
-    int const elementIndex = layout.elementIndices[b];
-    int const node0 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 0);
-    int const node1 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 1);
-    int const node2 = mochi::fem::details::RodStencilNodeIndex(l2g, elementIndex, 2);
-    if (node0 != node1 && node1 != node2 && node0 != node2) {
+    if (IsActiveBendTwistLane(layout, b)) {
       return true;
     }
   }
@@ -2260,9 +2265,8 @@ TEST(Rod, PlasticBoundaryMasking) {
       auto const out = RunRodBendTwistStress(
           layout, OutputConfig{.energy = true, .residual = true, .dresidual = true});
       ReturnLayoutPlasticity(layout, &bending, &torsion);
-      auto const isActive = ComputeLayoutStrains<kBS>(layout).isActive;
       for (int b = 0; b < kBS; ++b) {
-        if (isActive[b] != 0_r) {
+        if (IsActiveBendTwistLane(layout, b)) {
           continue;
         }
         ExpectZeroEnergyResDRes(out[b]);
