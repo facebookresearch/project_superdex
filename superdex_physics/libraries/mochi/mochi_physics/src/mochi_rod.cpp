@@ -1543,11 +1543,11 @@ static RodPlasticity GetTorsionPlasticity(
 // Gathers the plasticity of a batch of stencils into @p outBatch, and returns it, or null if
 // elastic.
 template <int kBatchSize, int kDim>
-[[nodiscard]] static fem::BatchRodPlasticity<kBatchSize, kDim>* GatherBatchRodPlasticity(
+[[nodiscard]] static fem::BatchPlasticity<kBatchSize, kDim>* GatherBatchRodPlasticity(
     RodPlasticity const& plasticity,
     NdArray<int, kBatchSize> const& elemIndices,
     Span<int const> l2gFlat,
-    fem::BatchRodPlasticity<kBatchSize, kDim>& outBatch) {
+    fem::BatchPlasticity<kBatchSize, kDim>& outBatch) {
   if (!plasticity.IsPlastic()) {
     return nullptr;
   }
@@ -1565,7 +1565,7 @@ template <int kBatchSize, int kDim>
 // center nodes.
 template <int kBatchSize, int kDim>
 static void ScatterBatchRodPlasticity(
-    fem::BatchRodPlasticity<kBatchSize, kDim> const& batch,
+    fem::BatchPlasticity<kBatchSize, kDim> const& batch,
     Span<int const> l2gFlat,
     int begin,
     int count,

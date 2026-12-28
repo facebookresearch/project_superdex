@@ -30,7 +30,6 @@
 
 #include <limits>
 #include <type_traits>
-#include <utility>
 
 /*
  * This file implements element/stencil-level kernels for a Kirchhoff rod formulation with axial,
@@ -318,44 +317,6 @@ using BatchRodMatrix = BatchElementMatrix<kBatchSize, RodStencilElement, kNumRod
 
 namespace details {
 
-// ================================================================================================
-// Rod kinematic helpers for batch-valued lanes
-// ================================================================================================
-
-/// @brief Minimal rotation transforming @p n0 to @p n.
-template <class V>
-[[nodiscard]] MOCHI_FORCE_INLINE NdArray<V, 3, 3> ParallelTransportOperator(
-    NdArray<V, 3> const& n0,
-    NdArray<V, 3> const& n) {
-  NdArray<V, 3> const n0CrossN = Cross(n0, n);
-  V const n0DotN = Dot(n0, n);
-  V const invDenom = V{1} / Max(V{1} + n0DotN, V{std::numeric_limits<real>::min()});
-  return DiagonalMatrix<3>(n0DotN) + Skew(n0CrossN) + invDenom * Outer(n0CrossN, n0CrossN);
-}
-
-/// @brief Derivatives of ParallelTransport(n0, n) * v w.r.t. both @p n0 and @p n, computed directly
-/// as matrices (no rank-3 tensor). Returns {d/dn0, d/dn}.
-template <class V>
-[[nodiscard]]
-// TODO[T247578555]: This is a workaround for a bug in VS2022, but it may hurt performance.
-// A better solution is needed.
-#if MOCHI_COMPILER_MSVC
-inline
-#else
-MOCHI_FORCE_INLINE
-#endif
-    std::pair<NdArray<V, 3, 3>, NdArray<V, 3, 3>> DParallelTransportedVec(
-        NdArray<V, 3> const& n0,
-        NdArray<V, 3> const& n,
-        NdArray<V, 3> const& v) {
-  NdArray<V, 3> const cross = Cross(n0, n);
-  V const c = V{1} / Max(V{1} + Dot(n0, n), V{std::numeric_limits<real>::min()});
-  V const crossDotV = Dot(cross, v);
-  NdArray<V, 3> const projV = v - (Sqr(c) * crossDotV) * cross;
-  NdArray<V, 3, 3> const innerMat = -Skew(v) + c * (Outer(cross, v) + crossDotV * Eye<3, V>());
-  return {Outer(projV, n) + Dot(innerMat, -Skew(n)), Outer(projV, n0) + Dot(innerMat, Skew(n0))};
-}
-
 /// @brief Global node index of local stencil node @p localNode for a given element, read from the
 /// flattened local-to-global map (so it supports periodic wrap-around and collapsed boundaries).
 [[nodiscard]] MOCHI_FORCE_INLINE int
@@ -561,36 +522,48 @@ bool RodAxialStress(
   Plasticity of rod bending and torsion (see resultant_plasticity.h), with the strain densities of
   @ref RodBendTwistStrains and the stiffness K = diag(EI₁, EI₂) for bending or K = GJ for torsion. A
   plastic mode keeps its plastic strain and accumulated plastic strain at the center node of each
-  bend/twist stencil.
+  bend/twist stencil. The yield energy density is in [J/m], and the accumulated plastic strain in
+  [√(J/m)].
 */
 
-/// @brief Plasticity of the bending (@p kDim = 2) or torsion (@p kDim = 1) of a batch of rod
-/// stencils (see above).
-template <int kBatchSize, int kDimIn>
-struct BatchRodPlasticity {
-  static constexpr int kDim = kDimIn;
-  static_assert(kDim == 1 || kDim == 2, "Rod plasticity applies to bending or torsion.");
+/// @brief Plasticity of the bending of a batch of rod stencils, with plastic strain (κ₁, κ₂) [1/m].
+template <int kBatchSize>
+using BatchRodBendingPlasticity = BatchPlasticity<kBatchSize, 2>;
 
-  /// Yield energy density W_y > 0, the maximum elastic energy per unit reference length before any
-  /// hardening, which sets the onset of yield [J/m].
-  real yieldEnergyDensity;
+/// @brief Plasticity of the torsion of a batch of rod stencils, with plastic strain τ [1/m].
+template <int kBatchSize>
+using BatchRodTorsionPlasticity = BatchPlasticity<kBatchSize, 1>;
 
-  /// Fraction φ ∈ [0, 1) of the elastic stiffness retained along continued proportional loading
-  /// after yield.
-  real postYieldStiffnessFraction;
+/// @brief Diagonal stiffness K of the bending, (EI₁, EI₂), or the torsion, GJ, of a rod [N·m²].
+template <int kBatchSize, int kDim>
+struct RodStiffness {
+  static_assert(
+      kBatchSize == 1 || BatchReal<kBatchSize>::kSize == kBatchSize,
+      "The batch size must be 1 or a SIMD size.");
 
-  /// Committed plastic strain pₙ of each lane: (κ₁, κ₂) or τ [1/m].
-  NdArray<BatchReal<kBatchSize>, kDim> plasticStrain;
+  using V = BatchReal<kBatchSize>;
 
-  /// Committed accumulated plastic strain aₙ = Σ|Δp|_K of each lane [√(J/m)].
-  BatchReal<kBatchSize> accumulatedPlasticStrain;
+  NdArray<V, kDim> diagonal;
+
+  /// zᵀKz.
+  [[nodiscard]] MOCHI_FORCE_INLINE V NormSqr(NdArray<V, kDim> const& strain) const {
+    return Dot(diagonal * strain, strain);
+  }
+
+  [[nodiscard]] MOCHI_FORCE_INLINE NdArray<V, kDim> operator*(
+      NdArray<V, kDim> const& strain) const {
+    return diagonal * strain;
+  }
+
+  /// The vector m with K − n⊗n = m⊗m, for n = K·direction and |direction|_K = 1 (see
+  /// @ref ModeResponse). It's the resultant of the unit strain that is orthogonal to @p direction.
+  [[nodiscard]] MOCHI_FORCE_INLINE NdArray<V, 2> OrthogonalResultant(
+      NdArray<V, 2> const& direction) const {
+    // The product K₀·K₁ could overflow.
+    V const scale = Sqrt(diagonal[0]) * Sqrt(diagonal[1]);
+    return {scale * direction[1], -scale * direction[0]};
+  }
 };
-
-template <int kBatchSize>
-using BatchRodBendingPlasticity = BatchRodPlasticity<kBatchSize, 2>;
-
-template <int kBatchSize>
-using BatchRodTorsionPlasticity = BatchRodPlasticity<kBatchSize, 1>;
 
 /// @brief Gathers the plasticity of a batch of rod stencils from its per-node plastic state, at the
 /// center node (local node 1) of each stencil.
@@ -600,17 +573,13 @@ using BatchRodTorsionPlasticity = BatchRodPlasticity<kBatchSize, 1>;
 /// @param[in] elementIndices, l2gFlat Stencil indices and flattened local-to-global map, as in
 ///   @ref RodBendTwistStress.
 template <int kBatchSize, int kDim>
-[[nodiscard]] MOCHI_FORCE_INLINE BatchRodPlasticity<kBatchSize, kDim> GatherRodPlasticity(
+[[nodiscard]] MOCHI_FORCE_INLINE BatchPlasticity<kBatchSize, kDim> GatherRodPlasticity(
     real yieldEnergyDensity,
     real postYieldStiffnessFraction,
     Span<real const> plasticStrain,
     Span<real const> accumulatedPlasticStrain,
     NdArray<int, kBatchSize> const& elementIndices,
     Span<int const> l2gFlat) {
-  using V = BatchReal<kBatchSize>;
-  BatchRodPlasticity<kBatchSize, kDim> out MOCHI_NO_INIT;
-  out.yieldEnergyDensity = yieldEnergyDensity;
-  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
   NdArray<int, kBatchSize> centerNodes MOCHI_NO_INIT;
   for (int b = 0; b < kBatchSize; ++b) {
     centerNodes[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 1);
@@ -618,137 +587,21 @@ template <int kBatchSize, int kDim>
         centerNodes[b] >= 0 && centerNodes[b] < isize(accumulatedPlasticStrain),
         "Node index out of range");
   }
-  alignas(alignof(V)) real staging[V::kSize]{};
-  for (int c = 0; c < kDim; ++c) {
-    for (int b = 0; b < kBatchSize; ++b) {
-      staging[b] = plasticStrain[kDim * centerNodes[b] + c];
-    }
-    out.plasticStrain[c] = Load<V>(staging);
-  }
-  for (int b = 0; b < kBatchSize; ++b) {
-    staging[b] = accumulatedPlasticStrain[centerNodes[b]];
-  }
-  out.accumulatedPlasticStrain = Load<V>(staging);
-  return out;
+  return GatherPlasticity<kBatchSize, kDim>(
+      yieldEnergyDensity,
+      postYieldStiffnessFraction,
+      plasticStrain,
+      accumulatedPlasticStrain,
+      centerNodes);
 }
 
-namespace details {
-
-/// @brief Trial elastic strain q = z − pₙ, trial moment K·q and trial norm r = |q|_K of a rod
-/// plasticity at the strain density @p strain, with the diagonal stiffness @p stiffness.
-template <int kBatchSize, int kDim>
-struct RodPlasticTrial {
-  NdArray<BatchReal<kBatchSize>, kDim> strain;
-  NdArray<BatchReal<kBatchSize>, kDim> moment;
-  BatchReal<kBatchSize> norm;
-};
-
-template <int kBatchSize, int kDim>
-[[nodiscard]] MOCHI_FORCE_INLINE RodPlasticTrial<kBatchSize, kDim> ComputeRodPlasticTrial(
-    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
-    NdArray<real, kDim> const& stiffness,
-    BatchRodPlasticity<kBatchSize, kDim> const& plasticity) {
-  using V = BatchReal<kBatchSize>;
-  RodPlasticTrial<kBatchSize, kDim> out MOCHI_NO_INIT;
-  V twiceEnergy{0_r};
-  for (int c = 0; c < kDim; ++c) {
-    out.strain[c] = strain[c] - plasticity.plasticStrain[c];
-    out.moment[c] = V{stiffness[c]} * out.strain[c];
-    twiceEnergy += out.moment[c] * out.strain[c];
-  }
-  out.norm = Sqrt(twiceEnergy);
-  return out;
-}
-
-} // namespace details
-
-/// @brief Energy density, moment and material tangent of a rod plasticity.
-template <int kBatchSize, int kDim>
-struct RodPlasticResponseResult {
-  BatchReal<kBatchSize> energy; ///< Incremental potential W [J/m].
-  NdArray<BatchReal<kBatchSize>, kDim> moment; ///< Moment M = ∂W/∂z [N·m].
-  /// Consistent tangent ∂²W/∂z², as [00] for torsion or [00, 01, 11] for bending [N·m²].
-  NdArray<BatchReal<kBatchSize>, kDim*(kDim + 1) / 2> tangent;
-};
-
-/// @brief Incremental potential of a rod plasticity at the strain density @p strain, with its
-/// moment and, if @p evalTangent, its consistent tangent (see @ref BatchRodPlasticity and
-/// @ref plasticity::ComputeTangentScales).
-///
-/// @param[in] stiffness Diagonal stiffness K: (EI₁, EI₂) for bending, GJ for torsion [N·m²].
-template <int kBatchSize, int kDim>
-[[nodiscard]] MOCHI_FORCE_INLINE RodPlasticResponseResult<kBatchSize, kDim> RodPlasticResponse(
-    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
-    NdArray<real, kDim> const& stiffness,
-    BatchRodPlasticity<kBatchSize, kDim> const& plasticity,
-    bool evalTangent) {
-  using V = BatchReal<kBatchSize>;
-  real const phi = plasticity.postYieldStiffnessFraction;
-  auto const trial =
-      details::ComputeRodPlasticTrial<kBatchSize, kDim>(strain, stiffness, plasticity);
-  auto const ret = plasticity::ComputeReturn(
-      trial.norm, plasticity.accumulatedPlasticStrain, plasticity.yieldEnergyDensity, phi);
-
-  RodPlasticResponseResult<kBatchSize, kDim> out MOCHI_NO_INIT;
-  out.energy = plasticity::IncrementalEnergy(ret, trial.norm);
-  for (int c = 0; c < kDim; ++c) {
-    out.moment[c] = ret.scale * trial.moment[c];
-  }
-  if (evalTangent) {
-    auto const scales =
-        plasticity::ComputeTangentScales(ret, trial.norm, plasticity.accumulatedPlasticStrain);
-    if constexpr (kDim == 1) {
-      // K − n⊗n vanishes for a scalar strain, which leaves φ·K beyond the yield surface.
-      out.tangent[0] = scales.isotropic * V{stiffness[0]};
-    } else {
-      // Use the complementary energy fractions nᵢ·(qᵢ/r) for the diagonal of K − n⊗n.
-      // This avoids both cancellation and forming the potentially overflowing product k₀k₁.
-      V const n0 = trial.moment[0] * ret.invNorm;
-      V const n1 = trial.moment[1] * ret.invNorm;
-      V const w0 = n0 * (trial.strain[0] * ret.invNorm);
-      V const w1 = n1 * (trial.strain[1] * ret.invNorm);
-      out.tangent[0] = V{stiffness[0]} * (scales.isotropic + scales.radial * w1);
-      out.tangent[1] = -scales.radial * n0 * n1;
-      out.tangent[2] = V{stiffness[1]} * (scales.isotropic + scales.radial * w0);
-    }
-  }
-  return out;
-}
-
-/// @brief Radial return of a rod plasticity at the strain density @p strain: @p plasticity with the
-/// plastic state pₙ + θ·q, aₙ + d that the step from its committed state reaches there (see
-/// @ref BatchRodPlasticity).
-template <int kBatchSize, int kDim>
-[[nodiscard]] MOCHI_FORCE_INLINE BatchRodPlasticity<kBatchSize, kDim> ReturnRodPlasticState(
-    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
-    NdArray<real, kDim> const& stiffness,
-    BatchRodPlasticity<kBatchSize, kDim> plasticity) {
-  auto const trial =
-      details::ComputeRodPlasticTrial<kBatchSize, kDim>(strain, stiffness, plasticity);
-  auto const ret = plasticity::ComputeReturn(
-      trial.norm,
-      plasticity.accumulatedPlasticStrain,
-      plasticity.yieldEnergyDensity,
-      plasticity.postYieldStiffnessFraction);
-  // Nearly opposite directors can overflow the trial norm even for finite input. Keep the
-  // previous history of this mode in that lane rather than committing a partial or NaN return.
-  auto const accumulated = plasticity.accumulatedPlasticStrain + ret.increment;
-  auto const strainNext = plasticity.plasticStrain + ret.flowFraction * trial.strain;
-  auto valid = VIsFinite(trial.norm) & VIsFinite(accumulated);
-  for (int c = 0; c < kDim; ++c) {
-    valid &= VIsFinite(strainNext[c]);
-  }
-  for (int c = 0; c < kDim; ++c) {
-    plasticity.plasticStrain[c] = Select(valid, strainNext[c], plasticity.plasticStrain[c]);
-  }
-  plasticity.accumulatedPlasticStrain =
-      Select(valid, accumulated, plasticity.accumulatedPlasticStrain);
-  return plasticity;
-}
-
-/// @brief Bend/twist strain densities of a batch of rod stencils (see @ref BatchRodPlasticity).
+/// @brief Bend/twist strain densities of a batch of rod stencils (see @ref BatchPlasticity).
 template <int kBatchSize>
 struct RodBendTwistStrains {
+  static_assert(
+      kBatchSize == 1 || BatchReal<kBatchSize>::kSize == kBatchSize,
+      "The batch size must be 1 or a SIMD size.");
+
   /// Reference-subtracted curvature components (κ₁, κ₂) in the material axes [1/m].
   NdArray<BatchReal<kBatchSize>, 2> bending;
   /// Reference-subtracted twist per unit reference length τ [1/m].
@@ -774,7 +627,7 @@ template <int kBatchSize>
 /// @brief Radial return of the bending and torsion plasticity of a batch of rod stencils at the
 /// displacement @p disp and frame axes @p frameAxes: advances the committed plastic state of each
 /// non-null plasticity to the one that a step ending there reaches (see
-/// @ref ReturnRodPlasticState). Lanes without a full 3-node stencil keep their state.
+/// @ref ReturnPlasticState). Lanes without a full 3-node stencil keep their state.
 ///
 /// @param[in] meshNodes, frameAxes, referenceAxes, disp, elementIndices, l2gFlat,
 ///   flexuralStiffness, torsionalStiffness As in @ref RodBendTwistStress.
@@ -800,8 +653,10 @@ void ReturnRodPlasticity(
 /// 3-node stencil; a boundary stencil whose padded map collapses two of the three nodes is masked
 /// to zero.
 ///
-/// Precondition: for each lane, a0 must be orthogonal to the deformed tangent of element 0
-/// (x[1]-x[0]) and a1 to that of element 1 (x[2]-x[1]).
+/// Precondition: for each lane, a0 and a1 must be unit vectors, a0 orthogonal to the deformed
+/// tangent of element 0 (x[1]-x[0]) and a1 to that of element 1 (x[2]-x[1]). The caller has to
+/// transport the axes along these same edges, computed as here from the rounded positions x = X +
+/// u.
 ///
 /// @tparam kBatchSize Batch size.
 /// @param[in] meshNodes  Reference node positions [m].
@@ -813,7 +668,7 @@ void ReturnRodPlasticity(
 ///   from it.
 /// @param[out] outEnergy  If non-null, accumulates per-element energy.
 /// @param[out] outRes  If non-null, accumulates per-element residual.
-/// @param[out] outDRes  If non-null, accumulates per-element stiffness.
+/// @param[in,out] outDRes  If non-null, accumulates per-element stiffness. Must be symmetric.
 /// @param[in] flexuralStiffness  Bending stiffness {EI1, EI2} [N·m²].
 /// @param[in] torsionalStiffness  Torsional stiffness GJ [N·m²].
 /// @param[in] stiffnessDampingFactor  β/dt factor for stiffness damping (dimensionless). Unified
@@ -826,7 +681,7 @@ void ReturnRodPlasticity(
 ///   @p stiffnessDampingFactor > 0; may be empty otherwise).
 /// @param[in] bendingPlasticity, torsionPlasticity  If non-null, the mode is plastic, with the
 ///   incremental potential of a step from its committed plastic state (see
-///   @ref BatchRodPlasticity).
+///   @ref BatchPlasticity).
 /// @return true if outputs were written.
 template <int kBatchSize>
 bool RodBendTwistStress(

@@ -156,7 +156,7 @@ struct CRodMaterialParams : public RodMaterialParams {};
  * @brief Plastic state of each node of a rod actor with bending or torsion plasticity (see
  * RodMaterialParams::bendingYieldEnergyDensity and torsionYieldEnergyDensity): the plastic
  * curvature in the material axes and plastic twist rate, per unit reference length, and their
- * accumulated plastic strains, which harden them (see fem::BatchRodPlasticity). The arrays of a
+ * accumulated plastic strains, which harden them (see fem::BatchPlasticity). The arrays of a
  * mode are empty unless it is plastic. Each entry belongs to the center node of a bend/twist
  * stencil; the endpoints of an open rod have none, and keep zero entries. It is the committed state
  * that the last step used, zero at creation.

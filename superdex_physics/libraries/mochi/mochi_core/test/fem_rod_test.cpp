@@ -27,6 +27,7 @@
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/quaternion.h>
 
+#include <algorithm>
 #include <limits>
 #include <optional>
 #include <string>
@@ -255,65 +256,6 @@ TEST_F(FemRodTest, TransportFrameAxis_GeneralCase) {
   }
 }
 
-TEST(Rod, DParallelTransportedVecFiniteDifference) {
-  constexpr real kFdEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-7_r : 1e-3_r;
-  constexpr real kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-2_r;
-
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
-    using V = BatchReal<kBS>;
-    using V3 = BatchReal3<kBS>;
-
-    auto const pack = [](NdArray<Real3, kBS> const& lanes) {
-      V3 out MOCHI_NO_INIT;
-      alignas(alignof(V)) real staging[V::kSize]{};
-      for (int i = 0; i < 3; ++i) {
-        for (int b = 0; b < kBS; ++b) {
-          staging[b] = lanes[b][i];
-        }
-        out[i] = Load<V>(staging);
-      }
-      return out;
-    };
-
-    NdArray<Real3, kBS> n0Lanes;
-    NdArray<Real3, kBS> nLanes;
-    NdArray<Real3, kBS> vLanes;
-    for (int b = 0; b < kBS; ++b) {
-      real const rb = StaticCast<real>(b);
-      n0Lanes[b] = Normalize(Real3{1_r + 0.1_r * rb, 2_r - 0.03_r * rb, 0.5_r + 0.07_r * rb});
-      nLanes[b] = Normalize(Real3{-0.5_r + 0.04_r * rb, 1_r + 0.08_r * rb, 2_r - 0.05_r * rb});
-      vLanes[b] = Real3{0.3_r + 0.02_r * rb, -0.7_r + 0.03_r * rb, 1.1_r - 0.04_r * rb};
-    }
-
-    V3 const n0 = pack(n0Lanes);
-    V3 const n = pack(nLanes);
-    V3 const v = pack(vLanes);
-    auto const [dPT_dn0, dPT_dn] = mochi::fem::details::DParallelTransportedVec(n0, n, v);
-    V3 const base = DotVecMat(v, mochi::fem::details::ParallelTransportOperator(n, n0));
-
-    for (int j = 0; j < 3; ++j) {
-      V3 n0Pert = n0;
-      n0Pert[j] += V{kFdEps};
-      V3 const n0Fd =
-          (DotVecMat(v, mochi::fem::details::ParallelTransportOperator(n, n0Pert)) - base) /
-          V{kFdEps};
-
-      V3 nPert = n;
-      nPert[j] += V{kFdEps};
-      V3 const nFd =
-          (DotVecMat(v, mochi::fem::details::ParallelTransportOperator(nPert, n0)) - base) /
-          V{kFdEps};
-
-      for (int b = 0; b < kBS; ++b) {
-        for (int i = 0; i < 3; ++i) {
-          EXPECT_NEAR_TOL(n0Fd[i][b], dPT_dn0[i][j][b], Max(kTol, kTol * Abs(n0Fd[i][b])));
-          EXPECT_NEAR_TOL(nFd[i][b], dPT_dn[i][j][b], Max(kTol, kTol * Abs(nFd[i][b])));
-        }
-      }
-    }
-  });
-}
-
 // ============================================================================
 // Embedded Point Jacobian Tests
 // ============================================================================
@@ -522,6 +464,8 @@ struct BatchLayout {
   BatchRodVector<kBS> disp;
   NdArray<BatchReal<kBS>, kNumRodFields> predTarget;
   real axialCollapseBarrierStiffness = kAxialCollapseBarrierStiffness;
+  Real2 flexuralStiffness = kFlexuralStiffness;
+  real torsionalStiffness = kTorsionalStiffness;
   // Stiffness-damping inputs (zero factor => disabled, matching the kernel defaults). The gravity
   // energy also reads stageStartDisp.
   real stiffnessDampingFactor = 0_r;
@@ -780,19 +724,21 @@ static BatchLayout<kBS> BuildCyclicIndependent(NdArray<RodStencil, kBS> const& s
 }
 
 // Open rod layout: kBS stencils over kBS nodes, with boundary stencils collapsed and per-edge
-// arrays sized as production stores them (numNodes - 1).
+// arrays sized as production stores them (numNodes - 1). Each stencil displaces its first node.
 template <int kBS>
-static BatchLayout<kBS> BuildOpenRod(NdArray<RodStencil, kBS> const& stencils) {
+[[nodiscard]] static BatchLayout<kBS> BuildOpenRod(NdArray<RodStencil, kBS> const& stencils) {
   BatchLayout<kBS> layout;
   ResizeLayout(layout, kBS, kBS - 1);
+  NdArray<RodStencil, kBS> connected = stencils;
   for (int i = 0; i < kBS; ++i) {
     layout.meshNodes[i] = Real3{StaticCast<real>(i), 0_r, 0_r};
     layout.nodalMasses[i] = stencils[i].nodalMass[0];
     layout.elementIndices[i] = i;
     for (int n = 0; n < kNumRodStencilNodes; ++n) {
-      int const node = Min(i + n, kBS - 1);
+      int const node = (i + n < kBS) ? i + n : i;
       for (int d = 0; d < kNumRodFields; ++d) {
         layout.l2gFlat[i * kStencilStride + n * kNumRodFields + d] = node * kNumRodFields + d;
+        connected[i].disp[n * kNumRodFields + d] = stencils[node].disp[d];
       }
     }
   }
@@ -801,7 +747,7 @@ static BatchLayout<kBS> BuildOpenRod(NdArray<RodStencil, kBS> const& stencils) {
     layout.referenceAxes[e] = Real3{0_r, 1_r, 0_r};
     layout.rotInertias[e] = stencils[e].rotInertia[0];
   }
-  PackDisp<kBS>(stencils, layout.disp);
+  PackDisp<kBS>(connected, layout.disp);
   PackPredTarget<kBS>(stencils, layout.predTarget);
   return layout;
 }
@@ -830,14 +776,20 @@ static void ExtractLane(
 }
 
 template <int kBS, class Kernel>
-static NdArray<RodResult, kBS> RunBatched(OutputConfig cfg, Kernel const& kernel) {
+[[nodiscard]] static NdArray<RodResult, kBS> RunBatched(OutputConfig cfg, Kernel const& kernel) {
   BatchDouble<kBS> energy{0.0};
   BatchRodVector<kBS> res = {};
   BatchRodMatrix<kBS> dres = {};
-  kernel(
-      cfg.energy ? &energy : nullptr,
-      cfg.residual ? &res : nullptr,
-      cfg.dresidual ? &dres : nullptr);
+  // The kernels add to their outputs, so a second call doubles them.
+  for (int call = 0; call < 2; ++call) {
+    kernel(
+        cfg.energy ? &energy : nullptr,
+        cfg.residual ? &res : nullptr,
+        cfg.dresidual ? &dres : nullptr);
+  }
+  energy *= BatchDouble<kBS>{0.5};
+  res *= BatchReal<kBS>{0.5_r};
+  dres *= BatchReal<kBS>{0.5_r};
   NdArray<RodResult, kBS> out{};
   for (int b = 0; b < kBS; ++b) {
     ExtractLane<kBS>(b, cfg, energy, res, dres, out[b]);
@@ -938,7 +890,7 @@ RunRodAxialStress(BatchLayout<kBS> const& layout, OutputConfig cfg, bool project
 }
 
 template <int kBS>
-static NdArray<RodResult, kBS> RunRodBendTwistStress(
+[[nodiscard]] static NdArray<RodResult, kBS> RunRodBendTwistStress(
     BatchLayout<kBS> const& layout,
     OutputConfig cfg) {
   return RunBatched<kBS>(
@@ -953,8 +905,8 @@ static NdArray<RodResult, kBS> RunRodBendTwistStress(
             e,
             r,
             d,
-            kFlexuralStiffness,
-            kTorsionalStiffness,
+            layout.flexuralStiffness,
+            layout.torsionalStiffness,
             layout.stiffnessDampingFactor,
             layout.stiffnessDampingFactor > 0_r ? &layout.stageStartDisp : nullptr,
             layout.stiffnessDampingFactor > 0_r ? MakeConstSpan(layout.stageStartFrameAxes)
@@ -1191,17 +1143,22 @@ MakeStageStartFor(RodStencil const& current, unsigned int seed, Deformation kind
 }
 
 // Attach a stage-start state to a layout for stiffness damping. The stage-start stencils share the
-// reference geometry/topology of the base layout, so a parallel BuildShuffledIndependent yields
-// aligned packed displacements and (global) frame axes.
+// reference geometry/topology of the base layout.
 template <int kBS>
 static void AttachStageStart(
     BatchLayout<kBS>& layout,
     NdArray<RodStencil, kBS> const& stageStartStencils,
     real factor) {
-  BatchLayout<kBS> const ss = BuildShuffledIndependent<kBS>(stageStartStencils);
   layout.stiffnessDampingFactor = factor;
-  layout.stageStartDisp = ss.disp;
-  layout.stageStartFrameAxes = ss.frameAxes;
+  PackDisp<kBS>(stageStartStencils, layout.stageStartDisp);
+  layout.stageStartFrameAxes = layout.frameAxes;
+  for (int b = 0; b < kBS; ++b) {
+    for (int e = 0; e < 2; ++e) {
+      int const edge = fem::details::RodStencilNodeIndex(
+          MakeConstSpan(layout.l2gFlat), layout.elementIndices[b], e);
+      layout.stageStartFrameAxes[edge] = stageStartStencils[b].a[e];
+    }
+  }
 }
 
 // Independent full stencils, distinct random deformation per lane (mixed-lane), all batch sizes.
@@ -1228,6 +1185,245 @@ TEST(Rod, AllOpsFd) {
         }
         VerifyAllOpsFd<kBS>(stencils, layout);
       }
+    }
+  });
+}
+
+// Scale the shape of a stencil. A power of 2 keeps it exact, so the axes still fit.
+static void ScaleStencil(real scale, RodStencil& s) {
+  for (int n = 0; n < kNumRodStencilNodes; ++n) {
+    s.X[n] *= scale;
+    for (int d = 0; d < 3; ++d) {
+      s.disp[n * kNumRodFields + d] *= scale;
+    }
+  }
+}
+
+// Documented curvatures and twist {κ₁, κ₂, τ}, with the directors averaged at the averaged tangent.
+[[nodiscard]] static Real3 BendTwistStrainsClosedForm(
+    RodStencil const& s,
+    NdArray<real, kNumRodStencilDofs> const& disp,
+    NdArray<Real3, 2> const& axes) {
+  auto const binormal = [](Real3 const& t0, Real3 const& t1) {
+    return (2_r / (1_r + Dot(t0, t1))) * Cross(t0, t1);
+  };
+  NdArray<Real3, 2> edges{}, tangents{};
+  real length = 0_r, refLength = 0_r;
+  for (int e = 0; e < 2; ++e) {
+    Real3 const refEdge = s.X[e + 1] - s.X[e];
+    for (int d = 0; d < 3; ++d) {
+      edges[e][d] = refEdge[d] + disp[(e + 1) * kNumRodFields + d] - disp[e * kNumRodFields + d];
+    }
+    tangents[e] = Normalize(edges[e]);
+    length += 0.5_r * Norm(edges[e]);
+    refLength += 0.5_r * Norm(refEdge);
+  }
+  Real3 const t = Normalize(tangents[0] + tangents[1]);
+  Real3 const a0 = TransportFrameAxis(tangents[0], t, 0_r, axes[0]);
+  Real3 const a1 = TransportFrameAxis(tangents[1], t, 0_r, axes[1]);
+  Real3 const a = Normalize(a0 + a1);
+  Real3 const k = (length / Sqr(refLength)) * binormal(tangents[0], tangents[1]);
+  return {Dot(k, a), Dot(k, Cross(t, a)), Dot(binormal(a0, a1), t) / refLength};
+}
+
+// Finite differences check the residual against the energy, and the tangent only at rest. With a
+// single stiffness, the energy checks one strain, and the tangent K follows from the energy E and
+// the residual r: 2 E K = r rᵀ.
+TEST(Rod, BendTwistMatchesClosedForm) {
+  constexpr int kN = kNumRodStencilDofs;
+  constexpr real kTangentRelTol = 1000_r * std::numeric_limits<real>::epsilon();
+  Real3 const stiffnesses{kFlexuralStiffness[0], kFlexuralStiffness[1], kTorsionalStiffness};
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (int trial = 0; trial < kNumDeformations; ++trial) {
+      // Every other trial has edges of about 0.1 mm, with a stiffness that keeps the energies.
+      real const scale = trial % 2 == 0 ? 1_r : 0x1p-13_r;
+      NdArray<RodStencil, kBS> stencils;
+      NdArray<RodStencil, kBS> stageStart;
+      for (int b = 0; b < kBS; ++b) {
+        auto const seed = static_cast<unsigned int>(1000 * trial + 31 * b + 7);
+        stencils[b] = MakeStencil(seed, kDeformations[(b + trial) % kNumDeformations], 3);
+        stageStart[b] = MakeStageStartFor(
+            stencils[b], seed + 500u, kDeformations[(b + trial + 2) % kNumDeformations]);
+        ScaleStencil(scale, stencils[b]);
+        ScaleStencil(scale, stageStart[b]);
+      }
+      for (real const factor : {0_r, 2_r}) {
+        auto layout = BuildShuffledIndependent<kBS>(stencils);
+        if (factor > 0_r) {
+          AttachStageStart<kBS>(layout, stageStart, factor);
+        }
+        for (int i = 0; i < 3; ++i) {
+          Real3 stiffness{};
+          stiffness[i] = scale * stiffnesses[i];
+          layout.flexuralStiffness = {stiffness[0], stiffness[1]};
+          layout.torsionalStiffness = stiffness[2];
+          auto const actual = RunRodBendTwistStress(
+              layout, OutputConfig{.energy = true, .residual = true, .dresidual = true});
+          for (int b = 0; b < kBS; ++b) {
+            RodStencil const& s = stencils[b];
+            Real3 const reference = BendTwistStrainsClosedForm(s, {}, s.A);
+            Real3 const strains = BendTwistStrainsClosedForm(s, s.disp, s.a) - reference;
+            Real3 const stageStartStrains =
+                BendTwistStrainsClosedForm(s, stageStart[b].disp, stageStart[b].a) - reference;
+            Real3 const effStrains = strains - (factor / (1_r + factor)) * stageStartStrains;
+            real const refLength = 0.5_r * (Norm(s.X[1] - s.X[0]) + Norm(s.X[2] - s.X[1]));
+            ExpectNearEnergy(
+                0.5_r * refLength * (1_r + factor) * stiffness[i] * Sqr(effStrains[i]),
+                actual[b].energy);
+
+            RodResult const& r = actual[b];
+            NdArray<real, kN * kN> residualOuter MOCHI_NO_INIT;
+            for (int k = 0; k < kN * kN; ++k) {
+              residualOuter[k] = r.residual[k / kN] * r.residual[k % kN];
+            }
+            ExpectNearL2(
+                residualOuter,
+                (2_r * static_cast<real>(r.energy)) * r.dresidual,
+                kTangentRelTol,
+                0_r);
+          }
+        }
+      }
+    }
+  });
+}
+
+// Moving the middle node out of the plane of two edges twists both, in opposite directions. With
+// edges of similar length, the twists nearly cancel, and so does the stiffness of that motion. The
+// tangent has to stay positive semidefinite, which implies K_ij² ≤ K_ii K_jj.
+TEST(Rod, BendTwistTangentWithSimilarEdges) {
+  constexpr int kN = kNumRodStencilDofs;
+  constexpr int kMiddleZ = kNumRodFields + 2;
+  constexpr real kEpsilon = std::numeric_limits<real>::epsilon();
+  constexpr real kLength0 = 0.3_r;
+  constexpr real kLength1 = (1_r + 2000_r * kEpsilon) * kLength0;
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    RodStencil stencil{};
+    stencil.X = {Real3{-kLength0, 0_r, 0_r}, Real3{}, Real3{0_r, kLength1, 0_r}};
+    stencil.A = {Real3{0_r, 0_r, 1_r}, Real3{0_r, 0_r, 1_r}};
+    stencil.a = stencil.A;
+    NdArray<RodStencil, kBS> stencils;
+    std::ranges::fill(stencils, stencil);
+    auto layout = BuildIndependent<kBS>(stencils);
+    layout.flexuralStiffness = {kFlexuralStiffness[0], 0_r};
+
+    real const expected = layout.torsionalStiffness / (0.5_r * (kLength0 + kLength1)) *
+        Sqr(1_r / kLength0 - 1_r / kLength1);
+    for (RodResult const& result : RunRodBendTwistStress(
+             layout, OutputConfig{.energy = false, .residual = false, .dresidual = true})) {
+      auto const& K = result.dresidual;
+      EXPECT_NEAR(1_r, K[kMiddleZ * kN + kMiddleZ] / expected, 1e-2_r);
+      for (int i = 0; i < kN; ++i) {
+        for (int j = 0; j < kN; ++j) {
+          EXPECT_LE(
+              Abs(K[i * kN + j]),
+              (1_r + 16_r * kEpsilon) * Sqrt(K[i * kN + i]) * Sqrt(K[j * kN + j]));
+        }
+      }
+    }
+  });
+}
+
+// A stencil that is straight and untwisted at rest, with edges of 1 cm. Its bend and its twist are
+// the given angles short of half a turn.
+[[nodiscard]] static RodStencil MakeFoldedStencil(real bendGap, real twistGap) {
+  Real3 const axis{0_r, 0.6_r, 0.8_r};
+  Real3 const edge0{0.01_r, 0_r, 0_r};
+  Real3 const edge1 = 0.01_r * Real3{-Cos(bendGap), Sin(bendGap), 0_r};
+  RodStencil s{};
+  s.X = {-edge0, Real3{}, edge0};
+  for (int d = 0; d < 3; ++d) {
+    s.disp[2 * kNumRodFields + d] = edge1[d] - edge0[d];
+  }
+  s.A = {axis, axis};
+  // Along the edge that the kernel computes, which differs from edge1 by rounding.
+  s.a = {axis, -TransportFrameAxis(edge0, s.X[2] + NodeDisp(s, 2), -twistGap, axis)};
+  return s;
+}
+
+// The curvature and the twist are 2 tan(φ/2), so they diverge at half a turn. Their energies have
+// to stay accurate close to it, and all outputs finite.
+TEST(Rod, BendTwistNearHalfATurn) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const gap : {1e-2_r, 1e-4_r, 1e-6_r}) {
+      for (Real2 const gaps : {Real2{gap, 1_r}, Real2{1_r, gap}}) {
+        NdArray<RodStencil, kBS> stencils;
+        std::ranges::fill(stencils, MakeFoldedStencil(gaps[0], gaps[1]));
+        auto layout = BuildIndependent<kBS>(stencils);
+        layout.flexuralStiffness = {kFlexuralStiffness[0], kFlexuralStiffness[0]};
+        real const expected = (2_r / 0.01_r) *
+            (kFlexuralStiffness[0] / Sqr(Tan(0.5_r * gaps[0])) +
+             kTorsionalStiffness / Sqr(Tan(0.5_r * gaps[1])));
+        for (RodResult const& result : RunRodBendTwistStress(
+                 layout, OutputConfig{.energy = true, .residual = true, .dresidual = true})) {
+          EXPECT_NEAR(
+              1_r,
+              static_cast<real>(result.energy) / expected,
+              6_r * std::numeric_limits<real>::epsilon() / gap);
+          EXPECT_TRUE(IsFinite(result.residual));
+          EXPECT_TRUE(IsFinite(result.dresidual));
+        }
+      }
+    }
+  });
+}
+
+// A collapsed edge has no direction. It gets no force, instead of an infinite one. The rod is bent
+// and twisted at rest, so that it has moments then.
+TEST(Rod, BendTwistWithCollapsedEdge) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (int const node : {0, 2}) {
+      RodStencil stencil = MakeFoldedStencil(2_r, 2_r);
+      stencil.X[2] += NodeDisp(stencil, 2);
+      stencil.A = stencil.a;
+      stencil.disp = {};
+      for (int d = 0; d < 3; ++d) {
+        stencil.disp[node * kNumRodFields + d] = -stencil.X[node][d];
+      }
+      NdArray<RodStencil, kBS> stencils;
+      std::ranges::fill(stencils, stencil);
+      for (RodResult const& result : RunRodBendTwistStress(
+               BuildIndependent<kBS>(stencils),
+               OutputConfig{.energy = true, .residual = true, .dresidual = true})) {
+        EXPECT_TRUE(std::isfinite(result.energy));
+        for (int d = 0; d < 3; ++d) {
+          EXPECT_EQ(0_r, result.residual[node * kNumRodFields + d]);
+        }
+        EXPECT_TRUE(IsFinite(Norm(result.residual)));
+        EXPECT_TRUE(IsFinite(Norm(result.dresidual)));
+      }
+    }
+  });
+}
+
+// The pose updates keep the directors orthogonal to the edges between rounded positions. The kernel
+// has to use the same edges, so displacements that are lost in that rounding don't change anything.
+TEST(Rod, BendTwistUsesRoundedPositions) {
+  constexpr real kLostDisp = 4_r * std::numeric_limits<real>::epsilon();
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils;
+    for (int b = 0; b < kBS; ++b) {
+      stencils[b] = MakeStencil(static_cast<unsigned int>(5 + b), Deformation::Zero, 3);
+      for (Real3& x : stencils[b].X) {
+        x += Real3{17_r, 17_r, 17_r};
+      }
+    }
+    auto const evaluate = [&] {
+      auto layout = BuildShuffledIndependent<kBS>(stencils);
+      AttachStageStart<kBS>(layout, stencils, kStiffnessDampingFactor);
+      return RunRodBendTwistStress(
+          layout, OutputConfig{.energy = true, .residual = true, .dresidual = true});
+    };
+    auto const expected = evaluate();
+    for (int b = 0; b < kBS; ++b) {
+      stencils[b].disp = MakeRandomArray<kNumRodStencilDofs>(
+          static_cast<unsigned int>(301 + b), -kLostDisp, kLostDisp);
+    }
+    auto const actual = evaluate();
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_EQ(expected[b].energy, actual[b].energy);
+      EXPECT_EQ(expected[b].residual, actual[b].residual);
+      EXPECT_EQ(expected[b].dresidual, actual[b].dresidual);
     }
   });
 }
@@ -1345,35 +1541,79 @@ TEST(Rod, ShuffledFirstNodeMasses) {
 TEST(Rod, OutputModes) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
     NdArray<RodStencil, kBS> stencils;
+    NdArray<RodStencil, kBS> stageStart;
     for (int b = 0; b < kBS; ++b) {
-      stencils[b] = MakeStencil(static_cast<unsigned int>(401 + b), Deformation::Random, 3);
+      auto const seed = static_cast<unsigned int>(401 + b);
+      stencils[b] = MakeStencil(seed, Deformation::Random, 3);
+      stageStart[b] = MakeStageStartFor(stencils[b], seed + 500u, Deformation::Combined);
     }
-    auto const layout = BuildShuffledIndependent<kBS>(stencils);
+    auto layout = BuildShuffledIndependent<kBS>(stencils);
     VerifyOutputModes<kBS>(
         layout, [](BatchLayout<kBS> const& l, OutputConfig c) { return RunRodGravity(l, c); });
     VerifyOutputModes<kBS>(
         layout, [](BatchLayout<kBS> const& l, OutputConfig c) { return RunRodInertia(l, c); });
-    VerifyOutputModes<kBS>(layout, [](BatchLayout<kBS> const& l, OutputConfig c) {
-      return RunRodAxialStress(l, c, false);
-    });
-    VerifyOutputModes<kBS>(layout, [](BatchLayout<kBS> const& l, OutputConfig c) {
-      return RunRodBendTwistStress(l, c);
-    });
+    for (real const factor : {0_r, kStiffnessDampingFactor}) {
+      AttachStageStart<kBS>(layout, stageStart, factor);
+      VerifyOutputModes<kBS>(layout, [](BatchLayout<kBS> const& l, OutputConfig c) {
+        return RunRodAxialStress(l, c, false);
+      });
+      VerifyOutputModes<kBS>(layout, [](BatchLayout<kBS> const& l, OutputConfig c) {
+        return RunRodBendTwistStress(l, c);
+      });
+    }
   });
 }
 
-// Rest state: zero displacement => zero elastic (axial + bend/twist) energy. Stage-start
-// displacement => zero gravity energy.
+// A straight rod that only rotates gets no twist from rounding, not even in the last digit of its
+// directors.
+TEST(Rod, BendTwistOfRotatedStraightRod) {
+  // Both edges have exactly the same length.
+  constexpr real kLength = 3_r / 256_r;
+  Real3 const edge{kLength, 0_r, 0_r};
+  Real3 const newEdge = Real3{1_r, 2_r, 2_r} / 256_r;
+  Real3 const axis{0_r, 0.6_r, 0.8_r};
+  RodStencil stencil{};
+  stencil.X = {-edge, Real3{}, edge};
+  for (int d = 0; d < 3; ++d) {
+    stencil.disp[d] = edge[d] - newEdge[d];
+    stencil.disp[2 * kNumRodFields + d] = newEdge[d] - edge[d];
+  }
+  Real3 const newAxis = TransportFrameAxis(edge, newEdge, 0_r, axis);
+  stencil.A = {axis, axis};
+  stencil.a = {newAxis, newAxis};
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils;
+    std::ranges::fill(stencils, stencil);
+    for (RodResult const& result : RunRodBendTwistStress(
+             BuildIndependent<kBS>(stencils),
+             OutputConfig{.energy = false, .residual = true, .dresidual = false})) {
+      EXPECT_LT(
+          Norm(result.residual),
+          1e-4_r * std::numeric_limits<real>::epsilon() * kTorsionalStiffness / kLength);
+    }
+  });
+}
+
+// Rest state: zero displacement => zero elastic (axial + bend/twist) energy, and no bend/twist
+// forces beyond rounding, with and without damping. Stage-start displacement => zero gravity
+// energy.
 TEST(Rod, RestState) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
     NdArray<RodStencil, kBS> stencils;
     for (int b = 0; b < kBS; ++b) {
       stencils[b] = MakeStencil(static_cast<unsigned int>(5 + b), Deformation::Zero, 3);
     }
-    auto const layout = BuildIndependent<kBS>(stencils);
+    auto layout = BuildShuffledIndependent<kBS>(stencils);
     OutputConfig const e{.energy = true, .residual = false, .dresidual = false};
     auto const axial = RunRodAxialStress(layout, e, false);
-    auto const bend = RunRodBendTwistStress(layout, e);
+    for (real const factor : {0_r, kStiffnessDampingFactor}) {
+      AttachStageStart<kBS>(layout, stencils, factor);
+      for (RodResult const& bend : RunRodBendTwistStress(
+               layout, OutputConfig{.energy = true, .residual = true, .dresidual = false})) {
+        EXPECT_NEAR(0.0, bend.energy, 1e-9);
+        EXPECT_LT(Norm(bend.residual), 10_r * std::numeric_limits<real>::epsilon());
+      }
+    }
     for (int b = 0; b < kBS; ++b) {
       stencils[b] = MakeStencil(static_cast<unsigned int>(5 + b), Deformation::Random, 3);
     }
@@ -1382,13 +1622,12 @@ TEST(Rod, RestState) {
     auto const gravity = RunRodGravity(atStageStart, e);
     for (int b = 0; b < kBS; ++b) {
       EXPECT_NEAR(0.0, axial[b].energy, 1e-9);
-      EXPECT_NEAR(0.0, bend[b].energy, 1e-9);
       EXPECT_EQ(0.0, gravity[b].energy);
     }
   });
 }
 
-// Tangent symmetry plus v^T K v >= 0 for a handful of random vectors.
+// Tangent symmetry plus v^T K v >= 0 for the unit vectors and a handful of random ones.
 static void ExpectSymmetricPsd(RodResult const& actual, unsigned int seed) {
   int constexpr kN = kNumRodStencilDofs;
   // The projected tangent is PSD by construction, so v^T K v can only go negative through
@@ -1397,6 +1636,7 @@ static void ExpectSymmetricPsd(RodResult const& actual, unsigned int seed) {
   // violation, so it is still caught easily.
   double constexpr kPsdRelTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12 : 1e-5;
   for (int i = 0; i < kN; ++i) {
+    EXPECT_GE(actual.dresidual[i * kN + i], 0_r);
     for (int j = i + 1; j < kN; ++j) {
       EXPECT_EQ(actual.dresidual[i * kN + j], actual.dresidual[j * kN + i]);
     }
@@ -1569,12 +1809,12 @@ TEST(Rod, AxialCollapseBarrierNearCollapse) {
 
 // Single-lane local law of a rod plasticity mode, with zero committed state unless set.
 template <int kDim>
-static BatchRodPlasticity<1, kDim> MakeLocalPlasticity(
+[[nodiscard]] static BatchPlasticity<1, kDim> MakeLocalPlasticity(
     real yieldEnergyDensity,
     real postYieldStiffnessFraction,
     NdArray<real, kDim> const& plasticStrain = {},
     real accumulatedPlasticStrain = 0_r) {
-  BatchRodPlasticity<1, kDim> out{};
+  BatchPlasticity<1, kDim> out{};
   out.yieldEnergyDensity = yieldEnergyDensity;
   out.postYieldStiffnessFraction = postYieldStiffnessFraction;
   for (int c = 0; c < kDim; ++c) {
@@ -1585,7 +1825,7 @@ static BatchRodPlasticity<1, kDim> MakeLocalPlasticity(
 }
 
 template <int kDim>
-static NdArray<BatchReal<1>, kDim> ToLane(NdArray<real, kDim> const& values) {
+[[nodiscard]] static NdArray<BatchReal<1>, kDim> ToLane(NdArray<real, kDim> const& values) {
   NdArray<BatchReal<1>, kDim> out;
   for (int c = 0; c < kDim; ++c) {
     out[c] = BatchReal<1>{values[c]};
@@ -1593,20 +1833,69 @@ static NdArray<BatchReal<1>, kDim> ToLane(NdArray<real, kDim> const& values) {
   return out;
 }
 
-template <int kDim>
-static RodPlasticResponseResult<1, kDim> LocalResponse(
-    NdArray<real, kDim> const& strain,
+template <int kBS, int kDim>
+[[nodiscard]] static RodStiffness<kBS, kDim> MakeRodStiffness(NdArray<real, kDim> const& diagonal) {
+  RodStiffness<kBS, kDim> out;
+  for (int c = 0; c < kDim; ++c) {
+    out.diagonal[c] = BatchReal<kBS>{diagonal[c]};
+  }
+  return out;
+}
+
+namespace {
+// Energy density, moment and tangent of a plastic mode, as [00] for torsion or [00, 01, 11] for
+// bending.
+template <int kBS, int kDim>
+struct RodPlasticResponseResult {
+  BatchReal<kBS> energy;
+  NdArray<BatchReal<kBS>, kDim> moment;
+  NdArray<BatchReal<kBS>, kDim*(kDim + 1) / 2> tangent;
+};
+} // namespace
+
+template <int kBS, int kDim>
+[[nodiscard]] static RodPlasticResponseResult<kBS, kDim> RodPlasticResponse(
+    NdArray<BatchReal<kBS>, kDim> const& strain,
     NdArray<real, kDim> const& stiffness,
-    BatchRodPlasticity<1, kDim> const& plasticity) {
-  return RodPlasticResponse<1, kDim>(ToLane<kDim>(strain), stiffness, plasticity, true);
+    BatchPlasticity<kBS, kDim> const& plasticity) {
+  auto const K = MakeRodStiffness<kBS, kDim>(stiffness);
+  auto const r = ComputeModeResponse<kBS, kDim>(
+      strain,
+      /*stageStartStrain*/ nullptr,
+      /*dampingFactor*/ 0_r,
+      K,
+      &plasticity,
+      /*evalEnergy*/ true);
+  auto const isotropic = r.isotropic * K.diagonal;
+  auto const moment = K * r.elasticStrain;
+  if constexpr (kDim == 1) {
+    return {r.energy, moment, isotropic};
+  } else {
+    auto const m = K.OrthogonalResultant(r.direction);
+    return {
+        r.energy,
+        moment,
+        {isotropic[0] + r.radial * m[0] * m[0],
+         r.radial * m[0] * m[1],
+         isotropic[1] + r.radial * m[1] * m[1]}};
+  }
 }
 
 template <int kDim>
-static BatchRodPlasticity<1, kDim> LocalReturn(
+[[nodiscard]] static RodPlasticResponseResult<1, kDim> LocalResponse(
     NdArray<real, kDim> const& strain,
     NdArray<real, kDim> const& stiffness,
-    BatchRodPlasticity<1, kDim> const& plasticity) {
-  return ReturnRodPlasticState<1, kDim>(ToLane<kDim>(strain), stiffness, plasticity);
+    BatchPlasticity<1, kDim> const& plasticity) {
+  return RodPlasticResponse<1, kDim>(ToLane<kDim>(strain), stiffness, plasticity);
+}
+
+template <int kDim>
+[[nodiscard]] static BatchPlasticity<1, kDim> LocalReturn(
+    NdArray<real, kDim> const& strain,
+    NdArray<real, kDim> const& stiffness,
+    BatchPlasticity<1, kDim> const& plasticity) {
+  return ReturnPlasticState<1, kDim>(
+      ToLane<kDim>(strain), MakeRodStiffness<1, kDim>(stiffness), plasticity);
 }
 
 static constexpr real kLocalTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
@@ -1692,10 +1981,10 @@ TEST(RodPlasticity, BendingAnisotropicOracle) {
 }
 
 // Incremental potential f(Δp) = ½|q − Δp|²_K + Rₙ·|Δp|_K + ½H·|Δp|²_K of a step from @p plasticity.
-static double LocalIncrementalPotential(
+[[nodiscard]] static double LocalIncrementalPotential(
     NdArray<real, 2> const& strain,
     NdArray<real, 2> const& stiffness,
-    BatchRodPlasticity<1, 2> const& plasticity,
+    BatchPlasticity<1, 2> const& plasticity,
     NdArray<double, 2> const& increment) {
   double const H = plasticity::HardeningModulus(plasticity.postYieldStiffnessFraction);
   double const R = Sqrt(2.0 * plasticity.yieldEnergyDensity) +
@@ -1769,7 +2058,7 @@ static real LaneTrialNormFactor(int lane, unsigned int seed) {
 // LaneTrialNormFactor(lane, seed)·Rₙ in a random direction, with random accumulated plastic
 // strains.
 template <int kBS, int kDim>
-static BatchRodPlasticity<kBS, kDim> MakeLanePlasticity(
+[[nodiscard]] static BatchPlasticity<kBS, kDim> MakeLanePlasticity(
     NdArray<BatchReal<kBS>, kDim> const& strain,
     NdArray<real, kDim> const& stiffness,
     real yieldEnergyDensity,
@@ -1793,7 +2082,7 @@ static BatchRodPlasticity<kBS, kDim> MakeLanePlasticity(
     }
     accumulatedStaging[b] = accumulated[b];
   }
-  BatchRodPlasticity<kBS, kDim> out{};
+  BatchPlasticity<kBS, kDim> out{};
   out.yieldEnergyDensity = yieldEnergyDensity;
   out.postYieldStiffnessFraction = postYieldStiffnessFraction;
   for (int c = 0; c < kDim; ++c) {
@@ -1822,7 +2111,7 @@ static void VerifyLocalLaw(NdArray<real, kDim> const& stiffness, real phi, unsig
     strain[c] = Load<V>(staging);
   }
   auto const pl = MakeLanePlasticity<kBS, kDim>(strain, stiffness, kWy, phi, seed);
-  auto const r = RodPlasticResponse<kBS, kDim>(strain, stiffness, pl, true);
+  auto const r = RodPlasticResponse<kBS, kDim>(strain, stiffness, pl);
   auto const tangentAt = [&](RodPlasticResponseResult<kBS, kDim> const& res, int c, int d, int b) {
     int const i = Min(c, d);
     int const j = Max(c, d);
@@ -1834,8 +2123,8 @@ static void VerifyLocalLaw(NdArray<real, kDim> const& stiffness, real phi, unsig
     NdArray<V, kDim> minus = strain;
     plus[d] += V{kFdStep};
     minus[d] -= V{kFdStep};
-    auto const rp = RodPlasticResponse<kBS, kDim>(plus, stiffness, pl, true);
-    auto const rm = RodPlasticResponse<kBS, kDim>(minus, stiffness, pl, true);
+    auto const rp = RodPlasticResponse<kBS, kDim>(plus, stiffness, pl);
+    auto const rm = RodPlasticResponse<kBS, kDim>(minus, stiffness, pl);
     for (int b = 0; b < kBS; ++b) {
       EXPECT_NEAR(
           (static_cast<double>(rp.energy[b]) - rm.energy[b]) / (2.0 * kFdStep),
@@ -1848,9 +2137,10 @@ static void VerifyLocalLaw(NdArray<real, kDim> const& stiffness, real phi, unsig
     }
   }
 
-  auto const returned = ReturnRodPlasticState<kBS, kDim>(strain, stiffness, pl);
-  auto const atReturned = RodPlasticResponse<kBS, kDim>(strain, stiffness, returned, true);
-  auto const returnedAgain = ReturnRodPlasticState<kBS, kDim>(strain, stiffness, returned);
+  auto const K = MakeRodStiffness<kBS, kDim>(stiffness);
+  auto const returned = ReturnPlasticState<kBS, kDim>(strain, K, pl);
+  auto const atReturned = RodPlasticResponse<kBS, kDim>(strain, stiffness, returned);
+  auto const returnedAgain = ReturnPlasticState<kBS, kDim>(strain, K, returned);
   real const H = plasticity::HardeningModulus(phi);
   for (int b = 0; b < kBS; ++b) {
     real const R = Sqrt(2_r * kWy) + H * pl.accumulatedPlasticStrain[b];
@@ -1971,7 +2261,8 @@ TEST(RodPlasticity, NonfiniteTrialKeepsOnlyAffectedLanes) {
   using Limits = std::numeric_limits<real>;
   V const x{Limits::max(), Limits::quiet_NaN(), 0.25_r, 3.25_r};
   V const y{3.5_r, 3.5_r, -0.5_r, 3.5_r};
-  auto const out = ReturnRodPlasticState<4, 2>({x, y}, {1_r, 1_r}, initial);
+  auto const out = ReturnPlasticState<4, 2>({x, y}, MakeRodStiffness<4, 2>({1_r, 1_r}), initial);
+  EXPECT_FALSE(IsFinite(RodPlasticResponse<4, 2>({x, y}, {1_r, 1_r}, initial).energy[1]));
   // Overflow, NaN and elastic lanes keep both components and their accumulated strain.
   for (int b = 0; b < 3; ++b) {
     EXPECT_EQ(initial.plasticStrain[0][b], out.plasticStrain[0][b]);
@@ -1985,18 +2276,27 @@ TEST(RodPlasticity, NonfiniteTrialKeepsOnlyAffectedLanes) {
 }
 
 TEST(RodPlasticity, GatherCenterNodesAndPadding) {
-  using V = BatchReal<3>;
-  auto const layout = BuildShuffledIndependent<3>({});
   auto const p = MakeRandomArray<30>(17u, -1_r, 1_r);
   auto const a = MakeRandomArray<15>(19u, 1_r, 2_r);
-  // The shuffled stencils have center nodes 0, 5 and 10. Gather them out of order.
-  auto const out = GatherRodPlasticity<3, 2>(
-      0.5_r, 0.25_r, MakeConstSpan(p), MakeConstSpan(a), {2, 0, 1}, MakeConstSpan(layout.l2gFlat));
-  EXPECT_EQ(0.5_r, out.yieldEnergyDensity);
-  EXPECT_EQ(0.25_r, out.postYieldStiffnessFraction);
-  EXPECT_EQ((V{p[20], p[0], p[10], 0_r}), out.plasticStrain[0]);
-  EXPECT_EQ((V{p[21], p[1], p[11], 0_r}), out.plasticStrain[1]);
-  EXPECT_EQ((V{a[10], a[0], a[5], 0_r}), out.accumulatedPlasticStrain);
+  // The first three shuffled stencils have center nodes 0, 5 and 10. Gather them out of order.
+  auto const layout = BuildShuffledIndependent<4>({});
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<int, kBS> stencils;
+    for (int b = 0; b < kBS; ++b) {
+      stencils[b] = (b + 2) % 3;
+    }
+    auto const out = GatherRodPlasticity<kBS, 2>(
+        0.5_r, 0.25_r, MakeConstSpan(p), MakeConstSpan(a), stencils, MakeConstSpan(layout.l2gFlat));
+    EXPECT_EQ(0.5_r, out.yieldEnergyDensity);
+    EXPECT_EQ(0.25_r, out.postYieldStiffnessFraction);
+    for (int b = 0; b < BatchReal<kBS>::kSize; ++b) {
+      bool const active = b < kBS;
+      int const node = active ? 5 * stencils[b] : 0;
+      EXPECT_EQ(active ? p[2 * node] : 0_r, out.plasticStrain[0][b]);
+      EXPECT_EQ(active ? p[2 * node + 1] : 0_r, out.plasticStrain[1][b]);
+      EXPECT_EQ(active ? a[node] : 0_r, out.accumulatedPlasticStrain[b]);
+    }
+  });
 }
 
 // Lays out a stage-start state for stiffness damping, or none.
@@ -2080,7 +2380,8 @@ struct BendTwistMaterialResponse {
 };
 
 template <int kBS>
-static BendTwistMaterialResponse<kBS> ComputeMaterialResponse(BatchLayout<kBS> const& layout) {
+[[nodiscard]] static BendTwistMaterialResponse<kBS> ComputeMaterialResponse(
+    BatchLayout<kBS> const& layout) {
   auto const strains = ComputeLayoutStrains<kBS>(layout);
   BendTwistMaterialResponse<kBS> out;
   for (int b = 0; b < kBS; ++b) {
@@ -2092,8 +2393,8 @@ static BendTwistMaterialResponse<kBS> ComputeMaterialResponse(BatchLayout<kBS> c
     out.tangent[b][2][2] = kTorsionalStiffness;
   }
   if (layout.bendingPlasticity) {
-    auto const bending = RodPlasticResponse<kBS, 2>(
-        strains.bending, kFlexuralStiffness, *layout.bendingPlasticity, true);
+    auto const bending =
+        RodPlasticResponse<kBS, 2>(strains.bending, kFlexuralStiffness, *layout.bendingPlasticity);
     for (int b = 0; b < kBS; ++b) {
       out.moment[b][0] = bending.moment[0][b];
       out.moment[b][1] = bending.moment[1][b];
@@ -2104,7 +2405,7 @@ static BendTwistMaterialResponse<kBS> ComputeMaterialResponse(BatchLayout<kBS> c
   }
   if (layout.torsionPlasticity) {
     auto const torsion = RodPlasticResponse<kBS, 1>(
-        strains.torsion, {kTorsionalStiffness}, *layout.torsionPlasticity, true);
+        strains.torsion, {kTorsionalStiffness}, *layout.torsionPlasticity);
     for (int b = 0; b < kBS; ++b) {
       out.moment[b][2] = torsion.moment[0][b];
       out.tangent[b][2][2] = torsion.tangent[0][b];
@@ -2210,6 +2511,28 @@ TEST(Rod, PlasticBendTwistFd) {
   });
 }
 
+// Perfectly plastic bending has no stiffness in the direction of its flow. In a fold, the gradient
+// of that curvature is by far the largest, and its rounding errors must not make the tangent
+// indefinite.
+TEST(Rod, PlasticTangentOfFold) {
+  RodStencil const stencil = MakeFoldedStencil(kRadiansPerDegree, kPI);
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils;
+    std::ranges::fill(stencils, stencil);
+    auto layout = BuildIndependent<kBS>(stencils);
+    layout.torsionalStiffness = 0_r;
+    BatchRodBendingPlasticity<kBS> plasticity{};
+    plasticity.yieldEnergyDensity = 0.1_r;
+    layout.bendingPlasticity = plasticity;
+    auto const out = RunRodBendTwistStress(
+        layout, OutputConfig{.energy = false, .residual = false, .dresidual = true});
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_GT(Norm(out[b].dresidual), 0_r);
+      ExpectSymmetricPsd(out[b], static_cast<unsigned int>(b));
+    }
+  });
+}
+
 // Within the yield surface, the plastic kernel matches the elastic one. With stiffness damping, the
 // energies differ by a constant.
 TEST(Rod, PlasticMatchesElasticWithinYieldSurface) {
@@ -2280,9 +2603,9 @@ TEST(Rod, PlasticBoundaryMasking) {
   });
 }
 
-// The batched return matches the local return of each lane's strains; it keeps the residual of the
-// step, is idempotent, grows yielded lanes and keeps elastic ones; returning both modes together
-// matches returning each alone.
+// The batched return matches the local return of each lane's strains, up to rounding; it keeps the
+// residual of the step, is idempotent, grows yielded lanes and keeps elastic ones; returning both
+// modes together matches returning each alone.
 TEST(Rod, ReturnRodPlasticity) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
     for (real const phi : {0_r, 0.1_r}) {
@@ -2306,21 +2629,27 @@ TEST(Rod, ReturnRodPlasticity) {
         };
         auto const [returnedB, returnedT] = returnModes(layout, true, true);
         auto const strains = ComputeLayoutStrains<kBS>(layout);
-        auto const expectedB =
-            ReturnRodPlasticState<kBS, 2>(strains.bending, kFlexuralStiffness, committedB);
-        auto const expectedT =
-            ReturnRodPlasticState<kBS, 1>(strains.torsion, {kTorsionalStiffness}, committedT);
+        auto const expectedB = ReturnPlasticState<kBS, 2>(
+            strains.bending, MakeRodStiffness<kBS, 2>(kFlexuralStiffness), committedB);
+        auto const expectedT = ReturnPlasticState<kBS, 1>(
+            strains.torsion, MakeRodStiffness<kBS, 1>({kTorsionalStiffness}), committedT);
         auto const bendingOnly = returnModes(layout, true, false).first;
         auto const torsionOnly = returnModes(layout, false, true).second;
         for (int b = 0; b < kBS; ++b) {
           for (int c = 0; c < 2; ++c) {
-            EXPECT_EQ(expectedB.plasticStrain[c][b], returnedB.plasticStrain[c][b]);
+            EXPECT_NEAR(expectedB.plasticStrain[c][b], returnedB.plasticStrain[c][b], kLocalTol);
             EXPECT_EQ(bendingOnly.plasticStrain[c][b], returnedB.plasticStrain[c][b]);
           }
-          EXPECT_EQ(expectedT.plasticStrain[0][b], returnedT.plasticStrain[0][b]);
+          EXPECT_NEAR(expectedT.plasticStrain[0][b], returnedT.plasticStrain[0][b], kLocalTol);
           EXPECT_EQ(torsionOnly.plasticStrain[0][b], returnedT.plasticStrain[0][b]);
-          EXPECT_EQ(expectedB.accumulatedPlasticStrain[b], returnedB.accumulatedPlasticStrain[b]);
-          EXPECT_EQ(expectedT.accumulatedPlasticStrain[b], returnedT.accumulatedPlasticStrain[b]);
+          EXPECT_NEAR(
+              expectedB.accumulatedPlasticStrain[b],
+              returnedB.accumulatedPlasticStrain[b],
+              kLocalTol);
+          EXPECT_NEAR(
+              expectedT.accumulatedPlasticStrain[b],
+              returnedT.accumulatedPlasticStrain[b],
+              kLocalTol);
           // SetLanePlasticity seeds torsion with seed + 7.
           EXPECT_EQ(
               LaneTrialNormFactor(b, seed) > 1_r,
