@@ -752,6 +752,50 @@ TEST_F(RigidActorParamsTest, DynamicRigidActorRequiresAMesh) {
   ASSERT_EQ(nullptr, _scene->CreateRigidActor(params, test::ExpectNotOK{}));
 }
 
+TEST_F(RigidActorParamsTest, SphereColliderBoundsCoverItsMesh) {
+  // An octahedron is close to a ball, unless it's stretched. With two short tips, neither its
+  // collider nor its tightest sphere contains the other.
+  std::array<Real3, 6> const nodes = {
+      Real3{1_r, 0_r, 0_r},
+      Real3{-1_r, 0_r, 0_r},
+      Real3{0_r, 1_r, 0_r},
+      Real3{0_r, -0.375_r, 0_r},
+      Real3{0_r, 0_r, 1_r},
+      Real3{0_r, 0_r, -0.375_r}};
+  std::array<Int3, 8> const triangles = {
+      Int3{0, 2, 4},
+      Int3{2, 1, 4},
+      Int3{1, 3, 4},
+      Int3{3, 0, 4},
+      Int3{2, 0, 5},
+      Int3{1, 2, 5},
+      Int3{3, 1, 5},
+      Int3{0, 3, 5}};
+  for (bool const isBall : {true, false}) {
+    Real3 const scale = isBall ? Real3{1_r, 1_r, 1_r} : Real3{3_r, 2_r, 1_r};
+    std::array<Real3, 6> scaledNodes = nodes;
+    for (Real3& node : scaledNodes) {
+      node = node * scale;
+    }
+    ShapeHandle const shape = _mochiContext->CreateTriMeshShape(
+        Flatten(MakeSpan(scaledNodes)), Flatten(MakeSpan(triangles)), test::ExpectOK{});
+    Actor* const actor = _scene->CreateRigidActor(
+        {.shape = shape, .colliderType = ColliderType::Sphere, .isStatic = true}, test::ExpectOK{});
+    entt::entity const e = GetEntity(actor);
+    AnyShape const& bounds = GetRegistry().get<CBoundingVolume const>(e).localShape;
+    Sphere const& collider = GetRegistry().get<CSphereCollider const>(e).shape;
+    EXPECT_EQ(isBall, std::holds_alternative<Sphere>(bounds));
+    if (isBall) {
+      EXPECT_NEAR_EQ(
+          std::get<Sphere>(bounds).radius,
+          EncloseShapes(std::get<Sphere>(bounds), collider).radius);
+    }
+    for (Real3 const& node : scaledNodes) {
+      EXPECT_TRUE(HasOverlap(bounds, Sphere{node, 0_r}));
+    }
+  }
+}
+
 TEST_F(RigidActorParamsTest, InvalidParams) {
   auto [coordinates, connectivity] = test::CreateMinimalTriMeshUnitCube();
   auto shape = _mochiContext->CreateTriMeshShape(

@@ -1319,6 +1319,18 @@ void mochi::InitRigidActor(
           // Use the sphere that inscribes the box. It should be a good match for the mesh, if the
           // mesh really is in the approximate shape of a sphere
           sphereColl.shape = Sphere{bvObb->GetCenter(), Min(bvObb->GetHalfExtents())};
+
+          // If the mesh is close to a ball, a sphere around both is tighter than the box.
+          if (meshComponent) {
+            Sphere const sphere = EncloseShapes(
+                sphereColl.shape,
+                CalcBoundingSphere(
+                    meshComponent->mesh->GetActiveNodeCoordinates(),
+                    BoundingSphereAlgorithm::Best));
+            if (CalcShapeSurfaceArea(sphere) < CalcShapeSurfaceArea(*bvObb)) {
+              bv = sphere;
+            }
+          }
         } else if (auto* bvAabb = std::get_if<Aabb>(&bv)) {
           // Similarly, use the sphere that inscribes the AABB.
           sphereColl.shape = Sphere{bvAabb->GetCenter(), Min(bvAabb->GetHalfExtents())};
