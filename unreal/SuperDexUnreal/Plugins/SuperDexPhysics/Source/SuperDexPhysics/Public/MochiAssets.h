@@ -470,6 +470,75 @@ class SUPERDEXPHYSICS_API UMochiRodMaterialParams : public UObject {
   UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = 0), Category = "SuperDex Physics")
   float AxialCollapseBarrierScale;
 
+  /** [Experimental] Whether bending is plastic, with the bending yield energy density. */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (InlineEditConditionToggle),
+      Category = "SuperDex Physics")
+  bool bEnableBendingPlasticity = false;
+
+  /**
+   * [Experimental] Bending yield energy density [J/m]: the elastic bending energy per unit
+   * undeformed length at the onset of yield. Bending beyond it leaves a permanent curvature. Must
+   * be positive, and both flexural stiffnesses must be positive.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta =
+          (DisplayName = "Bending Yield Energy Density (J/m)",
+           ClampMin = "0.000000001",
+           EditCondition = "bEnableBendingPlasticity"),
+      Category = "SuperDex Physics")
+  float BendingYieldEnergyDensity = 1e-3f;
+
+  /**
+   * [Experimental] Dimensionless fraction of the elastic bending stiffness that bending keeps along
+   * continued proportional bending beyond yield, in [0, 1). Zero gives perfectly plastic bending; a
+   * positive value makes simulations more robust.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (ClampMin = 0, ClampMax = 0.999, EditCondition = "bEnableBendingPlasticity"),
+      Category = "SuperDex Physics")
+  float BendingPostYieldStiffnessFraction;
+
+  /** [Experimental] Whether torsion is plastic, with the torsion yield energy density. */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (InlineEditConditionToggle),
+      Category = "SuperDex Physics")
+  bool bEnableTorsionPlasticity = false;
+
+  /**
+   * [Experimental] Torsion yield energy density [J/m]: the elastic torsion energy per unit
+   * undeformed length at the onset of yield. Twisting beyond it leaves a permanent twist. Must be
+   * positive, and the torsional stiffness must be positive.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta =
+          (DisplayName = "Torsion Yield Energy Density (J/m)",
+           ClampMin = "0.000000001",
+           EditCondition = "bEnableTorsionPlasticity"),
+      Category = "SuperDex Physics")
+  float TorsionYieldEnergyDensity = 1e-3f;
+
+  /**
+   * [Experimental] Dimensionless fraction of the elastic torsional stiffness that torsion keeps
+   * beyond yield, in [0, 1). Zero gives perfectly plastic torsion.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (ClampMin = 0, ClampMax = 0.999, EditCondition = "bEnableTorsionPlasticity"),
+      Category = "SuperDex Physics")
+  float TorsionPostYieldStiffnessFraction;
+
  public:
   /** Initialize rod-material values from native defaults. */
   UMochiRodMaterialParams();

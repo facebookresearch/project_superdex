@@ -19,6 +19,7 @@
 #include <mochi_core/geometry/model_utils.h>
 #include <mochi_core/linear_algebra/block_sparse_matrix.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/src/mochi_context.h>
@@ -4276,4 +4277,890 @@ TEST_F(MochiRodPoseTest, PoseApiIsRodOnly) {
   Error getError;
   cube->GetRodPose(pose.displacements, pose.elementFrameAxes, getError);
   EXPECT_STREQ("GetRodPose is only supported for rod actors.", getError.GetDescription());
+}
+
+// ---------------------------------------------------------------------------
+// Rod plasticity
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A copy of a plastic state, which is not copyable.
+void CopyRodPlasticState(CRodPlasticState const& from, CRodPlasticState& to) {
+  to.plasticCurvature = from.plasticCurvature;
+  to.accumulatedPlasticCurvature = from.accumulatedPlasticCurvature;
+  to.plasticTwist = from.plasticTwist;
+  to.accumulatedPlasticTwist = from.accumulatedPlasticTwist;
+  to.hasPendingReturn = from.hasPendingReturn;
+}
+
+void ExpectZeroRodPlasticState(CRodPlasticState const& state, bool hasPendingReturn = false) {
+  EXPECT_EQ(hasPendingReturn, state.hasPendingReturn);
+  for (Real2 const& curvature : state.plasticCurvature) {
+    EXPECT_EQ(Real2{}, curvature);
+  }
+  for (Span<real const> const values :
+       {MakeConstSpan(state.accumulatedPlasticCurvature),
+        MakeConstSpan(state.plasticTwist),
+        MakeConstSpan(state.accumulatedPlasticTwist)}) {
+    for (real const value : values) {
+      EXPECT_EQ(0_r, value);
+    }
+  }
+}
+
+void ExpectEqualRodPlasticStates(CRodPlasticState const& expected, CRodPlasticState const& actual) {
+  EXPECT_EQ(expected.hasPendingReturn, actual.hasPendingReturn);
+  EXPECT_SPAN_EQ(
+      Flatten(MakeConstSpan(expected.plasticCurvature)),
+      Flatten(MakeConstSpan(actual.plasticCurvature)));
+  EXPECT_SPAN_EQ(
+      MakeConstSpan(expected.accumulatedPlasticCurvature),
+      MakeConstSpan(actual.accumulatedPlasticCurvature));
+  EXPECT_SPAN_EQ(MakeConstSpan(expected.plasticTwist), MakeConstSpan(actual.plasticTwist));
+  EXPECT_SPAN_EQ(
+      MakeConstSpan(expected.accumulatedPlasticTwist),
+      MakeConstSpan(actual.accumulatedPlasticTwist));
+}
+
+// A free straight rod along x, with frame axes along z, bent in the xy-plane about its frame axes
+// with a uniform curvature k, or twisted about x at a uniform rate t, without stretching, and
+// released. The turns β = 2·atan(k·h/2) between edges of length h give the discrete curvature
+// density k exactly (likewise for twist), so the bend stores ½·EI₁·k² per unit length, and the
+// twist ½·GJ·t². With the post-yield stiffness fraction φ, the radial return at the deformed pose
+// leaves the plastic strain (1 - φ)·(k - k_y) and grows the yield surface to the moment at k. The
+// springback is elastic, since the yield surface stays centered at zero moment, and a free rod
+// comes to rest where every strain equals its plastic strain.
+class MochiRodPlasticityScene : public test::MochiSceneTestBase {
+ protected:
+  static constexpr int kNumNodes = 11;
+  static constexpr real kEdgeLength = 0.1_r;
+  static constexpr Real2 kFlexuralStiffness = {2e-2_r, 1e-2_r};
+  static constexpr real kTorsionalStiffness = 1e-2_r;
+  static constexpr real kBentCurvature = 4_r;
+  static constexpr real kYieldCurvature = 2_r;
+  static constexpr real kBendingYieldEnergy =
+      0.5_r * kFlexuralStiffness[0] * kYieldCurvature * kYieldCurvature;
+  static constexpr real kTwistRate = 3_r;
+  static constexpr real kYieldTwistRate = 1.5_r;
+  static constexpr real kTorsionYieldEnergy =
+      0.5_r * kTorsionalStiffness * kYieldTwistRate * kYieldTwistRate;
+  static constexpr real kDt = 1_r;
+  static constexpr real kCantileverFraction = 0.5_r;
+  static constexpr real kCantileverDt = 0.1_r;
+
+  Actor* _actor = nullptr;
+
+  void SetUp() override {
+    test::MochiSceneTestBase::SetUp();
+    _scene->SetGravity(Real3{});
+    SolverParams params = _scene->GetSolverParams();
+    params.nonLinearSolver.absTol = 1e-8_r;
+    _scene->SetSolverParams(params, ErrorAssert{});
+  }
+
+  static RodMaterialParams Material(
+      std::optional<real> bendingYieldEnergyDensity,
+      real bendingPostYieldStiffnessFraction,
+      std::optional<real> torsionYieldEnergyDensity,
+      real torsionPostYieldStiffnessFraction) {
+    RodMaterialParams material;
+    material.linearDensity = 0.1_r;
+    material.linearRotationalInertia = 1e-4_r;
+    material.axialStiffness = 1e3_r;
+    material.flexuralStiffness = kFlexuralStiffness;
+    material.torsionalStiffness = kTorsionalStiffness;
+    material.bendingYieldEnergyDensity = bendingYieldEnergyDensity;
+    material.bendingPostYieldStiffnessFraction = bendingPostYieldStiffnessFraction;
+    material.torsionYieldEnergyDensity = torsionYieldEnergyDensity;
+    material.torsionPostYieldStiffnessFraction = torsionPostYieldStiffnessFraction;
+    return material;
+  }
+
+  // A material with the default post-yield stiffness fractions.
+  static RodMaterialParams Material(
+      std::optional<real> bendingYieldEnergyDensity,
+      std::optional<real> torsionYieldEnergyDensity) {
+    RodMaterialParams const defaults;
+    return Material(
+        bendingYieldEnergyDensity,
+        defaults.bendingPostYieldStiffnessFraction,
+        torsionYieldEnergyDensity,
+        defaults.torsionPostYieldStiffnessFraction);
+  }
+
+  Actor* CreateRod(RodMaterialParams const& material, int numNodes = kNumNodes) {
+    DynamicArray<Real3> nodes;
+    for (int i = 0; i < numNodes; ++i) {
+      nodes.push_back(Real3{kEdgeLength * StaticCast<real>(i), 0_r, 0_r});
+    }
+    ShapeHandle const shape = CreatePolylineShape(
+        _scene->GetContext(),
+        nodes,
+        DynamicArray<Real3>(numNodes - 1, Real3{0_r, 0_r, 1_r}),
+        /*isClosedLoop=*/false,
+        ErrorAssert{});
+    RodActorParams params;
+    params.shape = shape;
+    params.material = material;
+    params.hasGravity = false;
+    _actor = _scene->CreateRodActor(params, ErrorAssert{});
+    return _actor;
+  }
+
+  // Bends the rod with the curvature @p curvature in the xy-plane and twists it at the rate
+  // @p twistRate, without stretching, and rigidly rotates it about z by @p rotation and translates
+  // it by @p translation.
+  static void Deform(
+      Actor* actor,
+      real curvature,
+      real twistRate,
+      real rotation = 0_r,
+      Real3 const& translation = {}) {
+    int const numNodes = actor->GetNumDofs() / fem::kNumRodFields;
+    real const turn = 2_r * ATan(0.5_r * curvature * kEdgeLength);
+    real const relativeTwist = 2_r * ATan(0.5_r * twistRate * kEdgeLength);
+    DynamicArray<real> displacements(3 * numNodes);
+    DynamicArray<real> frameAxes(3 * (numNodes - 1));
+    Real3 position{};
+    real heading = rotation;
+    for (int i = 0; i < numNodes; ++i) {
+      Real3 const deformed = position + translation;
+      for (int d = 0; d < 3; ++d) {
+        displacements[3 * i + d] = deformed[d] - (d == 0 ? kEdgeLength * StaticCast<real>(i) : 0_r);
+      }
+      if (i + 1 < numNodes) {
+        if (i > 0) {
+          heading += turn;
+        }
+        Real3 const tangent{Cos(heading), Sin(heading), 0_r};
+        // The frame axis z, rotated about the tangent by the twist angle of the element.
+        real const twist = relativeTwist * StaticCast<real>(i);
+        Real3 const axis =
+            Cos(twist) * Real3{0_r, 0_r, 1_r} + Sin(twist) * Cross(tangent, Real3{0_r, 0_r, 1_r});
+        for (int d = 0; d < 3; ++d) {
+          frameAxes[3 * i + d] = axis[d];
+        }
+        position += kEdgeLength * tangent;
+      }
+    }
+    actor->SetRodPose(displacements, frameAxes, ErrorAssert{});
+  }
+
+  // The displacements of the bend/twist stencil @p stencil of @p actor.
+  [[nodiscard]] fem::BatchRodVector<1> GatherStencilDisplacements(Actor* actor, int stencil) const {
+    auto const& reg = GetRegistry();
+    entt::entity const e = GetEntity(actor);
+    fem::BatchRodVector<1> disp;
+    fem::GatherBatchElementVector<1, fem::RodStencilElement, fem::kNumRodFields>(
+        ecs::Get<CLocal2GlobalMap const>(reg, e).GetPaddedGlobalIndices(),
+        NdArray<int, 1>{stencil},
+        ecs::Get<CRodPose<TimeStep::Current> const>(reg, e).value.displacements.GetConstSpan(),
+        disp);
+    return disp;
+  }
+
+  // Strain densities (κ₁, κ₂, τ) of each bend/twist stencil of @p actor, as the kernels evaluate
+  // them.
+  [[nodiscard]] DynamicArray<Real3> MeasureStrains(Actor* actor) const {
+    auto const& reg = GetRegistry();
+    entt::entity const e = GetEntity(actor);
+    auto const& mesh = ecs::Get<CPolylineMesh const>(reg, e);
+    auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e).value;
+    Span<int const> const l2g = ecs::Get<CLocal2GlobalMap const>(reg, e).GetPaddedGlobalIndices();
+    int const numStencils = mesh.isClosedLoop ? isize(mesh.nodes) : isize(mesh.nodes) - 2;
+    DynamicArray<Real3> strains;
+    for (int i = 0; i < numStencils; ++i) {
+      NdArray<int, 1> const elementIndices{i};
+      auto const s = fem::ComputeRodBendTwistStrains<1>(
+          mesh.nodes,
+          MakeConstSpan(pose.frameAxes),
+          ecs::Get<CReferenceElementFrameAxes const>(reg, e).axes,
+          GatherStencilDisplacements(actor, i),
+          elementIndices,
+          l2g);
+      strains.push_back(Real3{s.bending[0][0], s.bending[1][0], s.torsion[0][0]});
+    }
+    return strains;
+  }
+
+  // Largest relative change of an edge length.
+  [[nodiscard]] static real MeasureMaxAxialStrain(Actor* actor) {
+    auto const pose = test::GetRodPose(*actor);
+    auto const displacements = Unflatten<Real3 const>(MakeConstSpan(pose.displacements));
+    real maxStrain = 0_r;
+    for (int i = 0; i + 1 < isize(displacements); ++i) {
+      Real3 const edge = Real3{kEdgeLength, 0_r, 0_r} + displacements[i + 1] - displacements[i];
+      maxStrain = Max(maxStrain, Abs(Norm(edge) / kEdgeLength - 1_r));
+    }
+    return maxStrain;
+  }
+
+  [[nodiscard]] CRodPlasticState const& GetPlasticState(Actor* actor) const {
+    return ecs::Get<CRodPlasticState const>(GetRegistry(), GetEntity(actor));
+  }
+
+  void Step(int numSteps, real dt = kDt) {
+    for (int i = 0; i < numSteps; ++i) {
+      _scene->Step(dt);
+    }
+  }
+
+  // Advances a copy of the plastic state of @p actor as the next step start would, at @p pose.
+  void AdvanceCopy(Actor* actor, CRodPose<TimeStep::Current> const& pose, CRodPlasticState& out)
+      const {
+    auto const& reg = GetRegistry();
+    entt::entity const e = GetEntity(actor);
+    CopyRodPlasticState(GetPlasticState(actor), out);
+    rod::AdvanceRodPlasticity(
+        ecs::Included<TagRodActor>{},
+        ecs::Get<CLocal2GlobalMap const>(reg, e),
+        ecs::Get<CPolylineMesh const>(reg, e),
+        ecs::Get<CReferenceElementFrameAxes const>(reg, e),
+        ecs::Get<CRodMaterialParams const>(reg, e),
+        pose,
+        out);
+  }
+
+  // Bend the three-node rod by moving its middle node and twist it by spinning its second
+  // element. Both modes first yield during the solve.
+  void LoadPastYield(Actor* rod, CRodPlasticState& returned) {
+    auto params = _scene->GetSolverParams();
+    params.integrationMethod = IntegrationMethod::BackwardEuler;
+    params.nonLinearSolver.relTol = 1e-3_r;
+    _scene->SetSolverParams(params, test::ExpectOK{});
+    real constexpr kLoadingDt = 1e-3_r;
+    DynamicArray<real> velocity(rod->GetNumDofs(), 0_r);
+    velocity[fem::kNumRodFields + 1] = 0.5_r * kBentCurvature * Sqr(kEdgeLength) / kLoadingDt;
+    velocity[fem::kNumRodFields + fem::kRodThetaDofOffset] = kTwistRate * kEdgeLength / kLoadingDt;
+    rod->SetNodeVelocitiesLocal(velocity, test::ExpectOK{});
+    Step(1, kLoadingDt);
+    ASSERT_NE(ConvergenceStatus::Diverged, rod->GetConvergenceStatus());
+    ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+    auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(GetRegistry(), GetEntity(rod));
+    AdvanceCopy(rod, pose, returned);
+    ASSERT_GT(returned.accumulatedPlasticCurvature[1], 0_r);
+    ASSERT_GT(returned.accumulatedPlasticTwist[1], 0_r);
+  }
+
+  // A cantilever, clamped at its first element, loaded at its free end by a transverse force and a
+  // torque beyond both yield moments, with bending and torsion plasticity. A post-yield stiffness
+  // fraction of 0.5 keeps the yielded curvatures moderate.
+  Actor* CreateLoadedCantilever() {
+    Actor* rod = CreateRod(Material(
+        kBendingYieldEnergy, kCantileverFraction, kTorsionYieldEnergy, kCantileverFraction));
+    rod->SetRecenteringParams({.useRecentering = false}, ErrorAssert{});
+    for (int node : {0, 1}) {
+      DeformableNodePositionConstraintParams pin;
+      pin.actor = rod->GetHandle();
+      pin.nodeIndex = node;
+      pin.position = Real3{kEdgeLength * StaticCast<real>(node), 0_r, 0_r};
+      pin.stiffness = 1e4_r;
+      _scene->CreateDeformableNodePositionConstraint(pin, ErrorAssert{});
+    }
+    RodElementRotationConstraintParams clamp;
+    clamp.actor = rod->GetHandle();
+    clamp.elementIndex = 0;
+    clamp.stiffness = 1e2_r;
+    _scene->CreateRodElementRotationConstraint(clamp, ErrorAssert{});
+    // The clamp moments 1.5·Y exceed the yield moments Y = EI₁·k_y and GJ·t_y.
+    real const length = kEdgeLength * StaticCast<real>(kNumNodes - 1);
+    std::array<int, 2> const dofs = {
+        fem::kNumRodFields * (kNumNodes - 1) + 1,
+        fem::kNumRodFields * (kNumNodes - 2) + fem::kRodThetaDofOffset};
+    std::array<real, 2> const forces = {
+        1.5_r * kFlexuralStiffness[0] * kYieldCurvature / length,
+        1.5_r * kTorsionalStiffness * kYieldTwistRate};
+    rod->SetExternalForcesOnDofs(dofs, forces, ErrorAssert{});
+    return rod;
+  }
+};
+
+} // namespace
+
+// Equal and opposite torques on two edges drive a small, resolved increment past yield. The
+// nearly elastic unloading tangent would miss most of the increment in four iterations.
+TEST_F(MochiRodPlasticityScene, TorqueDrivenLoadingJustPastYield) {
+  constexpr real kYield = 0.5_r;
+  constexpr real kIncrement = 1e-3_r * kYield;
+  constexpr real kTarget = kYield + kIncrement;
+  constexpr real kStep = 0.04_r;
+  auto const material = Material(std::nullopt, 0.5_r * kTorsionalStiffness * Sqr(kYield));
+  Actor* rod = CreateRod(material, 3);
+  Deform(rod, 0_r, kYield);
+  // Only torque is out of balance. Measure it in N·m, without scaling by the small inertia.
+  auto params = _scene->GetSolverParams();
+  params.integrationMethod = IntegrationMethod::BackwardEuler;
+  params.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
+  params.nonLinearSolver.maxIter = 4;
+  _scene->SetSolverParams(params, test::ExpectOK{});
+
+  // τ = 2 tan(θ/2)/L. Each edge rotates by half the change in relative angle θ, and
+  // the material torque pulls back to the angular DoF with the factor sec²(θ/2).
+  real const halfTurn = ATan(0.5_r * kEdgeLength * kTarget);
+  real const delta = halfTurn - ATan(0.5_r * kEdgeLength * kYield);
+  real const moment =
+      kTorsionalStiffness * (kYield + material.torsionPostYieldStiffnessFraction * kIncrement);
+  real const torque = moment * (1_r + Sqr(0.5_r * kEdgeLength * kTarget)) +
+      material.linearRotationalInertia * kEdgeLength * delta / Sqr(kStep);
+  std::array<int, 2> const dofs{
+      fem::kRodThetaDofOffset, fem::kNumRodFields + fem::kRodThetaDofOffset};
+  std::array<real, 2> const values{-torque, torque};
+  rod->SetExternalForcesOnDofs(dofs, values, test::ExpectOK{});
+  Step(1, kStep);
+  EXPECT_EQ(ConvergenceStatus::Converged, rod->GetConvergenceStatus());
+  EXPECT_NEAR(kTarget, MeasureStrains(rod)[0][2], 0.05_r * kIncrement);
+}
+
+// Released below the yield strain, or without plasticity, a bent or twisted rod springs back
+// straight, without plastic strain. Beyond it, it keeps the permanent set of the radial return,
+// all of it without hardening, and less with the default hardening. The other mode, and the edge
+// lengths, stay unstrained.
+TEST_F(MochiRodPlasticityScene, PermanentSetAfterRelease) {
+  real constexpr kTol = 0.01_r;
+  real const defaultFraction = RodMaterialParams{}.bendingPostYieldStiffnessFraction;
+  struct Case {
+    std::optional<real> yieldEnergyScale; // Relative to the yield energy of the test.
+    real postYieldStiffnessFraction;
+    real expectedSetFraction; // Of the strain beyond yield.
+  };
+  for (bool const twist : {false, true}) {
+    real const strain = twist ? kTwistRate : kBentCurvature;
+    real const yieldStrain = twist ? kYieldTwistRate : kYieldCurvature;
+    real const yieldEnergy = twist ? kTorsionYieldEnergy : kBendingYieldEnergy;
+    for (Case const& c :
+         {Case{
+              .yieldEnergyScale = std::nullopt,
+              .postYieldStiffnessFraction = defaultFraction,
+              .expectedSetFraction = 0_r},
+          Case{
+              .yieldEnergyScale = 16_r,
+              .postYieldStiffnessFraction = defaultFraction,
+              .expectedSetFraction = 0_r},
+          Case{
+              .yieldEnergyScale = 1_r,
+              .postYieldStiffnessFraction = 0_r,
+              .expectedSetFraction = 1_r},
+          Case{
+              .yieldEnergyScale = 1_r,
+              .postYieldStiffnessFraction = defaultFraction,
+              .expectedSetFraction = 1_r - defaultFraction}}) {
+      SCOPED_TRACE(twist);
+      SCOPED_TRACE(c.yieldEnergyScale.value_or(-1_r));
+      SCOPED_TRACE(c.postYieldStiffnessFraction);
+      std::optional<real> const yield =
+          c.yieldEnergyScale ? std::optional{*c.yieldEnergyScale * yieldEnergy} : std::nullopt;
+      Actor* rod = CreateRod(
+          twist ? Material(std::nullopt, defaultFraction, yield, c.postYieldStiffnessFraction)
+                : Material(yield, c.postYieldStiffnessFraction, std::nullopt, defaultFraction));
+      Deform(rod, twist ? 0_r : kBentCurvature, twist ? kTwistRate : 0_r);
+      for (Real3 const& s : MeasureStrains(rod)) {
+        EXPECT_NEAR(strain, s[twist ? 2 : 0], 1e-4_r * strain);
+      }
+      Step(10);
+      real const expected = c.expectedSetFraction * (strain - yieldStrain);
+      for (Real3 const& s : MeasureStrains(rod)) {
+        EXPECT_NEAR(expected, s[twist ? 2 : 0], kTol * strain);
+        EXPECT_NEAR(0_r, s[twist ? 0 : 2], kTol * strain);
+        EXPECT_NEAR(0_r, s[1], kTol * strain);
+      }
+      EXPECT_LT(MeasureMaxAxialStrain(rod), 1e-4_r);
+      if (yield && c.expectedSetFraction == 0_r) {
+        ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+      }
+      _scene->DestroyActor(rod);
+    }
+  }
+}
+
+// With both modes plastic and an isotropic flexural stiffness, bending and twisting together
+// leaves each mode its own permanent set.
+TEST_F(MochiRodPlasticityScene, CombinedBendAndTwistKeepIndependentSets) {
+  real const fraction = RodMaterialParams{}.bendingPostYieldStiffnessFraction;
+  RodMaterialParams material = Material(kBendingYieldEnergy, kTorsionYieldEnergy);
+  material.flexuralStiffness = {kFlexuralStiffness[0], kFlexuralStiffness[0]};
+  Actor* rod = CreateRod(material);
+  Deform(rod, kBentCurvature, kTwistRate);
+  Step(10);
+  for (Real3 const& s : MeasureStrains(rod)) {
+    EXPECT_NEAR(
+        (1_r - fraction) * (kBentCurvature - kYieldCurvature),
+        Norm(Real2{s[0], s[1]}),
+        0.02_r * kBentCurvature);
+    EXPECT_NEAR((1_r - fraction) * (kTwistRate - kYieldTwistRate), s[2], 0.02_r * kTwistRate);
+  }
+  EXPECT_LT(MeasureMaxAxialStrain(rod), 1e-4_r);
+}
+
+// Axial stretch does not yield: a stretched, plastic rod springs back to its length without plastic
+// strain.
+TEST_F(MochiRodPlasticityScene, AxialStretchStaysElastic) {
+  Actor* rod = CreateRod(Material(kBendingYieldEnergy, kTorsionYieldEnergy));
+  auto pose = test::GetRodPose(*rod);
+  for (int i = 0; i < kNumNodes; ++i) {
+    pose.displacements[3 * i] = 0.1_r * kEdgeLength * StaticCast<real>(i);
+  }
+  rod->SetRodPose(pose.displacements, pose.elementFrameAxes, ErrorAssert{});
+  EXPECT_NEAR(0.1_r, MeasureMaxAxialStrain(rod), 1e-5_r);
+  Step(10);
+  EXPECT_LT(MeasureMaxAxialStrain(rod), 1e-5_r);
+  ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+}
+
+// The plastic state is material-local: a rigidly rotated and translated deformed pose, which the
+// step start recenters, reaches the same plastic state.
+TEST_F(MochiRodPlasticityScene, RigidMotionKeepsPlasticState) {
+  RodMaterialParams const material = Material(kBendingYieldEnergy, kTorsionYieldEnergy);
+  Actor* reference = CreateRod(material);
+  Actor* moved = CreateRod(material);
+  Deform(reference, kBentCurvature, kTwistRate);
+  Deform(moved, kBentCurvature, kTwistRate, /*rotation*/ 1_r, Real3{30_r, -20_r, 10_r});
+  Step(1);
+  CRodPlasticState const& expected = GetPlasticState(reference);
+  CRodPlasticState const& actual = GetPlasticState(moved);
+  ASSERT_GT(expected.accumulatedPlasticCurvature[1], 0_r);
+  ASSERT_GT(expected.accumulatedPlasticTwist[1], 0_r);
+  real constexpr kTol = 1e-4_r;
+  for (int i = 0; i < kNumNodes; ++i) {
+    for (int c = 0; c < 2; ++c) {
+      EXPECT_NEAR(
+          expected.plasticCurvature[i][c], actual.plasticCurvature[i][c], kTol * kBentCurvature);
+    }
+    EXPECT_NEAR(expected.plasticTwist[i], actual.plasticTwist[i], kTol * kTwistRate);
+  }
+}
+
+// Every integration method advances the plastic state once per step, at its start, from the end of
+// the last step: it is the return of the plastic state that the last step used. For DIRK23, whose
+// last stage is not the end of the step, a return from the last stage would differ.
+TEST_F(MochiRodPlasticityScene, AdvancesFromTheEndOfEachStep) {
+  for (int m = 0; m < static_cast<int>(IntegrationMethod::Count); ++m) {
+    auto const method = static_cast<IntegrationMethod>(m);
+    SCOPED_TRACE(static_cast<int>(method));
+    test::SetSceneIntegrationMethod(_scene, method);
+    Actor* rod = CreateLoadedCantilever();
+    auto const& reg = GetRegistry();
+    entt::entity const e = GetEntity(rod);
+    real maxStageDifference = 0_r;
+    for (int step = 0; step < 10; ++step) {
+      CRodPlasticState expected;
+      AdvanceCopy(rod, ecs::Get<CRodPose<TimeStep::Current> const>(reg, e), expected);
+      auto const& intPoses = ecs::Get<CIntegrationRodPoses const>(reg, e);
+      if (step > 0 && !intPoses.stages.empty()) {
+        CRodPlasticState fromLastStage;
+        AdvanceCopy(rod, CRodPose<TimeStep::Current>(intPoses.stages.back().value), fromLastStage);
+        for (int i = 0; i < kNumNodes; ++i) {
+          maxStageDifference =
+              Max(maxStageDifference,
+                  Abs(fromLastStage.accumulatedPlasticCurvature[i] -
+                      expected.accumulatedPlasticCurvature[i]));
+        }
+      }
+      Step(1, kCantileverDt);
+      ASSERT_NE(ConvergenceStatus::Diverged, rod->GetConvergenceStatus());
+      expected.hasPendingReturn = true;
+      ExpectEqualRodPlasticStates(expected, GetPlasticState(rod));
+    }
+    EXPECT_GT(GetPlasticState(rod).accumulatedPlasticCurvature[1], 0_r);
+    EXPECT_GT(GetPlasticState(rod).accumulatedPlasticTwist[1], 0_r);
+    if (method == IntegrationMethod::DIRK23) {
+      EXPECT_GT(maxStageDifference, 1e-3_r * kYieldCurvature);
+    }
+    _scene->DestroyActor(rod);
+  }
+}
+
+// Capture and restore reproduce the trajectory, which depends on the plastic state.
+TEST_F(MochiRodPlasticityScene, CaptureRestoreReproducesPlasticState) {
+  Actor* rod = CreateLoadedCantilever();
+  Step(3, kCantileverDt);
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  CRodPlasticState captured;
+  CopyRodPlasticState(GetPlasticState(rod), captured);
+  Step(3, kCantileverDt);
+  auto const pose = test::GetRodPose(*rod);
+  CRodPlasticState plastic;
+  CopyRodPlasticState(GetPlasticState(rod), plastic);
+  auto const total = [](CRodPlasticState const& state) {
+    return HSum(MakeConstSpan(state.accumulatedPlasticCurvature)) +
+        HSum(MakeConstSpan(state.accumulatedPlasticTwist));
+  };
+  ASSERT_GT(total(plastic), total(captured));
+
+  _scene->RestoreState(state, /*releaseImmediately*/ true, test::ExpectOK{});
+  ExpectEqualRodPlasticStates(captured, GetPlasticState(rod));
+  Step(3, kCantileverDt);
+  EXPECT_SPAN_EQ(pose.displacements, test::GetRodPose(*rod).displacements);
+  ExpectEqualRodPlasticStates(plastic, GetPlasticState(rod));
+}
+
+// A solve-free assembly (UpdateQueries) keeps the plastic state that the last step used, and
+// reproduces its constraint forces.
+TEST_F(MochiRodPlasticityScene, SolveFreeAssemblyKeepsPlasticState) {
+  Actor* rod = CreateRod(Material(kBendingYieldEnergy, kTorsionYieldEnergy), 3);
+  RodElementRotationConstraintParams params;
+  params.actor = rod->GetHandle();
+  params.elementIndex = 1;
+  params.stiffness = 1e-3_r;
+  Constraint* constraint = _scene->CreateRodElementRotationConstraint(params, ErrorAssert{});
+  constraint->RegisterQuery(QueryType::ConstraintForce, test::ExpectOK{});
+  CRodPlasticState returned;
+  LoadPastYield(rod, returned);
+  auto const force = constraint->GetForce(test::ExpectOK{});
+  DynamicArray<real> const stepForce(force.begin(), force.end());
+  CRodPlasticState before;
+  CopyRodPlasticState(GetPlasticState(rod), before);
+
+  // UpdateQueries restores the scene after assembly, so inspect the single island before then.
+  CRodPlasticState duringAssembly;
+  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](entt::entity, auto) {
+    CopyRodPlasticState(GetPlasticState(rod), duringAssembly);
+  });
+  MOCHI_DEFER(island::SetTestCallback_AssembledResidual(GetRegistry(), {}));
+  _scene->UpdateQueries(test::ExpectOK{});
+  ExpectEqualRodPlasticStates(before, duringAssembly);
+  ExpectEqualRodPlasticStates(before, GetPlasticState(rod));
+  EXPECT_TRUE(
+      test::NearEqualSpan(
+          MakeConstSpan(stepForce), constraint->GetForce(test::ExpectOK{}), 1e-5_r));
+}
+
+TEST_F(MochiRodPlasticityScene, PoseEditsCommitOnlyTheSolvedEndpoint) {
+  Actor* rod = CreateRod(Material(kBendingYieldEnergy, 0.5_r, kTorsionYieldEnergy, 0.5_r), 3);
+  CRodPlasticState returned;
+  LoadPastYield(rod, returned);
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  rod->SetZeroDisplacementsAndVelocities(test::ExpectOK{});
+  ExpectZeroRodPlasticState(GetPlasticState(rod));
+  _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
+  ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+
+  rod->SetRootTransform(GetRodTransformTestCases().back().worldFromLocal, test::ExpectOK{});
+  DynamicArray<real> const zero(rod->GetNumDofs(), 0_r);
+  rod->SetNodeVelocitiesLocal(zero, test::ExpectOK{});
+  auto pose = test::GetRodPose(*rod);
+  rod->SetRodPose({}, pose.elementFrameAxes, test::ExpectNotOK{});
+  ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+  pose.elementFrameAxes[0] = kInf;
+  rod->SetRodPose(pose.displacements, pose.elementFrameAxes, test::ExpectNotOK{});
+  ExpectZeroRodPlasticState(GetPlasticState(rod), /*hasPendingReturn=*/true);
+
+  Deform(rod, 0_r, 0_r);
+  returned.hasPendingReturn = false;
+  ExpectEqualRodPlasticStates(returned, GetPlasticState(rod));
+  // Neither unsolved excursion belongs to the loading path.
+  Deform(rod, kBentCurvature, -kTwistRate);
+  Deform(rod, -kBentCurvature, kTwistRate);
+  Deform(rod, 0_r, 0_r);
+  ExpectEqualRodPlasticStates(returned, GetPlasticState(rod));
+  Step(1);
+  returned.hasPendingReturn = true;
+  ExpectEqualRodPlasticStates(returned, GetPlasticState(rod));
+}
+
+// A released rod set straight is within the grown yield surface, so it springs back to its
+// permanent set. An explicit reset instead restores the stress-free reference configuration.
+TEST_F(MochiRodPlasticityScene, PoseEditsAndResets) {
+  real const fraction = RodMaterialParams{}.bendingPostYieldStiffnessFraction;
+  // With an isotropic flexural stiffness, the twist does not change the bending yield.
+  RodMaterialParams material = Material(kBendingYieldEnergy, kTorsionYieldEnergy);
+  material.flexuralStiffness = {kFlexuralStiffness[0], kFlexuralStiffness[0]};
+  Actor* rod = CreateRod(material);
+  real const bendingSet = (1_r - fraction) * (kBentCurvature - kYieldCurvature);
+  real const twistSet = (1_r - fraction) * (kTwistRate - kYieldTwistRate);
+  auto const expectStrains = [&](real curvature, real twistRate) {
+    for (Real3 const& s : MeasureStrains(rod)) {
+      EXPECT_NEAR(curvature, Norm(Real2{s[0], s[1]}), 0.02_r * kBentCurvature);
+      EXPECT_NEAR(twistRate, s[2], 0.02_r * kTwistRate);
+    }
+  };
+
+  Deform(rod, kBentCurvature, kTwistRate);
+  Step(10);
+  expectStrains(bendingSet, twistSet);
+  CRodPlasticState released;
+  CopyRodPlasticState(GetPlasticState(rod), released);
+
+  Deform(rod, 0_r, 0_r);
+  released.hasPendingReturn = false;
+  ExpectEqualRodPlasticStates(released, GetPlasticState(rod));
+  Step(10);
+  released.hasPendingReturn = true;
+  ExpectEqualRodPlasticStates(released, GetPlasticState(rod));
+  expectStrains(bendingSet, twistSet);
+
+  rod->SetZeroDisplacementsAndVelocities(test::ExpectOK{});
+  ExpectZeroRodPlasticState(GetPlasticState(rod));
+  Step(2);
+  expectStrains(0_r, 0_r);
+}
+
+TEST_F(MochiRodPlasticityScene, DivergedStepRestoresReferenceState) {
+  real constexpr kStepDt = 0.01_r;
+  auto const& reg = GetRegistry();
+  TransformRT const root = GetRodTransformTestCases().back().worldFromLocal;
+  for (auto const method :
+       {IntegrationMethod::BackwardEuler,
+        IntegrationMethod::SymplecticDIRK12,
+        IntegrationMethod::DIRK23,
+        IntegrationMethod::DIRK22,
+        IntegrationMethod::BDF2}) {
+    SCOPED_TRACE(static_cast<int>(method));
+    test::SetSceneIntegrationMethod(_scene, method);
+    Actor* rod = CreateRod(Material(kBendingYieldEnergy, kTorsionYieldEnergy));
+    rod->SetRecenteringParams({.useRecentering = false}, test::ExpectOK{});
+    rod->SetRootTransform(root, test::ExpectOK{});
+    auto const rest = test::GetRodPose(*rod);
+    DynamicArray<real> const zero(rod->GetNumDofs(), 0_r);
+    auto const e = GetEntity(rod);
+    auto const& poses = ecs::Get<CIntegrationRodPoses const>(reg, e);
+    auto const& velocities =
+        ecs::Get<CIntegrationVelocitySlices<DisplacementLayer::Default> const>(reg, e);
+    Deform(rod, kBentCurvature, kTwistRate);
+    Step(2, kStepDt);
+    ASSERT_GT(GetPlasticState(rod).accumulatedPlasticCurvature[1], 0_r);
+    ASSERT_GT(GetPlasticState(rod).accumulatedPlasticTwist[1], 0_r);
+    ASSERT_FALSE(std::ranges::equal(zero, rod->GetNodeVelocitiesLocal(test::ExpectOK{})));
+    if (method == IntegrationMethod::BDF2) {
+      ASSERT_FALSE(poses.prevSteps.empty());
+      ASSERT_FALSE(velocities.prevSteps.empty());
+    }
+
+    SolverParams const params = _scene->GetSolverParams();
+    SolverParams divergingParams = params;
+    divergingParams.nonLinearSolver.absTol = 0_r;
+    divergingParams.nonLinearSolver.relTol = 0_r;
+    divergingParams.nonLinearSolver.relStepTol = 0_r;
+    divergingParams.nonLinearSolver.absDivTol = 1e-30_r;
+    _scene->SetSolverParams(divergingParams, test::ExpectOK{});
+    {
+      test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+      Step(1, kStepDt);
+    }
+    ASSERT_EQ(ConvergenceStatus::Diverged, rod->GetConvergenceStatus());
+    EXPECT_EQ(root, rod->GetRootTransform());
+    EXPECT_SPAN_EQ(zero, test::GetDofValues(*rod));
+    EXPECT_SPAN_EQ(rest.elementFrameAxes, test::GetRodPose(*rod).elementFrameAxes);
+    EXPECT_SPAN_EQ(MakeConstSpan(zero), rod->GetNodeVelocitiesLocal(test::ExpectOK{}));
+    EXPECT_TRUE(poses.prevSteps.empty());
+    EXPECT_TRUE(velocities.prevSteps.empty());
+    ExpectZeroRodPlasticState(GetPlasticState(rod));
+
+    // A new pose after divergence still participates in the next step's return.
+    _scene->SetSolverParams(params, test::ExpectOK{});
+    Deform(rod, kBentCurvature, kTwistRate);
+    ExpectZeroRodPlasticState(GetPlasticState(rod));
+    Step(1, kStepDt);
+    EXPECT_GT(GetPlasticState(rod).accumulatedPlasticCurvature[1], 0_r);
+    EXPECT_GT(GetPlasticState(rod).accumulatedPlasticTwist[1], 0_r);
+    _scene->DestroyActor(rod);
+  }
+}
+
+// The batched advance matches the per-stencil return of each center node, for open rods and closed
+// loops whose stencil counts leave partial tail batches, and leaves the endpoints of an open rod
+// untouched.
+TEST_F(MochiRodPlasticityScene, AdvanceMatchesPerStencilReturn) {
+  int constexpr kOddNodes = 13;
+  static_assert(
+      (kOddNodes - 2) % kDefaultFemBatchSize != 0 && kOddNodes % kDefaultFemBatchSize != 0);
+  for (bool const isClosedLoop : {false, true}) {
+    SCOPED_TRACE(isClosedLoop);
+    DynamicArray<Real3> nodes;
+    DynamicArray<Real3> frameAxes;
+    for (int i = 0; i < kOddNodes; ++i) {
+      real const angle = 2_r * kPI * StaticCast<real>(i) / StaticCast<real>(kOddNodes);
+      nodes.push_back(
+          isClosedLoop ? Real3{0.3_r * Cos(angle), 0.3_r * Sin(angle), 0_r}
+                       : Real3{kEdgeLength * StaticCast<real>(i), 0_r, 0_r});
+    }
+    int const numElements = isClosedLoop ? kOddNodes : kOddNodes - 1;
+    for (int i = 0; i < numElements; ++i) {
+      frameAxes.push_back(Real3{0_r, 0_r, 1_r});
+    }
+    RodActorParams params;
+    params.shape =
+        CreatePolylineShape(_scene->GetContext(), nodes, frameAxes, isClosedLoop, ErrorAssert{});
+    params.material = Material(kBendingYieldEnergy, 0.2_r, kTorsionYieldEnergy, 0.3_r);
+    params.hasGravity = false;
+    Actor* rod = _scene->CreateRodActor(params, ErrorAssert{});
+    // Bend and twist the rod nonuniformly.
+    auto pose = test::GetRodPose(*rod);
+    for (int i = 0; i < kOddNodes; ++i) {
+      real const s = StaticCast<real>(i) / StaticCast<real>(kOddNodes);
+      pose.displacements[3 * i + 2] = 0.3_r * Sin(5_r * s);
+    }
+    DynamicArray<Real3> deformedNodes;
+    for (int i = 0; i < kOddNodes; ++i) {
+      deformedNodes.push_back(
+          nodes[i] + Unflatten<Real3 const>(MakeConstSpan(pose.displacements))[i]);
+    }
+    for (int i = 0; i < numElements; ++i) {
+      Real3 const tangent = Normalize(deformedNodes[(i + 1) % kOddNodes] - deformedNodes[i]);
+      Real3 const normal = Normalize(Cross(tangent, Real3{0_r, 0_r, 1_r}));
+      real const twist = 0.4_r * StaticCast<real>(i * i % 5);
+      Real3 const axis = Cos(twist) * Cross(normal, tangent) + Sin(twist) * normal;
+      for (int d = 0; d < 3; ++d) {
+        pose.elementFrameAxes[3 * i + d] = axis[d];
+      }
+    }
+    rod->SetRodPose(pose.displacements, pose.elementFrameAxes, ErrorAssert{});
+
+    auto& reg = GetRegistry();
+    entt::entity const e = GetEntity(rod);
+    auto& state = ecs::Get<CRodPlasticState>(reg, e);
+    for (int i = 0; i < kOddNodes; ++i) {
+      state.plasticCurvature[i] = Real2{0.1_r * StaticCast<real>(i % 3), -0.2_r};
+      state.accumulatedPlasticCurvature[i] = 1e-3_r * StaticCast<real>(i);
+      state.plasticTwist[i] = -0.3_r + 0.05_r * StaticCast<real>(i);
+      state.accumulatedPlasticTwist[i] = 2e-3_r * StaticCast<real>(i);
+    }
+    CRodPlasticState before;
+    CopyRodPlasticState(state, before);
+    CRodPlasticState advanced;
+    AdvanceCopy(rod, ecs::Get<CRodPose<TimeStep::Current> const>(reg, e), advanced);
+
+    auto const& material = ecs::Get<CRodMaterialParams const>(reg, e);
+    auto const& pose0 = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e).value;
+    Span<int const> const l2g = ecs::Get<CLocal2GlobalMap const>(reg, e).GetPaddedGlobalIndices();
+    int const numStencils = isClosedLoop ? kOddNodes : kOddNodes - 2;
+    DynamicArray<bool> isCenter(kOddNodes, false);
+    int numYielded = 0;
+    for (int i = 0; i < numStencils; ++i) {
+      NdArray<int, 1> const elementIndices{i};
+      int const center = (i + 1) % kOddNodes;
+      isCenter[center] = true;
+      auto bending = fem::GatherRodPlasticity<1, 2>(
+          kBendingYieldEnergy,
+          0.2_r,
+          Flatten(MakeConstSpan(before.plasticCurvature)),
+          MakeConstSpan(before.accumulatedPlasticCurvature),
+          elementIndices,
+          l2g);
+      auto torsion = fem::GatherRodPlasticity<1, 1>(
+          kTorsionYieldEnergy,
+          0.3_r,
+          MakeConstSpan(before.plasticTwist),
+          MakeConstSpan(before.accumulatedPlasticTwist),
+          elementIndices,
+          l2g);
+      fem::ReturnRodPlasticity<1>(
+          nodes,
+          MakeConstSpan(pose0.frameAxes),
+          ecs::Get<CReferenceElementFrameAxes const>(reg, e).axes,
+          GatherStencilDisplacements(rod, i),
+          elementIndices,
+          l2g,
+          material.flexuralStiffness,
+          material.torsionalStiffness,
+          &bending,
+          &torsion);
+      real constexpr kTol = 1e-5_r;
+      for (int c = 0; c < 2; ++c) {
+        EXPECT_NEAR(bending.plasticStrain[c][0], advanced.plasticCurvature[center][c], kTol);
+      }
+      EXPECT_NEAR(
+          bending.accumulatedPlasticStrain[0], advanced.accumulatedPlasticCurvature[center], kTol);
+      EXPECT_NEAR(torsion.plasticStrain[0][0], advanced.plasticTwist[center], kTol);
+      EXPECT_NEAR(
+          torsion.accumulatedPlasticStrain[0], advanced.accumulatedPlasticTwist[center], kTol);
+      numYielded +=
+          advanced.accumulatedPlasticCurvature[center] > before.accumulatedPlasticCurvature[center];
+    }
+    EXPECT_GT(numYielded, 0);
+    for (int i = 0; i < kOddNodes; ++i) {
+      EXPECT_EQ(isClosedLoop || (i > 0 && i < kOddNodes - 1), isCenter[i]);
+      if (!isCenter[i]) {
+        EXPECT_EQ(before.plasticCurvature[i], advanced.plasticCurvature[i]);
+        EXPECT_EQ(before.accumulatedPlasticCurvature[i], advanced.accumulatedPlasticCurvature[i]);
+        EXPECT_EQ(before.plasticTwist[i], advanced.plasticTwist[i]);
+        EXPECT_EQ(before.accumulatedPlasticTwist[i], advanced.accumulatedPlasticTwist[i]);
+      }
+    }
+    _scene->DestroyActor(rod);
+  }
+}
+
+// Only rods with bending or torsion plasticity keep a plastic state, one entry per node of each
+// plastic mode, zero at creation.
+TEST_F(MochiRodPlasticityScene, PlasticStateComponent) {
+  for (bool const bending : {false, true}) {
+    for (bool const torsion : {false, true}) {
+      SCOPED_TRACE(bending);
+      SCOPED_TRACE(torsion);
+      Actor* rod = CreateRod(Material(
+          bending ? std::optional{kBendingYieldEnergy} : std::nullopt,
+          torsion ? std::optional{kTorsionYieldEnergy} : std::nullopt));
+      ASSERT_EQ(bending || torsion, ecs::Has<CRodPlasticState>(GetRegistry(), GetEntity(rod)));
+      if (bending || torsion) {
+        auto const& state = GetPlasticState(rod);
+        int const bendingCount = bending ? kNumNodes : 0;
+        int const torsionCount = torsion ? kNumNodes : 0;
+        EXPECT_EQ(bendingCount, isize(state.plasticCurvature));
+        EXPECT_EQ(bendingCount, isize(state.accumulatedPlasticCurvature));
+        EXPECT_EQ(torsionCount, isize(state.plasticTwist));
+        EXPECT_EQ(torsionCount, isize(state.accumulatedPlasticTwist));
+        ExpectZeroRodPlasticState(state);
+      }
+      _scene->DestroyActor(rod);
+    }
+  }
+}
+
+// Validation of the yield energy densities, post-yield stiffness fractions and the stiffnesses that
+// plasticity requires.
+TEST_F(MochiRodPlasticityScene, ValidatesPlasticityParams) {
+  auto const expectCreation = [&](RodMaterialParams const& material, bool ok) {
+    DynamicArray<Real3> nodes;
+    for (int i = 0; i < 4; ++i) {
+      nodes.push_back(Real3{kEdgeLength * StaticCast<real>(i), 0_r, 0_r});
+    }
+    RodActorParams params;
+    params.shape = CreatePolylineShape(
+        _scene->GetContext(),
+        nodes,
+        DynamicArray<Real3>(3, Real3{0_r, 0_r, 1_r}),
+        /*isClosedLoop=*/false,
+        ErrorAssert{});
+    params.material = material;
+    Error error;
+    Actor* rod = _scene->CreateRodActor(params, error);
+    EXPECT_EQ(ok, error.IsOK()) << error.GetDescription();
+    if (rod) {
+      _scene->DestroyActor(rod);
+    }
+  };
+  real const fraction = RodMaterialParams{}.bendingPostYieldStiffnessFraction;
+  real constexpr kNaN = std::numeric_limits<real>::quiet_NaN();
+  for (bool const bending : {false, true}) {
+    SCOPED_TRACE(bending);
+    auto const material = [&](std::optional<real> yield, real f) {
+      return bending ? Material(yield, f, std::nullopt, fraction)
+                     : Material(std::nullopt, fraction, yield, f);
+    };
+    expectCreation(material(1e-3_r, 0_r), true);
+    expectCreation(material(1e-3_r, 0.5_r), true);
+    for (real const invalid : {0_r, -1_r, kInf, kNaN}) {
+      expectCreation(material(invalid, fraction), false);
+    }
+    for (real const invalid : {-0.1_r, 1_r, kInf, kNaN}) {
+      expectCreation(material(1e-3_r, invalid), false);
+      // The fraction is validated even when the mode is elastic.
+      expectCreation(material(std::nullopt, invalid), false);
+    }
+    // Plasticity requires the stiffness of its mode, which elastic rods may set to zero.
+    RodMaterialParams zeroStiffness = material(1e-3_r, fraction);
+    if (bending) {
+      zeroStiffness.flexuralStiffness[1] = 0_r;
+    } else {
+      zeroStiffness.torsionalStiffness = 0_r;
+    }
+    expectCreation(zeroStiffness, false);
+    if (bending) {
+      zeroStiffness.bendingYieldEnergyDensity.reset();
+    } else {
+      zeroStiffness.torsionYieldEnergyDensity.reset();
+    }
+    expectCreation(zeroStiffness, true);
+  }
 }

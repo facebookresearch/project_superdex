@@ -42,12 +42,14 @@
 #include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/linear_algebra/utils/assembly.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/simd.h>
+#include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/vmatrix.h>
 
 #include <algorithm>
@@ -89,6 +91,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CReferenceElementFrameAxes>(reg);
   ecs::RegisterComponent<CReferenceNodeCurvatureBinormal>(reg);
   ecs::RegisterComponent<CRodMaterialParams>(reg);
+  ecs::RegisterComponent<CRodPlasticState>(reg);
   ecs::RegisterComponent<CRodExportParams>(reg);
   ecs::RegisterComponent<CIntegrationRodPoses>(reg);
   ecs::RegisterComponent<CRodPose<TimeStep::Current>>(reg);
@@ -293,6 +296,15 @@ void EntityPreStage(
       MakeConstSpan(mesh.nodes), intState, intPoses, stageStartPose);
 }
 
+static void ResetRodMotion(
+    CRodPose<TimeStep::Current>& pose,
+    CVelocitySlice<real, TimeStep::Current>& velocity,
+    CReferenceElementFrameAxes const& referenceAxes) {
+  pose.value.displacements.SetZero();
+  pose.value.frameAxes = referenceAxes.axes;
+  velocity.value.SetZero();
+}
+
 void EntityPostStage(
     ecs::Included<TagRodActor>,
     CConvergenceStatus const& convergence,
@@ -307,9 +319,7 @@ void EntityPostStage(
   currVel.value = (currPose.value.displacements - stageStartPose.value.displacements) *
       (1_r / intState.dtStage);
   if (convergence.stageStatus == ConvergenceStatus::Diverged) {
-    currPose.value.displacements.SetZero();
-    currVel.value.SetZero();
-    currPose.value.frameAxes = referenceAxes.axes;
+    ResetRodMotion(currPose, currVel, referenceAxes);
   }
   intPoses.stages[intState.currentStage].value = currPose.value;
   intVels.stages[intState.currentStage].value = currVel.value;
@@ -317,12 +327,27 @@ void EntityPostStage(
 
 void EntityPostLastStage(
     ecs::Included<TagRodActor>,
+    CConvergenceStatus const& convergence,
     CTimeIntegratorState const& intState,
     CPolylineMesh const& mesh,
     CRodPose<TimeStep::Current>& currPose,
     CVelocitySlice<real, TimeStep::Current>& currVel,
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
-    CIntegrationRodPoses& intPoses) {
+    CIntegrationRodPoses& intPoses,
+    CReferenceElementFrameAxes const& referenceAxes,
+    CRodPlasticState* plasticState) {
+  if (plasticState) {
+    // Recombining zeroed stages can reintroduce bend or twist from the step start. Don't
+    // turn that motion into permanent deformation, even via a subsequent multistep solve.
+    if (convergence.stepStatus == ConvergenceStatus::Diverged) {
+      ResetRodMotion(currPose, currVel, referenceAxes);
+      intPoses.prevSteps.clear();
+      intVels.prevSteps.clear();
+      plasticState->SetZero();
+      return;
+    }
+    plasticState->hasPendingReturn = true;
+  }
   mochi::integration::ApplyTimeIntegration<TimeTarget::StepEnd>(
       MakeConstSpan(mesh.nodes), intState, intPoses, currPose);
   mochi::integration::ApplyTimeIntegration<TimeTarget::StepEnd>(intState, intVels, currVel);
@@ -417,6 +442,10 @@ void SetPose(
           "SetRodPose: pose exceeds shape-creation tolerances (%s). Setting it as given.",
           diagnostic.GetDescription());
     }
+  }
+  auto const* state = ecs::TryGet<CRodPlasticState const>(reg, actor);
+  if (state && state->hasPendingReturn) {
+    ecs::InvokeOnEntity(&AdvanceRodPlasticity, reg, actor);
   }
   auto& pose = ecs::Get<CRodPose<TimeStep::Current>>(reg, actor).value;
   auto const poseDisplacements = Unflatten<Real4>(pose.displacements.GetSpan());
@@ -1140,6 +1169,10 @@ static void EmplaceRodActorContact(
   }
 }
 
+static bool IsValidPostYieldStiffnessFraction(real fraction) {
+  return IsFinite(fraction) && fraction >= 0_r && fraction < 1_r;
+}
+
 void mochi::InitRodActor(
     entt::registry& reg,
     entt::entity e,
@@ -1188,6 +1221,34 @@ void mochi::InitRodActor(
           params.material.axialCollapseBarrierScale < 0_r,
       error,
       "Axial collapse barrier scale must be non-negative and finite.");
+  if (auto const yieldEnergyDensity = params.material.bendingYieldEnergyDensity) {
+    MOCHI_ERROR_IF(
+        !IsFinite(*yieldEnergyDensity) || *yieldEnergyDensity <= 0_r,
+        error,
+        "Bending yield energy density must be positive and finite if set.");
+    MOCHI_ERROR_IF(
+        !(Min(params.material.flexuralStiffness) > 0_r),
+        error,
+        "Bending plasticity requires positive flexural stiffness components.");
+  }
+  MOCHI_ERROR_IF_NOT(
+      IsValidPostYieldStiffnessFraction(params.material.bendingPostYieldStiffnessFraction),
+      error,
+      "Bending post-yield stiffness fraction must be in [0, 1).");
+  if (auto const yieldEnergyDensity = params.material.torsionYieldEnergyDensity) {
+    MOCHI_ERROR_IF(
+        !IsFinite(*yieldEnergyDensity) || *yieldEnergyDensity <= 0_r,
+        error,
+        "Torsion yield energy density must be positive and finite if set.");
+    MOCHI_ERROR_IF(
+        !(params.material.torsionalStiffness > 0_r),
+        error,
+        "Torsion plasticity requires a positive torsional stiffness.");
+  }
+  MOCHI_ERROR_IF_NOT(
+      IsValidPostYieldStiffnessFraction(params.material.torsionPostYieldStiffnessFraction),
+      error,
+      "Torsion post-yield stiffness fraction must be in [0, 1).");
   ValidateContactParams(params.contact, error);
   MOCHI_ERROR_RETURN(error);
 
@@ -1389,6 +1450,11 @@ void mochi::InitRodActor(
 
   // Emplace the rod material parameters
   reg.emplace<CRodMaterialParams>(e, params.material);
+  bool const hasBendingPlasticity = params.material.bendingYieldEnergyDensity.has_value();
+  bool const hasTorsionPlasticity = params.material.torsionYieldEnergyDensity.has_value();
+  if (hasBendingPlasticity || hasTorsionPlasticity) {
+    reg.emplace<CRodPlasticState>(e).Resize(numNodes, hasBendingPlasticity, hasTorsionPlasticity);
+  }
 
   if (params.hasGravity) {
     reg.emplace<TagUseGravity>(e);
@@ -1448,6 +1514,142 @@ static void AddExternalForces(
   }
 }
 
+static RodPlasticity GetBendingPlasticity(
+    RodMaterialParams const& materialParams,
+    CRodPlasticState const* plasticState) {
+  if (!plasticState || !materialParams.bendingYieldEnergyDensity) {
+    return {};
+  }
+  return {
+      .yieldEnergyDensity = *materialParams.bendingYieldEnergyDensity,
+      .postYieldStiffnessFraction = materialParams.bendingPostYieldStiffnessFraction,
+      .plasticStrain = Flatten(MakeConstSpan(plasticState->plasticCurvature)),
+      .accumulatedPlasticStrain = MakeConstSpan(plasticState->accumulatedPlasticCurvature)};
+}
+
+static RodPlasticity GetTorsionPlasticity(
+    RodMaterialParams const& materialParams,
+    CRodPlasticState const* plasticState) {
+  if (!plasticState || !materialParams.torsionYieldEnergyDensity) {
+    return {};
+  }
+  return {
+      .yieldEnergyDensity = *materialParams.torsionYieldEnergyDensity,
+      .postYieldStiffnessFraction = materialParams.torsionPostYieldStiffnessFraction,
+      .plasticStrain = MakeConstSpan(plasticState->plasticTwist),
+      .accumulatedPlasticStrain = MakeConstSpan(plasticState->accumulatedPlasticTwist)};
+}
+
+// Gathers the plasticity of a batch of stencils into @p outBatch, and returns it, or null if
+// elastic.
+template <int kBatchSize, int kDim>
+[[nodiscard]] static fem::BatchRodPlasticity<kBatchSize, kDim>* GatherBatchRodPlasticity(
+    RodPlasticity const& plasticity,
+    NdArray<int, kBatchSize> const& elemIndices,
+    Span<int const> l2gFlat,
+    fem::BatchRodPlasticity<kBatchSize, kDim>& outBatch) {
+  if (!plasticity.IsPlastic()) {
+    return nullptr;
+  }
+  outBatch = fem::GatherRodPlasticity<kBatchSize, kDim>(
+      plasticity.yieldEnergyDensity,
+      plasticity.postYieldStiffnessFraction,
+      plasticity.plasticStrain,
+      plasticity.accumulatedPlasticStrain,
+      elemIndices,
+      l2gFlat);
+  return &outBatch;
+}
+
+// Scatters the plastic state of the valid stencils [begin, begin + count) of a batch to their
+// center nodes.
+template <int kBatchSize, int kDim>
+static void ScatterBatchRodPlasticity(
+    fem::BatchRodPlasticity<kBatchSize, kDim> const& batch,
+    Span<int const> l2gFlat,
+    int begin,
+    int count,
+    Span<real> outPlasticStrain,
+    Span<real> outAccumulatedPlasticStrain) {
+  for (int b = 0; b < count; ++b) {
+    int const node = fem::details::RodStencilNodeIndex(l2gFlat, begin + b, 1);
+    for (int c = 0; c < kDim; ++c) {
+      outPlasticStrain[kDim * node + c] = batch.plasticStrain[c][b];
+    }
+    outAccumulatedPlasticStrain[node] = batch.accumulatedPlasticStrain[b];
+  }
+}
+
+void AdvanceRodPlasticity(
+    ecs::Included<TagRodActor>,
+    CLocal2GlobalMap const& l2g,
+    CPolylineMesh const& mesh,
+    CReferenceElementFrameAxes const& referenceAxes,
+    CRodMaterialParams const& materialParams,
+    CRodPose<TimeStep::Current> const& currPose,
+    CRodPlasticState& inOutPlasticState) {
+  inOutPlasticState.hasPendingReturn = false;
+  RodPlasticity const bending = GetBendingPlasticity(materialParams, &inOutPlasticState);
+  RodPlasticity const torsion = GetTorsionPlasticity(materialParams, &inOutPlasticState);
+  // Stencil i starts at node i. Those of an open rod's last two nodes are incomplete.
+  int const numNodes = isize(mesh.nodes);
+  int const numStencils = mesh.isClosedLoop ? numNodes : numNodes - 2;
+  if ((!bending.IsPlastic() && !torsion.IsPlastic()) || numStencils <= 0) {
+    return;
+  }
+  MOCHI_PROFILE_SCOPE();
+  constexpr int kBatchSize = kDefaultFemBatchSize;
+  MOCHI_ASSERT_VERBOSE(l2g.HasPaddedIndices(), "Rod L2G maps must have padded indices.");
+  Span<int const> const indicesFlat = l2g.GetPaddedGlobalIndices();
+
+  // Each batch reads and writes only the center nodes of its own stencils.
+  int const numBatches = (numStencils + kBatchSize - 1) / kBatchSize;
+  constexpr int kMinBatchesPerTask = 32;
+  ParallelForN("AdvanceRodPlasticity", numBatches, kMinBatchesPerTask, [&](int batch) {
+    // Tail lanes repeat the last stencil, and are not written.
+    int const begin = batch * kBatchSize;
+    int const count = Min(kBatchSize, numStencils - begin);
+    NdArray<int, kBatchSize> elemIndices MOCHI_NO_INIT;
+    for (int b = 0; b < kBatchSize; ++b) {
+      elemIndices[b] = begin + Min(b, count - 1);
+    }
+    fem::BatchRodVector<kBatchSize> disp MOCHI_NO_INIT;
+    fem::GatherBatchElementVector<kBatchSize, fem::RodStencilElement, fem::kNumRodFields>(
+        indicesFlat, elemIndices, currPose.value.displacements.GetConstSpan(), disp);
+    fem::BatchRodBendingPlasticity<kBatchSize> bendingBatch MOCHI_NO_INIT;
+    fem::BatchRodTorsionPlasticity<kBatchSize> torsionBatch MOCHI_NO_INIT;
+    fem::ReturnRodPlasticity<kBatchSize>(
+        mesh.nodes,
+        MakeConstSpan(currPose.value.frameAxes),
+        referenceAxes.axes,
+        disp,
+        elemIndices,
+        indicesFlat,
+        materialParams.flexuralStiffness,
+        materialParams.torsionalStiffness,
+        GatherBatchRodPlasticity<kBatchSize>(bending, elemIndices, indicesFlat, bendingBatch),
+        GatherBatchRodPlasticity<kBatchSize>(torsion, elemIndices, indicesFlat, torsionBatch));
+    if (bending.IsPlastic()) {
+      ScatterBatchRodPlasticity<kBatchSize>(
+          bendingBatch,
+          indicesFlat,
+          begin,
+          count,
+          Flatten(MakeSpan(inOutPlasticState.plasticCurvature)),
+          MakeSpan(inOutPlasticState.accumulatedPlasticCurvature));
+    }
+    if (torsion.IsPlastic()) {
+      ScatterBatchRodPlasticity<kBatchSize>(
+          torsionBatch,
+          indicesFlat,
+          begin,
+          count,
+          MakeSpan(inOutPlasticState.plasticTwist),
+          MakeSpan(inOutPlasticState.accumulatedPlasticTwist));
+    }
+  });
+}
+
 [[nodiscard]] ElOpFnType<fem::RodStencilElement, fem::kNumRodFields> MakeBatchedBodyOp(
     Span<Real3 const> meshNodes,
     bool hasGravity,
@@ -1460,7 +1662,9 @@ static void AddExternalForces(
     Span<real const> stageStartDispl,
     Span<real const> stageStartVel,
     Span<Real3 const> stageStartFrameAxes,
-    real dtStage) {
+    real dtStage,
+    RodPlasticity const& bendingPlasticity,
+    RodPlasticity const& torsionPlasticity) {
   constexpr int kBatchSize = kDefaultFemBatchSize;
   constexpr int kStencilDofs = fem::kNumRodStencilDofs;
   real const dtfi2 = 1_r / Sqr(dtStage);
@@ -1581,6 +1785,8 @@ static void AddExternalForces(
         stageStartDispPtr);
 
     if (hasBendTwist) {
+      fem::BatchRodBendingPlasticity<kBatchSize> bendingBatch MOCHI_NO_INIT;
+      fem::BatchRodTorsionPlasticity<kBatchSize> torsionBatch MOCHI_NO_INIT;
       out |= fem::RodBendTwistStress<kBatchSize>(
           meshNodes,
           frameAxes,
@@ -1595,7 +1801,11 @@ static void AddExternalForces(
           materialParams.torsionalStiffness,
           stiffnessDampingFactor,
           stageStartDispPtr,
-          hasStiffnessDamping ? stageStartFrameAxes : Span<Real3 const>{});
+          hasStiffnessDamping ? stageStartFrameAxes : Span<Real3 const>{},
+          GatherBatchRodPlasticity<kBatchSize>(
+              bendingPlasticity, elemIndices, indicesFlat, bendingBatch),
+          GatherBatchRodPlasticity<kBatchSize>(
+              torsionPlasticity, elemIndices, indicesFlat, torsionBatch));
     }
 
     return out;
@@ -1619,6 +1829,7 @@ void AssembleBody(
     CRodPose<TimeStep::StageStart> const& stageStartPose,
     CVelocitySlice<real, TimeStep::StageStart> const& stageStartVel,
     CExternalForces const& externalForces,
+    CRodPlasticState const* plasticState,
     CActorSnle& outActorSnle,
     CNodalBasedStructure const& nbs) {
   MOCHI_PROFILE_SCOPE();
@@ -1660,7 +1871,9 @@ void AssembleBody(
         stageStartPose.value.displacements,
         stageStartVel.value,
         MakeConstSpan(stageStartPose.value.frameAxes),
-        intState.dtStage);
+        intState.dtStage,
+        GetBendingPlasticity(materialParams, plasticState),
+        GetTorsionPlasticity(materialParams, plasticState));
 
     AssembleObjResDRes<fem::RodStencilElement, fem::kNumRodFields>(
         l2g,

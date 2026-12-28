@@ -747,6 +747,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF_NOT(
         ecs::Has<TagRodActor>(reg, e), error, "SetRodPose is only supported for rod actors.");
     MOCHI_ERROR_RETURN(error);
+    ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
     rod::SetPose(reg, e, displacements, elementFrameAxes, error);
     MOCHI_ERROR_RETURN(error);
 
@@ -2026,6 +2027,10 @@ class ActorInterfaceImpl : public ActorInterface {
       ecs::Get<CRodPose<TimeStep::Previous>>(reg, e).value = currPose;
       ecs::Get<CVelocitySlice<real, TimeStep::Current>>(reg, e).value.SetZero();
       ecs::Get<CVelocitySlice<real, TimeStep::Previous>>(reg, e).value.SetZero();
+      // Rod plasticity returns to the stress-free reference configuration too.
+      if (auto* plasticState = ecs::TryGet<CRodPlasticState>(reg, e)) {
+        plasticState->SetZero();
+      }
     } else {
       auto* currDispl = ecs::TryGet<CDisplacementSlice<real, TimeStep::Current>>(reg, e);
       MOCHI_ERROR_IF(

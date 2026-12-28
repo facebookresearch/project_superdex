@@ -4652,8 +4652,8 @@ class ExportParams:
         Velocities are never exported.
 
     Note:
-        Even with the current pose, prefabs omit contact and joint friction preload
-        and shell plastic strain and hardening. Use
+        Even with the current pose, prefabs omit contact and joint friction preload,
+        and the plastic strain and hardening of shells and rods. Use
         :meth:`~superdex.physics.Scene.capture_state` or
         :meth:`~superdex.physics.Scene.capture_state_to_bytes` to resume a
         simulation with its history intact.

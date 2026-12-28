@@ -785,6 +785,10 @@ struct RodMaterialParams {
   real massDampingCoefficient = 0.0_r;
 
   /// @brief Stiffness-proportional damping coefficient. Must be non-negative.
+  ///
+  /// @note Damps only elastic strain, not plastic flow (see
+  ///   @ref mochi::RodMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity" and
+  ///   @ref mochi::RodMaterialParams::torsionYieldEnergyDensity "torsionYieldEnergyDensity").
   real stiffnessDampingCoefficient = 0.0_r;
 
   /// @brief Dimensionless scale of an optional barrier against axial collapse. Must be
@@ -797,6 +801,94 @@ struct RodMaterialParams {
   ///   and diverges as the rod collapses. Zero disables it, leaving the plain St. Venant-Kirchhoff
   ///   axial response.
   real axialCollapseBarrierScale = 0.001_r;
+
+  /// @brief [Experimental] Bending yield energy density [J/m = N]: the elastic bending energy per
+  ///   unit undeformed length at the onset of yield. Unset by default, for elastic bending. If set,
+  ///   it must be finite and positive, and both components of
+  ///   @ref mochi::RodMaterialParams::flexuralStiffness "flexuralStiffness" must be positive.
+  ///
+  /// @details If set, bending is plastic: it yields once its elastic bending energy per unit
+  ///   undeformed length reaches this value `W_y`, and then flows plastically, which leaves a
+  ///   permanent curvature after unloading. Beyond yield, bending keeps the fraction
+  ///   @ref mochi::RodMaterialParams::bendingPostYieldStiffnessFraction
+  ///   "bendingPostYieldStiffnessFraction" of its elastic stiffness along continued proportional
+  ///   bending (linear isotropic hardening). It is independent of torsional yield (see
+  ///   @ref mochi::RodMaterialParams::torsionYieldEnergyDensity "torsionYieldEnergyDensity"), and
+  ///   axial stretch does not yield.
+  ///
+  /// Each interior node keeps a plastic curvature `κₚ`, initially zero, in the cross-section's
+  ///   principal axes. The bending moment `M = K·(κ - κₚ)` of the curvature `κ`, with the flexural
+  ///   stiffnesses `K = diag(EI₁, EI₂)`, satisfies the yield criterion `½·Mᵀ·K⁻¹·M ≤ W`, an ellipse
+  ///   in moment space, with flow normal to it. The yield energy density `W` starts at `W_y` and
+  ///   grows with the accumulated plastic flow, so bending that is worked repeatedly yields at a
+  ///   higher moment (work hardening).
+  ///
+  /// @note `W_y = Y²/(2·EI)` for the moment `Y` at the onset of yield in pure bending about either
+  ///   principal axis. For a homogeneous isotropic rod of cross-sectional area `A`, Young's modulus
+  ///   `E` and uniaxial yield stress `σ_y`, matching the onset of yield at the surface gives
+  ///   `A·σ_y²/(8·E)` for an elliptical (including circular) section and `A·σ_y²/(6·E)` for a
+  ///   rectangular one. Otherwise, fit it to a bend-and-release test.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  std::optional<real> bendingYieldEnergyDensity;
+
+  /// @brief [Experimental] Fraction of the elastic bending stiffness that bending keeps along
+  ///   continued proportional bending beyond yield. Must be in [0, 1) even when
+  ///   @ref mochi::RodMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity" is
+  ///   unset, in which case it has no effect.
+  ///
+  /// @details Zero caps the material bending moment at yield, not the total generalized forces
+  ///   including damping. A positive value hardens bending isotropically: its yield surface grows
+  ///   with the accumulated plastic flow. Elastic unloading after proportional bending to a
+  ///   curvature `k` beyond the yield curvature `k_y` leaves the permanent curvature `(1 - φ)·(k -
+  ///   k_y)`, where `φ` is this value.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  real bendingPostYieldStiffnessFraction = 0.1_r;
+
+  /// @brief [Experimental] Torsional yield energy density [J/m = N]: the elastic torsion energy per
+  ///   unit undeformed length at the onset of yield. Unset by default, for elastic torsion. If set,
+  ///   it must be finite and positive, and
+  ///   @ref mochi::RodMaterialParams::torsionalStiffness "torsionalStiffness" must be positive.
+  ///
+  /// @details If set, torsion is plastic: it yields once its elastic torsion energy per unit
+  ///   undeformed length reaches this value `W_y`, and then flows plastically, which leaves a
+  ///   permanent twist after unloading. Beyond yield, torsion keeps the fraction
+  ///   @ref mochi::RodMaterialParams::torsionPostYieldStiffnessFraction
+  ///   "torsionPostYieldStiffnessFraction" of its elastic stiffness (linear isotropic hardening).
+  ///   It is independent of bending yield (see @ref
+  ///   mochi::RodMaterialParams::bendingYieldEnergyDensity "bendingYieldEnergyDensity").
+  ///
+  /// Each interior node keeps a plastic twist rate `τₚ`, initially zero. The torque `T = GJ·(τ -
+  ///   τₚ)` of the twist rate `τ`, with the torsional stiffness `GJ`, satisfies the yield criterion
+  ///   `½·T²/GJ ≤ W`. The yield energy density `W` starts at `W_y` and grows with the accumulated
+  ///   plastic flow.
+  ///
+  /// @note `W_y = Y²/(2·GJ)` for the torque `Y` at the onset of yield in pure torsion. For a
+  ///   homogeneous isotropic rod of circular cross section with polar moment of inertia `J`, outer
+  ///   radius `r` and von Mises uniaxial yield stress `σ_y`, `Y = σ_y·J/(√3·r)`. Otherwise, use a
+  ///   section solution, or fit it to a twist-and-release test.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  std::optional<real> torsionYieldEnergyDensity;
+
+  /// @brief [Experimental] Fraction of the elastic torsional stiffness that torsion keeps beyond
+  ///   yield. Must be in [0, 1) even when
+  ///   @ref mochi::RodMaterialParams::torsionYieldEnergyDensity "torsionYieldEnergyDensity" is
+  ///   unset, in which case it has no effect.
+  ///
+  /// @details Zero caps the material torque at yield, not the total generalized forces including
+  ///   damping. A positive value hardens torsion isotropically: its yield interval grows with the
+  ///   accumulated plastic flow. Elastic unloading after twisting to a twist rate `t` beyond the
+  ///   yield twist rate `t_y` leaves the permanent twist rate `(1 - φ)·(t - t_y)`, where `φ` is
+  ///   this value.
+  ///
+  /// @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  ///   your own risk.
+  real torsionPostYieldStiffnessFraction = 0.1_r;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(RodMaterialParams const&) const = default;

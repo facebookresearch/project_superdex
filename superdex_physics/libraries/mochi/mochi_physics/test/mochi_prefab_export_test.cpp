@@ -2507,6 +2507,10 @@ class PrefabExportRodTest : public MochiSceneTestBase {
     openParams.material.axialStiffness = 321_r;
     openParams.material.flexuralStiffness = {1e-3_r, 2e-3_r};
     openParams.material.axialCollapseBarrierScale = 0.25_r;
+    openParams.material.bendingYieldEnergyDensity = 1e-3_r;
+    openParams.material.bendingPostYieldStiffnessFraction = 0.25_r;
+    openParams.material.torsionYieldEnergyDensity = 2e-4_r;
+    openParams.material.torsionPostYieldStiffnessFraction = 0_r;
     openParams.colliderType = ColliderType::PointCloud;
     openParams.pointCloudCollider = {
         .radius = 0.02_r,

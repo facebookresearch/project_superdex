@@ -6339,7 +6339,13 @@ class RodMaterialParams:
     mass_damping_coefficient: float
     """Mass-proportional damping coefficient. Must be non-negative."""
     stiffness_damping_coefficient: float
-    """Stiffness-proportional damping coefficient. Must be non-negative."""
+    """Stiffness-proportional damping coefficient. Must be non-negative.
+
+    Note:
+        Damps only elastic strain, not plastic flow (see
+        :attr:`~superdex.physics.RodMaterialParams.bending_yield_energy_density` and
+        :attr:`~superdex.physics.RodMaterialParams.torsion_yield_energy_density`).
+    """
     axial_collapse_barrier_scale: float
     """Dimensionless scale of an optional barrier against axial collapse. Must be
     non-negative.
@@ -6351,6 +6357,106 @@ class RodMaterialParams:
     axial stretch of the centerline. It is active only under compression, adds no
     stiffness at rest, and diverges as the rod collapses. Zero disables it, leaving
     the plain St. Venant-Kirchhoff axial response.
+    """
+    bending_yield_energy_density: Optional[float]
+    """[Experimental] Bending yield energy density [J/m = N]: the elastic bending
+    energy per unit undeformed length at the onset of yield. Unset by default, for
+    elastic bending. If set, it must be finite and positive, and both components of
+    :attr:`~superdex.physics.RodMaterialParams.flexural_stiffness` must be positive.
+
+    If set, bending is plastic: it yields once its elastic bending energy per unit
+    undeformed length reaches this value ``W_y``, and then flows plastically, which
+    leaves a permanent curvature after unloading. Beyond yield, bending keeps the
+    fraction
+    :attr:`~superdex.physics.RodMaterialParams.bending_post_yield_stiffness_fraction`
+    of its elastic stiffness along continued proportional bending (linear isotropic
+    hardening). It is independent of torsional yield (see
+    :attr:`~superdex.physics.RodMaterialParams.torsion_yield_energy_density`), and
+    axial stretch does not yield.
+
+    Each interior node keeps a plastic curvature ``κₚ``, initially zero, in the
+    cross-section's principal axes. The bending moment ``M = K·(κ - κₚ)`` of the
+    curvature ``κ``, with the flexural stiffnesses ``K = diag(EI₁, EI₂)``, satisfies
+    the yield criterion ``½·Mᵀ·K⁻¹·M ≤ W``, an ellipse in moment space, with flow
+    normal to it. The yield energy density ``W`` starts at ``W_y`` and grows with
+    the accumulated plastic flow, so bending that is worked repeatedly yields at a
+    higher moment (work hardening).
+
+    Note:
+        ``W_y = Y²/(2·EI)`` for the moment ``Y`` at the onset of yield in pure
+        bending about either principal axis. For a homogeneous isotropic rod of
+        cross-sectional area ``A``, Young's modulus ``E`` and uniaxial yield stress
+        ``σ_y``, matching the onset of yield at the surface gives ``A·σ_y²/(8·E)``
+        for an elliptical (including circular) section and ``A·σ_y²/(6·E)`` for a
+        rectangular one. Otherwise, fit it to a bend-and-release test.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    bending_post_yield_stiffness_fraction: float
+    """[Experimental] Fraction of the elastic bending stiffness that bending keeps
+    along continued proportional bending beyond yield. Must be in [0, 1) even when
+    :attr:`~superdex.physics.RodMaterialParams.bending_yield_energy_density` is
+    unset, in which case it has no effect.
+
+    Zero caps the material bending moment at yield, not the total generalized forces
+    including damping. A positive value hardens bending isotropically: its yield
+    surface grows with the accumulated plastic flow. Elastic unloading after
+    proportional bending to a curvature ``k`` beyond the yield curvature ``k_y``
+    leaves the permanent curvature ``(1 - φ)·(k - k_y)``, where ``φ`` is this value.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    torsion_yield_energy_density: Optional[float]
+    """[Experimental] Torsional yield energy density [J/m = N]: the elastic torsion
+    energy per unit undeformed length at the onset of yield. Unset by default, for
+    elastic torsion. If set, it must be finite and positive, and
+    :attr:`~superdex.physics.RodMaterialParams.torsional_stiffness` must be
+    positive.
+
+    If set, torsion is plastic: it yields once its elastic torsion energy per unit
+    undeformed length reaches this value ``W_y``, and then flows plastically, which
+    leaves a permanent twist after unloading. Beyond yield, torsion keeps the
+    fraction
+    :attr:`~superdex.physics.RodMaterialParams.torsion_post_yield_stiffness_fraction`
+    of its elastic stiffness (linear isotropic hardening). It is independent of
+    bending yield (see
+    :attr:`~superdex.physics.RodMaterialParams.bending_yield_energy_density`).
+
+    Each interior node keeps a plastic twist rate ``τₚ``, initially zero. The torque
+    ``T = GJ·(τ - τₚ)`` of the twist rate ``τ``, with the torsional stiffness
+    ``GJ``, satisfies the yield criterion ``½·T²/GJ ≤ W``. The yield energy density
+    ``W`` starts at ``W_y`` and grows with the accumulated plastic flow.
+
+    Note:
+        ``W_y = Y²/(2·GJ)`` for the torque ``Y`` at the onset of yield in pure
+        torsion. For a homogeneous isotropic rod of circular cross section with
+        polar moment of inertia ``J``, outer radius ``r`` and von Mises uniaxial
+        yield stress ``σ_y``, ``Y = σ_y·J/(√3·r)``. Otherwise, use a section
+        solution, or fit it to a twist-and-release test.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    torsion_post_yield_stiffness_fraction: float
+    """[Experimental] Fraction of the elastic torsional stiffness that torsion keeps
+    beyond yield. Must be in [0, 1) even when
+    :attr:`~superdex.physics.RodMaterialParams.torsion_yield_energy_density` is
+    unset, in which case it has no effect.
+
+    Zero caps the material torque at yield, not the total generalized forces
+    including damping. A positive value hardens torsion isotropically: its yield
+    interval grows with the accumulated plastic flow. Elastic unloading after
+    twisting to a twist rate ``t`` beyond the yield twist rate ``t_y`` leaves the
+    permanent twist rate ``(1 - φ)·(t - t_y)``, where ``φ`` is this value.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
     """
     @overload
     def __init__(self) -> None: ...
@@ -6366,6 +6472,10 @@ class RodMaterialParams:
         mass_damping_coefficient: float = ...,
         stiffness_damping_coefficient: float = ...,
         axial_collapse_barrier_scale: float = ...,
+        bending_yield_energy_density: Optional[float] = ...,
+        bending_post_yield_stiffness_fraction: float = ...,
+        torsion_yield_energy_density: Optional[float] = ...,
+        torsion_post_yield_stiffness_fraction: float = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -11249,6 +11359,10 @@ class Actor:
             Only supported for rod actors.
 
         Note:
+            Preserves plastic strain and hardening through the last completed step. The
+            next step accounts for the final pose set before it, not intermediate edits.
+
+        Note:
             Resets the twist DoF values (see
             :meth:`~superdex.physics.Actor.get_dof_values`) to zero. The frame axes
             carry the twist.
@@ -11867,9 +11981,9 @@ class Actor:
             For shells, also clears plastic strain and hardening.
 
         Note:
-            For rod actors, it zeroes both the translational displacement DoFs and the
-            twist-angle DoFs, and returns each element's cross-section to its rest
-            orientation.
+            For rod actors, it zeroes the translational displacement and twist-angle
+            DoFs, restores the reference frame axes, and clears plastic strain and
+            hardening.
 
         Note:
             Invalidates the actor history (see :class:`~superdex.physics.Actor`). For
@@ -14827,8 +14941,8 @@ class Scene:
 
         Captured state includes actor solutions, transforms and velocities, current and
         previous constraint and controller targets, external forces, friction preload,
-        shell plastic strain and hardening, and API-set Dirichlet boundary conditions.
-        Restoring replaces both clearable and permanent entries.
+        the plastic strain and hardening of shells and rods, and API-set Dirichlet
+        boundary conditions. Restoring replaces both clearable and permanent entries.
 
         Returns:
             :class:`~superdex.physics.StateHandle` to be used with

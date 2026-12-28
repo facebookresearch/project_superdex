@@ -394,6 +394,7 @@ void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& de
   for (auto e : descendants.rodActors) {
     if (advanceStep) {
       ecs::TryInvokeOnEntity(&rod::RecenterSolutionUsingPivotNode, reg, e);
+      ecs::TryInvokeOnEntity(&rod::AdvanceRodPlasticity, reg, e);
     }
   }
 

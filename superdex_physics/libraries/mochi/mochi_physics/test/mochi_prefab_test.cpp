@@ -1850,7 +1850,11 @@ TEST(Prefab, RodActor_Serialization) {
             "flexuralStiffness": [0.125, 0.5],
             "massDampingCoefficient": 0.5,
             "stiffnessDampingCoefficient": 0.125,
-            "axialCollapseBarrierScale": 0.25
+            "axialCollapseBarrierScale": 0.25,
+            "bendingYieldEnergyDensity": 0.0625,
+            "bendingPostYieldStiffnessFraction": 0.25,
+            "torsionYieldEnergyDensity": 0.03125,
+            "torsionPostYieldStiffnessFraction": 0
           },
           "colliderType": "PointCloud",
           "pointCloudCollider": {
@@ -1897,7 +1901,11 @@ TEST(Prefab, RodActor_Serialization) {
       .flexuralStiffness = {0.125_r, 0.5_r},
       .massDampingCoefficient = 0.5_r,
       .stiffnessDampingCoefficient = 0.125_r,
-      .axialCollapseBarrierScale = 0.25_r};
+      .axialCollapseBarrierScale = 0.25_r,
+      .bendingYieldEnergyDensity = 0.0625_r,
+      .bendingPostYieldStiffnessFraction = 0.25_r,
+      .torsionYieldEnergyDensity = 0.03125_r,
+      .torsionPostYieldStiffnessFraction = 0_r};
   expected.colliderType = ColliderType::PointCloud;
   expected.pointCloudCollider = {
       .radius = 0.03125_r,

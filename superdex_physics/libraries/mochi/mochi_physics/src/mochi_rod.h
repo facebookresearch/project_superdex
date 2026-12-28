@@ -29,8 +29,10 @@
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/linear_algebra/sparse_matrix.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph.h>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -150,6 +152,76 @@ struct CReferenceNodeCurvatureBinormal : public NoCopy {
 
 struct CRodMaterialParams : public RodMaterialParams {};
 
+/**
+ * @brief Plastic state of each node of a rod actor with bending or torsion plasticity (see
+ * RodMaterialParams::bendingYieldEnergyDensity and torsionYieldEnergyDensity): the plastic
+ * curvature in the material axes and plastic twist rate, per unit reference length, and their
+ * accumulated plastic strains, which harden them (see fem::BatchRodPlasticity). The arrays of a
+ * mode are empty unless it is plastic. Each entry belongs to the center node of a bend/twist
+ * stencil; the endpoints of an open rod have none, and keep zero entries. It is the committed state
+ * that the last step used, zero at creation.
+ *
+ * @details Every stage, Newton iteration and line-search trial evaluates the incremental
+ * potential from the same state. The return at the retained endpoint is deferred until the next
+ * solving step so solve-free assembly can reuse that state. Before a pose edit overwrites the
+ * endpoint, commit its return once. Only the final imposed pose is returned at the next step.
+ * A diverged step resets both pose and history at the step boundary.
+ *
+ * @note It is captured: it reproduces the completed step's forces (solve-free assembly), and
+ * resumes forward simulation. Rigid motion, recentering and twist-coordinate recentering do not
+ * change it.
+ */
+struct CRodPlasticState : NoCopy {
+  DynamicArray<Real2> plasticCurvature;
+  DynamicArray<real> accumulatedPlasticCurvature;
+  DynamicArray<real> plasticTwist;
+  DynamicArray<real> accumulatedPlasticTwist;
+  bool hasPendingReturn = false; ///< The current pose is a completed step's endpoint.
+
+  // Allocates the zero state of the plastic modes.
+  void Resize(int numNodes, bool hasBendingPlasticity, bool hasTorsionPlasticity) {
+    if (hasBendingPlasticity) {
+      plasticCurvature.resize(numNodes, Real2{});
+      accumulatedPlasticCurvature.resize(numNodes, 0_r);
+    }
+    if (hasTorsionPlasticity) {
+      plasticTwist.resize(numNodes, 0_r);
+      accumulatedPlasticTwist.resize(numNodes, 0_r);
+    }
+  }
+
+  void SetZero() {
+    std::ranges::fill(plasticCurvature, Real2{});
+    std::ranges::fill(accumulatedPlasticCurvature, 0_r);
+    std::ranges::fill(plasticTwist, 0_r);
+    std::ranges::fill(accumulatedPlasticTwist, 0_r);
+    hasPendingReturn = false;
+  }
+
+  MOCHI_STRUCT_BEGIN(mochi::CRodPlasticState);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_FIELD(plasticCurvature);
+  MOCHI_FIELD(accumulatedPlasticCurvature);
+  MOCHI_FIELD(plasticTwist);
+  MOCHI_FIELD(accumulatedPlasticTwist);
+  MOCHI_FIELD(hasPendingReturn);
+  MOCHI_STRUCT_END();
+};
+
+/// @brief Plasticity of the bending or torsion of a rod actor: its material parameters (see
+/// RodMaterialParams) and committed per-node plastic state (see CRodPlasticState), with the plastic
+/// strains flattened, empty if elastic.
+struct RodPlasticity {
+  real yieldEnergyDensity = 0_r;
+  real postYieldStiffnessFraction = 0_r;
+  Span<real const> plasticStrain;
+  Span<real const> accumulatedPlasticStrain;
+
+  [[nodiscard]] bool IsPlastic() const {
+    return !accumulatedPlasticStrain.empty();
+  }
+};
+
 // Rod creation params that are consumed during InitRodActor and cannot be recovered from the ECS
 // afterward. Used for lossless prefab export.
 struct CRodExportParams : NoCopy {
@@ -205,7 +277,9 @@ namespace rod {
     Span<real const> stageStartDispl,
     Span<real const> stageStartVel,
     Span<Real3 const> stageStartFrameAxes,
-    real dtStage);
+    real dtStage,
+    RodPlasticity const& bendingPlasticity = {},
+    RodPlasticity const& torsionPlasticity = {});
 
 void AssembleBody(
     AssemblyParams const& params,
@@ -224,8 +298,22 @@ void AssembleBody(
     CRodPose<TimeStep::StageStart> const& stageStartPose,
     CVelocitySlice<real, TimeStep::StageStart> const& stageStartVel,
     CExternalForces const& externalForces,
+    CRodPlasticState const* plasticState,
     CActorSnle& outActorSnle,
     CNodalBasedStructure const& nbs);
+
+/**
+ * @brief Returns the plastic state to the current pose at step start or before an endpoint is
+ * overwritten (see @ref CRodPlasticState).
+ */
+void AdvanceRodPlasticity(
+    ecs::Included<TagRodActor>,
+    CLocal2GlobalMap const& l2g,
+    CPolylineMesh const& mesh,
+    CReferenceElementFrameAxes const& referenceAxes,
+    CRodMaterialParams const& materialParams,
+    CRodPose<TimeStep::Current> const& currPose,
+    CRodPlasticState& inOutPlasticState);
 
 /**************************************************************************
   ECS Systems for Rod Actors
@@ -366,12 +454,15 @@ void EntityPostStage(
  */
 void EntityPostLastStage(
     ecs::Included<TagRodActor>,
+    CConvergenceStatus const& convergence,
     CTimeIntegratorState const& intState,
     CPolylineMesh const& mesh,
     CRodPose<TimeStep::Current>& currPose,
     CVelocitySlice<real, TimeStep::Current>& currVel,
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
-    CIntegrationRodPoses& intPoses);
+    CIntegrationRodPoses& intPoses,
+    CReferenceElementFrameAxes const& referenceAxes,
+    CRodPlasticState* plasticState);
 
 void InitializeOnce(entt::registry& reg);
 

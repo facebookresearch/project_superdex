@@ -1838,9 +1838,9 @@ struct prefab::ExportParams [no_reflection] {
   // regardless of this option.
   // @note Displacements of ROM soft actors are never exported.
   // @note Velocities are never exported.
-  // @note Even with the current pose, prefabs omit contact and joint friction preload and shell
-  // plastic strain and hardening. Use @ref Scene::CaptureState or @ref Scene::CaptureStateToBytes
-  // to resume a simulation with its history intact.
+  // @note Even with the current pose, prefabs omit contact and joint friction preload, and the
+  // plastic strain and hardening of shells and rods. Use @ref Scene::CaptureState or
+  // @ref Scene::CaptureStateToBytes to resume a simulation with its history intact.
   // @note A prefab with exported soft displacements cannot be added to a scene with @ref
   // experimental::RomParams. Set this to false to export a prefab for that use.
   bool exportCurrentPose = false;

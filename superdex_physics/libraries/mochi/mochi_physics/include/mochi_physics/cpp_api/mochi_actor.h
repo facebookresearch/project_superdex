@@ -520,6 +520,8 @@ class Actor {
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
   /// @note Only supported for rod actors.
+  /// @note Preserves plastic strain and hardening through the last completed step. The next step
+  ///   accounts for the final pose set before it, not intermediate edits.
   /// @note Resets the twist DoF values (see @ref mochi::Actor::GetDofValues "GetDofValues") to
   ///   zero. The frame axes carry the twist.
   /// @note Does not change the velocity DoFs.
@@ -947,8 +949,8 @@ class Actor {
   /// @note For nested soft actors, it zeroes only elastic displacement and velocity.
   ///   Skeleton-driven displacement and velocity are preserved.
   /// @note For shells, also clears plastic strain and hardening.
-  /// @note For rod actors, it zeroes both the translational displacement DoFs and the twist-angle
-  ///   DoFs, and returns each element's cross-section to its rest orientation.
+  /// @note For rod actors, it zeroes the translational displacement and twist-angle DoFs, restores
+  ///   the reference frame axes, and clears plastic strain and hardening.
   /// @note Invalidates the actor history (see @ref mochi::Actor "Actor"). For nested soft actors of
   ///   a blended articulated actor, also invalidates the actor history of the articulated actor.
   virtual void SetZeroDisplacementsAndVelocities(Error& error) = 0;

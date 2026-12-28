@@ -270,6 +270,14 @@ mochi::RodMaterialParams UMochiRodMaterialParams::ToMochi() const {
   Result.massDampingCoefficient = mochi::real(MassDampingCoefficient);
   Result.stiffnessDampingCoefficient = mochi::real(StiffnessDampingCoefficient);
   Result.axialCollapseBarrierScale = mochi::real(AxialCollapseBarrierScale);
+  if (bEnableBendingPlasticity) {
+    Result.bendingYieldEnergyDensity = mochi::real(BendingYieldEnergyDensity);
+  }
+  Result.bendingPostYieldStiffnessFraction = mochi::real(BendingPostYieldStiffnessFraction);
+  if (bEnableTorsionPlasticity) {
+    Result.torsionYieldEnergyDensity = mochi::real(TorsionYieldEnergyDensity);
+  }
+  Result.torsionPostYieldStiffnessFraction = mochi::real(TorsionPostYieldStiffnessFraction);
   return Result;
 }
 // Populate from native Mochi type.
@@ -282,6 +290,16 @@ void UMochiRodMaterialParams::FromMochi(const mochi::RodMaterialParams& Mochi) {
   MassDampingCoefficient = Mochi.massDampingCoefficient;
   StiffnessDampingCoefficient = Mochi.stiffnessDampingCoefficient;
   AxialCollapseBarrierScale = Mochi.axialCollapseBarrierScale;
+  bEnableBendingPlasticity = Mochi.bendingYieldEnergyDensity.has_value();
+  if (bEnableBendingPlasticity) {
+    BendingYieldEnergyDensity = *Mochi.bendingYieldEnergyDensity;
+  }
+  BendingPostYieldStiffnessFraction = Mochi.bendingPostYieldStiffnessFraction;
+  bEnableTorsionPlasticity = Mochi.torsionYieldEnergyDensity.has_value();
+  if (bEnableTorsionPlasticity) {
+    TorsionYieldEnergyDensity = *Mochi.torsionYieldEnergyDensity;
+  }
+  TorsionPostYieldStiffnessFraction = Mochi.torsionPostYieldStiffnessFraction;
 }
 
 //------------------------------------------------------------------------------

@@ -285,9 +285,9 @@ class Scene {
   /// @brief Capture the simulation state that changes from step to step for later restoration.
   ///
   /// @details Captured state includes actor solutions, transforms and velocities, current and
-  ///   previous constraint and controller targets, external forces, friction preload, shell plastic
-  ///   strain and hardening, and API-set Dirichlet boundary conditions. Restoring replaces both
-  ///   clearable and permanent entries.
+  ///   previous constraint and controller targets, external forces, friction preload, the plastic
+  ///   strain and hardening of shells and rods, and API-set Dirichlet boundary conditions.
+  ///   Restoring replaces both clearable and permanent entries.
   ///
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   /// @return @ref mochi::StateHandle "StateHandle" to be used with
