@@ -159,7 +159,8 @@ class RecordingsHookTest(unittest.TestCase):
 
             def fake_gather(local: list[float], world_size: int) -> list[list[float]]:
                 remote = list(local)
-                remote[5] = 1.0  # nonzero rank requested preemption
+                if len(remote) > 5:
+                    remote[5] = 1.0  # nonzero rank requested preemption
                 return [local, remote]
 
             with (

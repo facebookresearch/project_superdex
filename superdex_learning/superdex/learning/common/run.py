@@ -675,6 +675,8 @@ class Runner:
     _logging_failure: BaseException | None = None
     """The first failure of the logging thread's work in this `run()`, after which it runs no
     more of it."""
+    _defer_logging_failure: bool = False
+    """Leave that failure to the next drain the ranks agree on, which only `run()` has."""
     success_sources: list[str] | None = None
     """Each evaluation lab's `lab_files.success_source`, by lab index (the trainer sets them):
     evaluations count a "metric" lab's successes by its successMetric, as superdex_eval does, and
@@ -897,12 +899,17 @@ class Runner:
 
     def _start_window(self, version: int, *, iteration: int | None = None) -> Grid:
         """Start the window. Under overlap its policy is one iteration behind."""
-        if isinstance(self.recipe, PreparesWindow):
-            if iteration is not None:
-                self._before_next_window = copy.deepcopy(
-                    (self.recipe.state_dict(), self._curriculum_tracker.state_dict())
-                )
-            self.recipe.prepare_window(version if iteration is None else iteration)
+        step = version if iteration is None else iteration
+        with self.agree(f"iteration {step}'s prepare_window"):
+            if isinstance(self.recipe, PreparesWindow):
+                if iteration is not None:
+                    self._before_next_window = copy.deepcopy(
+                        (
+                            self.recipe.state_dict(),
+                            self._curriculum_tracker.state_dict(),
+                        )
+                    )
+                self.recipe.prepare_window(step)
         with self.timings.phase("policy_handoff"):
             policy = None
             if isinstance(self.algorithm, HandsOverPolicy):
@@ -1010,7 +1017,7 @@ class Runner:
         """Before the window's update: its rewards, zero for invalid decisions, into the episode
         log (on the logging thread with `background_logging`; first, a failure of that thread's
         work already known)."""
-        if self._logging_failure is not None:
+        if self._logging_failure is not None and not self._defer_logging_failure:
             self._drain_logs()
         grid = w.telemetry
         assert grid is not None
@@ -1066,7 +1073,7 @@ class Runner:
         grid = w.telemetry
         assert grid is not None
         decisions = int(grid.lengths.sum())
-        self._drain_logs()
+        self._drain_logs(raise_failure=not self._defer_logging_failure)
         return {
             **update,
             # Rows past a stream's end (a ragged window) are invalid too.
@@ -1361,20 +1368,59 @@ class Runner:
             and alg.uses_collective_checkpoint()
         )
 
+    @contextlib.contextmanager
+    def agree(self, label: str, *, stop: Any = None) -> Iterator[None]:
+        """All ranks enter, even those with no work. Share failures and stop requests
+        before a peer can enter the next collective.
+        """
+        error = None
+        try:
+            yield
+        except Exception as exc:
+            error = exc
+        votes = [float(error is not None), float(stop is not None and stop.requested)]
+        try:
+            ranks = gather(votes, self.world_size)
+        except BaseException as cause:
+            if error is not None:
+                raise error from cause
+            raise
+        if error is not None:
+            raise error
+        if failed := [rank for rank, vote in enumerate(ranks) if vote[0]]:
+            raise RuntimeError(f"{label} failed on rank(s) {failed}")
+        if any(vote[1] for vote in ranks):
+            self.preempted = True
+
     def _snapshot(self, iteration: int, *, stopping: bool = False) -> int:
         """Has a `PendingUpdates` algorithm apply its updates in flight; returns `iteration`. A
         failure raises, so nothing saves old weights as this iteration's. Only a run `stopping`
         early goes on without updates that do not arrive: its learner may be gone first, and its
         resume needs some checkpoint."""
-        if isinstance(self.algorithm, PendingUpdates):
-            limit = self.stop_drain_timeout_s if stopping else None
-            try:
-                self.algorithm.prepare_snapshot(iteration, timeout_s=limit)
-            except OSError:
-                if not stopping:
-                    raise
-                logger.exception("stopping without the updates in flight")
+        limit = self.stop_drain_timeout_s if stopping else None
+        with self.agree(f"iteration {iteration}'s updates in flight"):
+            if isinstance(self.algorithm, PendingUpdates):
+                try:
+                    self.algorithm.prepare_snapshot(iteration, timeout_s=limit)
+                except OSError:
+                    if not stopping:
+                        raise
+                    logger.exception("stopping without the updates in flight")
+                finally:
+                    if limit is not None and self.world_size > 1:
+                        self._await_drains(limit)
         return iteration
+
+    def _await_drains(self, timeout_s: float) -> None:
+        """Waits up to `timeout_s` for the other ranks' drains, on the group's store: in the vote
+        after it, a drain longer than ``--dist_timeout_s`` would fail the ranks already done."""
+        store = dist.distributed_c10d._get_default_store()
+        stops = store.add(f"runner_drains/stops/{self.rank}", 1)
+        done = [f"runner_drains/{stops}/{rank}" for rank in range(self.world_size)]
+        store.set(done[self.rank], "1")
+        deadline = time.monotonic() + timeout_s
+        while not store.check(done) and time.monotonic() < deadline:
+            time.sleep(0.1)
 
     def close(self, reason: StopReason | None = None) -> None:
         """Closes a `CloseableAlgorithm` once (`reason`: why, by default the last run's), giving
@@ -1408,20 +1454,20 @@ class Runner:
         log: RunLog | None,
         watchdog: HangWatchdog,
     ) -> None:
-        collective = self._uses_collective_checkpoint()
-        if log is None and not collective:
-            return
-        watchdog.beat(f"iteration {it}'s checkpoint")
-        with self.timings.phase("checkpoint"):
-            algorithm_state = self.algorithm.state_dict() if collective else None
+        label = f"iteration {it}'s checkpoint"
+        watchdog.beat(label)
+        with self.agree(f"iteration {it}'s log drain"):
+            self._drain_logs()
+        with self.timings.phase("checkpoint"), self.agree(label):
+            state = (
+                self.algorithm.state_dict()
+                if self._uses_collective_checkpoint()
+                else None
+            )
             if log is not None:
                 offset = max(_episode_offset_from_words(*r[-2:]) for r in ranks)
-                self.save(
-                    os.path.join(self.out, f"model_{it}.pt"),
-                    it,
-                    offset,
-                    algorithm_state=algorithm_state,
-                )
+                path = os.path.join(self.out, f"model_{it}.pt")
+                self.save(path, it, offset, algorithm_state=state)
 
     @superdex_profiler_scope("checkpoint")
     def save(
@@ -1558,15 +1604,14 @@ class Runner:
         *,
         save_final: bool = True,
     ) -> bool:
-        """Runs `iterations`; returns whether a stop request (`stop.requested`, e.g. SIGTERM) ended
-        them early, after a checkpoint (without a due evaluation, so a preemption need not wait for
-        it). The last iteration is checkpointed too unless `save_final` is false. A
-        `PendingUpdates` algorithm applies its updates in flight before each evaluation,
-        checkpoint and the policy file it leaves. Every rank sees the same stop: each iteration gathers the ranks' requests. Rank 0 writes
-        ``log.jsonl``, TensorBoard (and `sink`) and checkpoints; each rank then leaves its policy file, also
-        after a stop. Under ``overlap_update`` an iteration's ``collect_s`` is its window's,
-        collected during the previous iteration (the first's during its own), and ``learn_s`` its
-        update's, which ran meanwhile."""
+        """Run `iterations` and return whether a stop cut the run short. A stop always
+        checkpoints; `save_final` also saves the last iteration outside the interval.
+        Drain pending updates before evaluation, checkpoint and policy export.
+        Ranks share failures at common boundaries and check for a stop after evaluation.
+        Rank 0 writes the run log and checkpoints. Each rank leaves its policy file.
+        With overlap, `collect_s` covers this window (collected during the previous
+        iteration after the first) and `learn_s` covers this window's update.
+        """
         if self._closed:
             raise RuntimeError(
                 "the runner has closed its algorithm: it cannot run again"
@@ -1579,26 +1624,30 @@ class Runner:
         failing = False
         with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
             try:
-                log = RunLog(self.out, sink) if self.rank == 0 else None
-                if log is not None and self.link and iterations:
-                    log.mark(
-                        {
-                            "iteration": iterations.start - 1,
-                            "event": "resume",
-                            "link": self.link,
-                            "source": self.resume_source,
-                        }
-                    )
-                last_it, snapshot_at = iterations.start - 1, None
+                self._defer_logging_failure = self.world_size > 1
+                with self.agree("the run log"):
+                    log = RunLog(self.out, sink) if self.rank == 0 else None
+                    if log is not None and self.link and iterations:
+                        log.mark(
+                            {
+                                "iteration": iterations.start - 1,
+                                "event": "resume",
+                                "link": self.link,
+                                "source": self.resume_source,
+                            }
+                        )
+
+                it, snapshot_at = iterations.start - 1, None
                 if self.cfg.initial_eval and iterations.start == 0:
                     watchdog.beat("the initial evaluation")
                     # The camera policy cannot grow after evaluation loads its parameters.
                     if iterations:
                         self._open_stream()
-                    snapshot_at = self._snapshot(last_it)
+                    snapshot_at = self._snapshot(it)
                     initial = self.evaluate()
-                    if log:
-                        log.write({"iteration": -1, **initial}, -1)
+                    with self.agree("the initial log"):
+                        if log is not None:
+                            log.write({"iteration": -1, **initial}, -1)
                 total_steps = 0
                 upcoming: Collected | None = None
                 timings = self.timings
@@ -1608,7 +1657,6 @@ class Runner:
                 timings.take()
                 cpu_s = time.process_time()
                 for it in iterations:
-                    last_it = it
                     self._next_trace_file(it)
                     if self.overlap_update:
                         watchdog.beat(f"iteration {it}'s collect and update")
@@ -1673,9 +1721,6 @@ class Runner:
                             )
                         )
                     row["rank_wait_s"] = [r[8] for r in ranks]
-                    self._drain_logs()
-                    if self.world_size > 1:
-                        self._rank_log(it, local, metrics)
                     total_steps = row["total_env_steps"]
                     every = self.cfg.eval_every
                     last = it == iterations[-1]
@@ -1691,10 +1736,17 @@ class Runner:
                         watchdog.beat(f"iteration {it}'s evaluation")
                         with timings.phase("evaluate"):
                             row.update(self.evaluate())
+                    with self.agree(f"iteration {it}'s logs", stop=stop):
+                        self._drain_logs()
+                        if self.world_size > 1:
+                            self._rank_log(it, local, metrics)
+                        if log is not None:
+                            self._log_task(
+                                self._write_row, log, {**row, "task": self.task}, it
+                            )
+                    if self.preempted:
+                        stopped = save_due = True
                     if log is not None:
-                        self._log_task(
-                            self._write_row, log, {**row, "task": self.task}, it
-                        )
                         logger.info(
                             "it %d collect %.2fs learn %.2fs %.0fx real time reward %.3f",
                             it,
@@ -1712,18 +1764,20 @@ class Runner:
                                 row["straggler_x"],
                             )
                     if save_due:
-                        # Its log rows go first, as when they were written inline: a run killed
-                        # meanwhile never resumes past a row it did not write.
-                        self._drain_logs()
+                        if snapshot_at != it:
+                            snapshot_at = self._snapshot(
+                                it, stopping=stopped and not last
+                            )
                         self._checkpoint(it, ranks, log, watchdog)
                     if stopped:
                         self.preempted = True
                         self.stop_reason = StopReason.PREEMPTED
                         early = it != iterations[-1]
                         break
-                self._drain_logs()
-                if snapshot_at != last_it:
-                    self._snapshot(last_it)
+                with self.agree("the run's logs"):
+                    self._drain_logs()
+                if snapshot_at != it:
+                    self._snapshot(it)
                 self._leave_policy()
             except BaseException as raised:
                 failing = True
@@ -1733,6 +1787,7 @@ class Runner:
             else:
                 self._end_logging(None)
             finally:
+                self._defer_logging_failure = False
                 watchdog.beat("closing the algorithm")
                 self._close_run(log, failing)
         return early
@@ -1755,11 +1810,16 @@ class Runner:
         if error is not None:
             raise error
 
-    def _drain_logs(self) -> None:
-        """Waits for the logging thread's work submitted so far; raises its first failure."""
+    def _drain_logs(self, *, raise_failure: bool = True) -> None:
+        """Waits for the logging thread's work submitted so far; raises its first failure, or with
+        `raise_failure` false leaves it to the next drain the ranks agree on."""
         for done in self._logged:
-            done.result()
+            failure = done.exception()
+            if failure is not None and self._logging_failure is None:
+                self._logging_failure = failure
         self._logged.clear()
+        if raise_failure and self._logging_failure is not None:
+            raise self._logging_failure
 
     def _end_logging(self, raised: BaseException | None) -> None:
         """Ends the logging thread once its work has run. A run that is raising (`raised`)
@@ -1769,16 +1829,11 @@ class Runner:
         if pool is None:
             return
         pool.shutdown(wait=True)
-        for done in self._logged:
-            failure = done.exception()
-            if failure is None or failure is raised:
-                continue
-            if isinstance(failure, _LoggingStopped):
-                continue
+        self._drain_logs(raise_failure=raised is None)
+        failure = self._logging_failure
+        if raised is not None and failure is not None and failure is not raised:
             logger.error("the logging thread failed too", exc_info=failure)
-            if raised is not None:
-                raised.add_note(f"The runner's logging thread failed too: {failure!r}")
-        self._logged.clear()
+            raised.add_note(f"The runner's logging thread failed too: {failure!r}")
 
     def _rank_log(self, it: int, local: list[float], metrics: dict[str, float]) -> None:
         """This rank's own times and Perf/ metrics of the iteration, a JSON line in

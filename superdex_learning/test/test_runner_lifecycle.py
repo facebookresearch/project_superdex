@@ -18,23 +18,31 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
+from datetime import timedelta
+from multiprocessing.queues import Queue
+from multiprocessing.synchronize import Barrier
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
 import superdex.lab as sdl
 import torch
+import torch.distributed as dist
 from superdex.learning.common import run as run_module
+from superdex.learning.common.distributed import gather
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
     EnvSpec,
     Policy,
     RunConfig,
     Runner,
+    StopReason,
     write_zero_policy,
 )
 
+from .test_evaluation import run_two_ranks
 from .test_trainer import asset, LAB
 
 
@@ -46,6 +54,7 @@ class LifecycleAlgorithm:
         self.iteration = -1
         self.events: list[tuple[str, int]] = []
         self.policy_follows: list[tuple[str, int]] = []
+        self.snapshot_error: Exception | None = None
 
     def begin_iteration(self, iteration: int) -> None:
         self.iteration = iteration
@@ -62,6 +71,8 @@ class LifecycleAlgorithm:
         self, iteration: int, *, timeout_s: float | None = None
     ) -> None:
         self.events.append(("snapshot", iteration))
+        if self.snapshot_error is not None:
+            raise self.snapshot_error
 
     def state_dict(self) -> dict[str, Any]:
         self.events.append(("state_dict", self.iteration))
@@ -140,6 +151,22 @@ class RunnerLifecycleTest(unittest.TestCase):
             self.alg.events[-3:], [("learn", 2), ("snapshot", 2), ("state_dict", 2)]
         )
         self.assertIn("model_2.pt", os.listdir(self.dir))
+
+    def test_stop_during_initial_eval_saves_iteration_zero(self) -> None:
+        stop = _Stop()
+
+        def evaluate() -> dict[str, float]:
+            stop.requested = True
+            return {}
+
+        self.runner.cfg.initial_eval = True
+        with mock.patch.object(self.runner, "evaluate", side_effect=evaluate):
+            self.assertTrue(self.runner.run(range(3), 10, stop))
+        self.assertIs(self.runner.stop_reason, StopReason.PREEMPTED)
+        self.assertIn("model_0.pt", os.listdir(self.dir))
+        self.assertEqual(
+            [e for e in self.alg.events if e[0] == "learn"], [("learn", 0)]
+        )
 
 
 class FailedDrainTest(unittest.TestCase):
@@ -237,3 +264,172 @@ class PreparesWindowTest(unittest.TestCase):
             [{"draws": [0]}, {"draws": [0, 1]}, {"draws": [0, 1, 2]}],
         )
         self.assertEqual(saved[True], saved[False])
+
+
+class _Stop:
+    requested: bool = False
+
+
+def _drain_slowly(alg: LifecycleAlgorithm, store: dist.Store, rank: int) -> None:
+    """Rank 1 drains for two seconds; each rank records whether it voted after that."""
+
+    def drain(iteration: int, *, timeout_s: float | None = None) -> None:
+        alg.events.append(("snapshot", iteration))
+        if rank == 1:
+            time.sleep(2)
+            store.set("test/drained", "1")
+
+    def vote(values: list[float], world_size: int) -> list[list[float]]:
+        if alg.events[-1:] == [("snapshot", 0)]:
+            drained = store.check(["test/drained"])
+            alg.events.append(("vote_after_drains", int(drained)))
+        return gather(values, world_size)
+
+    alg.prepare_snapshot = drain
+    mock.patch.object(run_module, "gather", vote).start()
+
+
+def _run_rank(  # noqa: C901
+    rank: int, port: int, directory: str, mode: str, ready: Barrier, results: Queue
+) -> None:
+    os.environ["GLOO_SOCKET_IFNAME"] = "lo"
+    ready.wait(timeout=30)
+    store = dist.TCPStore("127.0.0.1", port, 3, is_master=False)
+    dist.init_process_group(
+        "gloo", store=store, rank=rank, world_size=2, timeout=timedelta(seconds=20)
+    )
+    out = os.path.join(directory, str(rank))
+    os.makedirs(out)
+    stop = _Stop()
+    try:
+        with sdl.Collector(asset(LAB), 1, seed=rank) as collector:
+            alg = LifecycleAlgorithm(EnvSpec.of(collector))
+            if rank == 1 and mode in ("snapshot_fails", "both_fail", "stop_load_fails"):
+                alg.snapshot_error = RuntimeError("snapshot failed")
+            if rank == 1 and mode == "stop_drain_fails":
+                alg.snapshot_error = ConnectionError("learner gone")
+            stop.requested = mode.startswith("stop_") and rank == 0
+
+            if mode == "stop_drain_slow":
+                _drain_slowly(alg, store, rank)
+            cfg = RunConfig(eval_every=1 if mode == "eval_preempt" else 0)
+            runner = Runner("t", cfg, collector, alg, 2, 2, out, rank, 2)
+
+            runner.background_logging = mode in (
+                "rank_log_fails",
+                "both_fail",
+                "standalone_learn",
+            )
+            if rank == 1 and mode == "rank_log_fails":
+                runner._write_rank_log = mock.Mock(side_effect=OSError("rank log full"))
+            if rank == 1 and mode in ("both_fail", "standalone_learn"):
+                runner.episodes.add = mock.Mock(side_effect=OSError("episode log full"))
+
+            def evaluate() -> dict[str, float]:
+                stop.requested = rank == 1
+                return {}
+
+            with (
+                mock.patch.object(runner, "evaluate", side_effect=evaluate),
+                mock.patch.object(
+                    runner,
+                    "save",
+                    wraps=runner.save,
+                    side_effect=OSError("disk full") if mode == "save_fails" else None,
+                ),
+            ):
+                try:
+                    if mode == "standalone_learn":
+                        runner.learn(runner.collect(0))
+                        outcome: object = "learned"
+                    else:
+                        outcome = runner.run(range(3), 10, stop)
+                except Exception as exc:
+                    outcome = f"{type(exc).__name__}: {exc}"
+                    if mode == "both_fail":
+                        outcome = (outcome, getattr(exc, "__notes__", []))
+            if mode == "rank_log_fails" and os.path.exists(
+                os.path.join(out, "model_0.pt")
+            ):
+                alg.events.append(("published", 0))
+        results.put((rank, (outcome, runner.stop_reason.name, alg.events)))
+    finally:
+        dist.destroy_process_group()
+
+
+class TwoRankAgreementTest(unittest.TestCase):
+    def run_ranks(self, mode: str) -> dict[int, Any]:
+        with tempfile.TemporaryDirectory() as d:
+            return run_two_ranks(
+                _run_rank,
+                lambda r, port, ready, results: (r, port, d, mode, ready, results),
+            )
+
+    def test_failed_rank_log_prevents_checkpoint_publication(self) -> None:
+        out = self.run_ranks("rank_log_fails")
+        self.assertEqual(out[1][0], "OSError: rank log full")
+        self.assertIn("failed on rank(s) [1]", out[0][0])
+        self.assertNotIn(("published", 0), out[0][2])
+        self.assertNotIn(("state_dict", 0), out[0][2])
+
+    def test_failed_snapshot_keeps_the_deferred_episode_log_error(self) -> None:
+        out = self.run_ranks("both_fail")
+        error, notes = out[1][0]
+        self.assertEqual(error, "RuntimeError: snapshot failed")
+        self.assertEqual(sum("episode log full" in note for note in notes), 1)
+        self.assertIn("failed on rank(s) [1]", out[0][0][0])
+
+    def test_learn_outside_a_run_raises_its_ranks_episode_log_error(self) -> None:
+        out = self.run_ranks("standalone_learn")
+        self.assertEqual(out[0][0], "learned")
+        self.assertEqual(out[1][0], "OSError: episode log full")
+
+    def test_rank_zeros_failed_checkpoint_fails_both_ranks(self) -> None:
+        out = self.run_ranks("save_fails")
+        self.assertEqual(out[0][:2], ("OSError: disk full", StopReason.FAILED.name))
+        self.assertEqual(
+            out[1][:2],
+            (
+                "RuntimeError: iteration 0's checkpoint failed on rank(s) [0]",
+                StopReason.FAILED.name,
+            ),
+        )
+
+    def test_a_ranks_failed_snapshot_fails_both_before_saving(self) -> None:
+        out = self.run_ranks("snapshot_fails")
+        self.assertEqual(out[1][0], "RuntimeError: snapshot failed")
+        self.assertEqual(
+            out[0][0],
+            "RuntimeError: iteration 0's updates in flight failed on rank(s) [1]",
+        )
+        for rank in (0, 1):
+            self.assertNotIn(("state_dict", 0), out[rank][2])
+
+    def test_a_ranks_failed_drain_does_not_cost_a_stop_its_checkpoint(self) -> None:
+        out = self.run_ranks("stop_drain_fails")
+        for rank in (0, 1):
+            self.assertEqual(out[rank][:2], (True, StopReason.PREEMPTED.name))
+        self.assertIn(("state_dict", 0), out[0][2])
+
+    def test_ranks_vote_only_after_every_rank_has_drained(self) -> None:
+        # A vote cast earlier would time out when a drain outlasts --dist_timeout_s.
+        out = self.run_ranks("stop_drain_slow")
+        for rank in (0, 1):
+            self.assertEqual(out[rank][:2], (True, StopReason.PREEMPTED.name))
+            self.assertIn(("vote_after_drains", 1), out[rank][2])
+
+    def test_a_ranks_half_loaded_update_stops_every_ranks_checkpoint(self) -> None:
+        out = self.run_ranks("stop_load_fails")
+        self.assertEqual(out[1][0], "RuntimeError: snapshot failed")
+        self.assertIn("failed on rank(s) [1]", out[0][0])
+        self.assertNotIn(("state_dict", 0), out[0][2])
+
+    def test_a_stop_during_one_ranks_evaluation_stops_both_after_a_checkpoint(
+        self,
+    ) -> None:
+        out = self.run_ranks("eval_preempt")
+        self.assertEqual(out[0][2][-2:], [("snapshot", 0), ("state_dict", 0)])
+        for rank in (0, 1):
+            self.assertEqual(out[rank][:2], (True, StopReason.PREEMPTED.name))
+            learned = [e for e in out[rank][2] if e[0] == "learn"]
+            self.assertEqual(learned, [("learn", 0)])
