@@ -299,6 +299,17 @@ TEST(LDLt, SolveInPlace) {
     };
     TestSolveInPlace<kColMajor>(makeLDLt, /*isSymmetricSolver*/ true);
     TestSolveInPlace<kRowMajor>(makeLDLt, /*isSymmetricSolver*/ true);
+    // Factorizes in the storage of a temporary.
+    auto makeInPlaceLDLt = [](auto&& A) {
+      Matrix<real> input(A);
+      real const* const storage = input.Data();
+      int info = {};
+      auto ldlt = LDLt<real, kDynamic, kDynamic, Equilibration::value>(std::move(input), info);
+      EXPECT_EQ(0, info);
+      EXPECT_EQ(storage, ldlt.GetStorage().Data());
+      return ldlt;
+    };
+    TestSolveInPlace<kColMajor>(makeInPlaceLDLt, /*isSymmetricSolver*/ true);
     auto makeSmallLDLt = [](auto&& A) {
       using MatType = decltype(A);
       int info = {};

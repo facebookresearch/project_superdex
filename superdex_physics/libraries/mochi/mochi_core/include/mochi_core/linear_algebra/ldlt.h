@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 namespace mochi {
 
@@ -153,6 +154,15 @@ class LDLt {
   LDLt(
       Matrix<ScalarA, kRowsAtCT, kColsAtCT, kMajorDirection, kOwnership, kLeadDim> const& A,
       int& info);
+
+  /// @brief Same as the constructor above, but factorizes in the storage of @p A instead of a copy.
+  template <typename ScalarA>
+    requires(kSizeAtCT == kDynamic && std::is_same_v<ScalarA, Scalar>)
+  LDLt(Matrix<ScalarA>&& A, int& info) : _size(A.Rows()), _L(std::move(A)) {
+    MOCHI_ASSERT_VERBOSE(_L.Rows() == _L.Cols(), "Input matrix must be square.");
+    Factorize(/*failOnSingularity*/ true);
+    info = _singularities;
+  }
 
   /// @brief Constructor for the factorization with a custom singularity check, without
   /// equilibration.
@@ -361,8 +371,10 @@ int LDLtFactorize(MatrixType& L, bool failOnSingularity, SingularityCheckFn&& si
   for (; iCol + kBlockSize <= size; iCol += kBlockSize) {
     // Left looking update.
     auto panel = L.template Block<kDynamic, kBlockSize>(iCol, iCol, size - iCol, kBlockSize);
-    panel -= L.Block(iCol, 0, size - iCol, iCol) *
-        L.template Block<kDynamic, kBlockSize>(0, iCol, iCol, kBlockSize);
+    if (iCol > 0) {
+      panel -= L.Block(iCol, 0, size - iCol, iCol) *
+          L.template Block<kDynamic, kBlockSize>(0, iCol, iCol, kBlockSize);
+    }
     auto D = L.template Block<kBlockSize, kBlockSize>(iCol, iCol, kBlockSize, kBlockSize);
     // Factor diagonal block into D = L D L^t.
     int blockSingularities = 0;

@@ -405,20 +405,44 @@ BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int> ToBlockSpar
 // ToMatrix functions
 //
 
-/// @brief Convert any matrix type to a column-major dense matrix.
-///
-/// @warning Not optimized.
-template <typename SrcMatrixT>
+/// @brief Copy a dense matrix of any type to a column-major dense matrix.
+template <IsMatrixLike SrcMatrixT>
 auto ToMatrix(SrcMatrixT const& src) {
-  using Scalar = typename SrcMatrixT::NonConstScalar;
-  Matrix<Scalar> dst(src.Rows(), src.Cols());
-  for (int r = 0; r < src.Rows(); ++r) {
-    for (int c = 0; c < src.Cols(); ++c) {
-      dst(r, c) = src(r, c);
-    }
-  }
-  return dst;
+  return Matrix<typename SrcMatrixT::NonConstScalar>(src, GetDefaultAllocator());
 }
+
+namespace details {
+
+/// @brief Add a dense, sparse or block-sparse matrix to a dense one, from a row and column on.
+template <typename SrcMatrixT, typename Scalar>
+void AddToMatrix(SrcMatrixT const& src, int rowOffset, int colOffset, Matrix<Scalar>& dst) {
+  if constexpr (IsBlockSparseMatrix<SrcMatrixT>) {
+    constexpr int kBlockSize = SrcMatrixT::kBlockSize;
+    for (int blockRow = 0; blockRow < src.BlockRows(); ++blockRow) {
+      auto const blockCols = src.Indices(blockRow);
+      auto const blocks = src.Values(blockRow);
+      for (size_t k = 0; k < blockCols.size(); ++k) {
+        dst.template Block<kBlockSize, kBlockSize>(
+            rowOffset + blockRow * kBlockSize,
+            colOffset + blockCols[k] * kBlockSize,
+            kBlockSize,
+            kBlockSize) += blocks[k];
+      }
+    }
+  } else if constexpr (IsSparseMatrix<SrcMatrixT>) {
+    for (int row = 0; row < src.Rows(); ++row) {
+      auto const cols = src.Indices(row);
+      auto const values = src.Values(row);
+      for (size_t k = 0; k < cols.size(); ++k) {
+        dst(rowOffset + row, colOffset + cols[k]) += values[k];
+      }
+    }
+  } else {
+    dst.Block(rowOffset, colOffset, src.Rows(), src.Cols()) += src;
+  }
+}
+
+} // namespace details
 
 /// @brief Convert from BlockSparseMatrix to column-major dense matrix.
 template <
@@ -428,17 +452,8 @@ template <
     typename Ptr,
     template <typename, typename...> typename Storage>
 auto ToMatrix(BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage> const& bSpMat) {
-  using NonConstScalar = std::remove_const_t<Scalar>;
-  using NonConstIdx = std::remove_const_t<CRIdx>;
-  //--- Note that dMat is column-oriented by default
-  auto dMat = Matrix<NonConstScalar>::Zero(bSpMat.Rows(), bSpMat.Cols());
-  for (NonConstIdx ib = 0; ib < bSpMat.BlockRows(); ++ib) {
-    auto bColIdx = bSpMat.Indices(ib);
-    auto bValues = bSpMat.Values(ib);
-    for (size_t k = 0; k < bColIdx.size(); ++k) {
-      dMat.Block(ib * kBlockSize, bColIdx[k] * kBlockSize, kBlockSize, kBlockSize) = bValues[k];
-    }
-  }
+  auto dMat = Matrix<std::remove_const_t<Scalar>>::Zero(bSpMat.Rows(), bSpMat.Cols());
+  details::AddToMatrix(bSpMat, 0, 0, dMat);
   return dMat;
 }
 
@@ -449,18 +464,9 @@ template <
     typename Ptr,
     template <typename, typename...> typename Storage>
 auto ToMatrix(SparseMatrix<Scalar, CRIdx, Ptr, Storage> const& spmat) {
-  using NonConstScalar = std::remove_const_t<Scalar>;
-  using NonConstIdx = std::remove_const_t<CRIdx>;
-  //--- Note that dMat is column-oriented by default
-  auto dmat = Matrix<NonConstScalar>::Zero(spmat.Rows(), spmat.Cols());
-  for (NonConstIdx ir = 0; ir < spmat.Rows(); ++ir) {
-    auto colIdx = spmat.Indices(ir);
-    auto values = spmat.Values(ir);
-    for (size_t k = 0; k < colIdx.size(); ++k) {
-      dmat(ir, colIdx[k]) = values[k];
-    }
-  }
-  return dmat;
+  auto dMat = Matrix<std::remove_const_t<Scalar>>::Zero(spmat.Rows(), spmat.Cols());
+  details::AddToMatrix(spmat, 0, 0, dMat);
+  return dMat;
 }
 
 /// @brief Convert from AnyMatrixView to column-major dense matrix.
@@ -498,12 +504,24 @@ auto ToMatrix(ActorPseudoMatrix<Scalar> const& in) {
 }
 
 /// @brief Convert from IslandOperators to column-major dense matrix.
-///
-/// @warning Not optimized.
 template <typename Scalar>
 auto ToMatrix(IslandOperators<Scalar> const& islOp) {
-  auto fullMat = islOp.CondenseFullMatrix();
-  return std::visit([](auto const& A) { return ToMatrix(A); }, fullMat);
+  auto const& actorMatrices = islOp.GetActorMatrices();
+  // The matrix of a single actor covers all rows and columns, so it needs no zeros to add it to.
+  bool const isSingleActor = actorMatrices.size() == 1;
+  auto dMat = isSingleActor ? ToMatrix(actorMatrices.front().second)
+                            : Matrix<std::remove_const_t<Scalar>>::Zero(islOp.Rows(), islOp.Cols());
+  if (!isSingleActor) {
+    for (auto const& [offset, matrix] : actorMatrices) {
+      std::visit([&, o = offset](auto const& A) { details::AddToMatrix(A, o, o, dMat); }, matrix);
+    }
+  }
+  for (auto const& [rowOffset, colOffset, matrix, _] : islOp.GetInteractionMatrices()) {
+    std::visit(
+        [&, r = rowOffset, c = colOffset](auto const& A) { details::AddToMatrix(A, r, c, dMat); },
+        matrix);
+  }
+  return dMat;
 }
 
 /// @brief Convert from LowRankAugmentedMatrix to column-major dense matrix.

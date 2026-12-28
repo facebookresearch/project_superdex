@@ -129,20 +129,34 @@ inline constexpr bool IsIterativeSolver(LinearSolverType const& solverType) {
       "Please update the switch statement above if LinearSolverType enumerator changes");
 }
 
-/// @brief Whether a linear solve with the given parameters should use IslandOperators instead of
-/// the global matrix: the solver must be iterative (direct solvers require the global matrix) and
-/// not CUDA (solving with IslandOperators is not supported on CUDA), and the preconditioner must be
-/// computable from the IslandOperators (if it requires condensing the global matrix, it's more
-/// efficient to use the global matrix also for the matrix-vector products).
-[[nodiscard]] inline constexpr bool UseIslandOperators(KrylovSolverParams const& params) {
+/// @brief Whether a linear solve with the given parameters applies one preconditioner per actor.
+/// CUDA solvers don't support it.
+[[nodiscard]] inline constexpr bool UsesPerActorPreconditioners(KrylovSolverParams const& params) {
   return IsIterativeSolver(params.solverType) && !IsCudaSolver(params.solverType) &&
-      ((params.preconditionerType == PreconditionerType::None) ||
-       IsPerActorPreconditioner(params.preconditionerType));
+      IsPerActorPreconditioner(params.preconditionerType);
 }
 
-/// @brief Whether a linear solve with the given parameters applies one preconditioner per actor.
-[[nodiscard]] inline constexpr bool UsesPerActorPreconditioners(KrylovSolverParams const& params) {
-  return UseIslandOperators(params) && IsPerActorPreconditioner(params.preconditionerType);
+// See LinearSolver::kSparseLdltDofThreshold.
+inline constexpr int kSparseLdltDofThreshold = 200;
+
+/// @brief Whether a linear solve with the given parameters should use IslandOperators instead of
+/// the global matrix.
+///
+/// - Iterative solvers use them with per-actor preconditioners or without a preconditioner, except
+///   on CUDA (not supported). Other preconditioners require condensing the global matrix, which is
+///   then more efficient also for the matrix-vector products.
+/// - Direct solvers use them to factorize a dense matrix, because they are added straight to it.
+///   The global matrix would first be condensed as sparse.
+[[nodiscard]] inline constexpr bool UseIslandOperators(
+    KrylovSolverParams const& params,
+    int numDofs) {
+  if (IsIterativeSolver(params.solverType)) {
+    return !IsCudaSolver(params.solverType) &&
+        (params.preconditionerType == PreconditionerType::None ||
+         UsesPerActorPreconditioners(params));
+  }
+  return params.solverType == LinearSolverType::LU ||
+      (params.solverType == LinearSolverType::LDLT && numDofs < kSparseLdltDofThreshold);
 }
 
 /// @brief Returns the norm that the stop criterion of the solver selected by @p params uses (see
@@ -270,7 +284,7 @@ class LinearSolver {
   /// solver.
   /// @note Only applies if the input matrix is sparse or block sparse. For other matrix and
   /// operator types, the dense LDLt factorization is always used.
-  static constexpr int kSparseLdltDofThreshold = 200;
+  static constexpr int kSparseLdltDofThreshold = details::kSparseLdltDofThreshold;
 
   /// @brief Constructs the solver.
   ///

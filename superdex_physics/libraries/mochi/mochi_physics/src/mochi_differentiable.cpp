@@ -643,7 +643,7 @@ static void KrylovSolveZ(
 
   // Get the approximate Hessian.
   using ApproxHessian = std::variant<IslandOperators<real>, Matrix<real>>;
-  auto const approxHessian = details::UseIslandOperators(innerLParams)
+  auto const approxHessian = details::UseIslandOperators(innerLParams, rhs.Rows())
       ? ApproxHessian(problemForward.GetOperators())
       : ApproxHessian(ToMatrix(problemForward.GetDResidual()));
 

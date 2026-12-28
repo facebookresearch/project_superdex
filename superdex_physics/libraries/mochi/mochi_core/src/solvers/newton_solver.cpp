@@ -850,7 +850,8 @@ NewtonSolverStatus<T> NewtonSolver<T>::Solve(Problem& problem) {
         reassembleDResidual = false;
       }
 
-      bool const useIslandOperators = details::UseIslandOperators(_params.lParams);
+      bool const useIslandOperators =
+          details::UseIslandOperators(_params.lParams, problem.GetDofsSize());
       TimePoint const linearSolveStart =
           _params.measureLinearSolveTime ? Timer::Now() : TimePoint{};
       PrepareLinearOperator(problem, status, useIslandOperators, projectPsd, linOp);
