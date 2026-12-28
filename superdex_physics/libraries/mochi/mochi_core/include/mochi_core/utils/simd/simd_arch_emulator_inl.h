@@ -376,7 +376,9 @@ class Simd<T, N> {
                     Simd<Scalar, N> const& condition,
                     Simd<Scalar, N> const& values,
                     std::index_sequence<I...>) {
-      ((ptr[count] = values.raw[I], count += static_cast<int>(!!condition.raw[I])), ...);
+      ((ptr[count] = values.raw[I],
+        count += static_cast<int>(std::bit_cast<UIntT>(condition.raw[I]) != UIntT{0})),
+       ...);
     };
     eval(ptr, condition, values, std::make_index_sequence<N>{});
     return count;
