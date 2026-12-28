@@ -4585,7 +4585,9 @@ TEST_F(MochiRodPlasticityScene, TorqueDrivenLoadingJustPastYield) {
   constexpr real kIncrement = 1e-3_r * kYield;
   constexpr real kTarget = kYield + kIncrement;
   constexpr real kStep = 0.04_r;
-  auto const material = Material(std::nullopt, 0.5_r * kTorsionalStiffness * Sqr(kYield));
+  auto material = Material(std::nullopt, 0.5_r * kTorsionalStiffness * Sqr(kYield));
+  // Keep the axial forces due to rounding errors below the force tolerance.
+  material.axialStiffness = 1e-2_r;
   Actor* rod = CreateRod(material, 3);
   Deform(rod, 0_r, kYield);
   // Only torque is out of balance. Measure it in N·m, without scaling by the small inertia.
