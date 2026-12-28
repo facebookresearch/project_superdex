@@ -497,6 +497,26 @@ class CloseableAlgorithm(Protocol):
     def close_training(self, *, reason: StopReason, deadline: float) -> None: ...
 
 
+@runtime_checkable
+class PendingUpdates(Protocol):
+    """Apply pending updates before evaluation, checkpoint or policy export."""
+
+    def prepare_snapshot(
+        self, iteration: int, *, timeout_s: float | None = None
+    ) -> None:
+        """Raises OSError if they do not arrive (TimeoutError after `timeout_s`), with the updates
+        applied before intact: a run stopping early checkpoints those. Any other error may leave
+        them half applied, so no run checkpoints after it."""
+        ...
+
+
+@runtime_checkable
+class PreparesWindow(Protocol):
+    """Prepare this iteration before the collector receives its policy."""
+
+    def prepare_window(self, iteration: int) -> None: ...
+
+
 def input_features(
     observation: Sequence[tuple[str, int]], signatures: Sequence[str] = ()
 ) -> list[dict]:
@@ -642,10 +662,15 @@ class Runner:
     checkpoint_hook: CheckpointIoHook | None = None
     """Brackets the run's checkpoint saves and its resume (the trainer sets it)."""
     event_timeout_s: float = EVENT_TIMEOUT_S
+    stop_drain_timeout_s: float = 10.0
+    """How long a run stopping early waits for updates in flight, out of its scheduler's grace."""
     background_logging: bool = False
     """Whether the episode log's windows, the rank logs and rank 0's log rows run on a thread of
     their own (`_background`) instead of on the main thread (the trainer's
     ``--background_logging``)."""
+    _before_next_window: tuple[dict, dict] | None = None
+    """Under overlap, copies of the recipe's and curriculum's state from before the next window was
+    prepared, for this iteration's checkpoint: a resume prepares that window itself."""
     _background_pool: ThreadPoolExecutor | None = None
     _logging_failure: BaseException | None = None
     """The first failure of the logging thread's work in this `run()`, after which it runs no
@@ -836,11 +861,8 @@ class Runner:
         )
 
     def _leave_policy(self) -> None:
-        """Writes this rank's policy file (``policy_rank<r>.superdex_policy``) at the end of `run`,
-        for an algorithm that hands its windows' policies over in memory (PPO), which then holds
-        the final policy. The other algorithms write the file before each window, so it holds
-        the policy that collected the last window."""
-        if isinstance(self.algorithm, HandsOverPolicy):
+        """Refresh the file for in-memory policies and learners drained after collection."""
+        if isinstance(self.algorithm, (HandsOverPolicy, PendingUpdates)):
             self.algorithm.policy(self.policy_path, True)
 
     @superdex_profiler_scope("collect")
@@ -873,10 +895,14 @@ class Runner:
             self.collector.open_stream(self.first_episode, self.num_envs)
         self.stream_open = True
 
-    def _start_window(self, version: int) -> Grid:
-        """Hands the Collector the current policy as policy `version` (in memory for a
-        `HandsOverPolicy` algorithm, otherwise as its policy file) and starts a window with it
-        after pushing the recipe's globals; returns the grid its decisions fill."""
+    def _start_window(self, version: int, *, iteration: int | None = None) -> Grid:
+        """Start the window. Under overlap its policy is one iteration behind."""
+        if isinstance(self.recipe, PreparesWindow):
+            if iteration is not None:
+                self._before_next_window = copy.deepcopy(
+                    (self.recipe.state_dict(), self._curriculum_tracker.state_dict())
+                )
+            self.recipe.prepare_window(version if iteration is None else iteration)
         with self.timings.phase("policy_handoff"):
             policy = None
             if isinstance(self.algorithm, HandsOverPolicy):
@@ -1022,6 +1048,7 @@ class Runner:
         assert grid is not None
         decisions = int(grid.lengths.sum())
         window_all = int(sum(row[0] for row in gather([decisions], self.world_size)))
+        self._before_next_window = None
         self._curriculum_tracker.advance(window_all)
         self.env_steps += decisions
         later = (
@@ -1053,7 +1080,7 @@ class Runner:
         }
 
     def _overlapped(
-        self, it: int, collected: Collected | None, more: bool
+        self, it: int, collected: Collected | None, more: bool, *, step: int = 1
     ) -> tuple[Collected, dict[str, float], float, Collected | None]:
         """Iteration `it` under ``overlap_update``: window `it` (`collected` while the previous
         update ran, else collected now) is pooled; then, if `more`, the next window starts with the
@@ -1070,14 +1097,15 @@ class Runner:
         later = self._pool(w)
         self._begin_iteration(it)
         nxt: Window | None = None
+        next_it = it + step
         following = timings.phase("collect") if more else contextlib.nullcontext(Span())
         scope = superdex_profiler_scope("collect") if more else contextlib.nullcontext()
         with following as collecting, scope:
-            grid = self._start_window(it) if more else None
+            grid = self._start_window(it, iteration=next_it) if more else None
             update = Update(self.algorithm.learn, w)
             try:
                 if grid is not None:
-                    nxt = self._finish_window(it + 1, grid)
+                    nxt = self._finish_window(next_it, grid)
             except BaseException:
                 # The update ends with the other ranks' before this rank stops.
                 update.wait()
@@ -1333,6 +1361,21 @@ class Runner:
             and alg.uses_collective_checkpoint()
         )
 
+    def _snapshot(self, iteration: int, *, stopping: bool = False) -> int:
+        """Has a `PendingUpdates` algorithm apply its updates in flight; returns `iteration`. A
+        failure raises, so nothing saves old weights as this iteration's. Only a run `stopping`
+        early goes on without updates that do not arrive: its learner may be gone first, and its
+        resume needs some checkpoint."""
+        if isinstance(self.algorithm, PendingUpdates):
+            limit = self.stop_drain_timeout_s if stopping else None
+            try:
+                self.algorithm.prepare_snapshot(iteration, timeout_s=limit)
+            except OSError:
+                if not stopping:
+                    raise
+                logger.exception("stopping without the updates in flight")
+        return iteration
+
     def close(self, reason: StopReason | None = None) -> None:
         """Closes a `CloseableAlgorithm` once (`reason`: why, by default the last run's), giving
         it `close_timeout_s`; raises TimeoutError if it is still closing then. The runner cannot
@@ -1413,14 +1456,17 @@ class Runner:
         episode_offset: int | None,
         algorithm_state: Mapping[str, Any] | None,
     ) -> None:
-        env_state = self._curriculum_tracker.state_dict()
+        recipe_state, env_state = self._before_next_window or (
+            self.recipe.state_dict() if self.recipe is not None else None,
+            self._curriculum_tracker.state_dict(),
+        )
         offset = self.allocated_episodes if episode_offset is None else episode_offset
         infos = {
             "env_state": env_state,
             "episode_offset": offset,
             "logical_training_streams": self.cfg.logical_training_streams,
             "env_steps": self.env_steps,
-            "recipe": self.recipe.state_dict() if self.recipe is not None else None,
+            "recipe": recipe_state,
         }
         stem = os.path.splitext(path)[0]
         if isinstance(self.algorithm, KeepsReplay):
@@ -1509,10 +1555,14 @@ class Runner:
         save_interval: int,
         stop: Any = None,
         sink: Sink | None = None,
+        *,
+        save_final: bool = True,
     ) -> bool:
         """Runs `iterations`; returns whether a stop request (`stop.requested`, e.g. SIGTERM) ended
         them early, after a checkpoint (without a due evaluation, so a preemption need not wait for
-        it). Every rank sees the same stop: each iteration gathers the ranks' requests. Rank 0 writes
+        it). The last iteration is checkpointed too unless `save_final` is false. A
+        `PendingUpdates` algorithm applies its updates in flight before each evaluation,
+        checkpoint and the policy file it leaves. Every rank sees the same stop: each iteration gathers the ranks' requests. Rank 0 writes
         ``log.jsonl``, TensorBoard (and `sink`) and checkpoints; each rank then leaves its policy file, also
         after a stop. Under ``overlap_update`` an iteration's ``collect_s`` is its window's,
         collected during the previous iteration (the first's during its own), and ``learn_s`` its
@@ -1539,11 +1589,13 @@ class Runner:
                             "source": self.resume_source,
                         }
                     )
+                last_it, snapshot_at = iterations.start - 1, None
                 if self.cfg.initial_eval and iterations.start == 0:
                     watchdog.beat("the initial evaluation")
                     # The camera policy cannot grow after evaluation loads its parameters.
                     if iterations:
                         self._open_stream()
+                    snapshot_at = self._snapshot(last_it)
                     initial = self.evaluate()
                     if log:
                         log.write({"iteration": -1, **initial}, -1)
@@ -1556,11 +1608,12 @@ class Runner:
                 timings.take()
                 cpu_s = time.process_time()
                 for it in iterations:
+                    last_it = it
                     self._next_trace_file(it)
                     if self.overlap_update:
                         watchdog.beat(f"iteration {it}'s collect and update")
                         current, metrics, learn_s, upcoming = self._overlapped(
-                            it, upcoming, it != iterations[-1]
+                            it, upcoming, it != iterations[-1], step=iterations.step
                         )
                         w, collect_s = current.w, current.collect_s
                         wait_s = 0.0
@@ -1625,11 +1678,15 @@ class Runner:
                         self._rank_log(it, local, metrics)
                     total_steps = row["total_env_steps"]
                     every = self.cfg.eval_every
-                    if (
-                        every
-                        and not stopped
-                        and ((it + 1) % every == 0 or it == iterations[-1])
-                    ):
+                    last = it == iterations[-1]
+                    eval_due = every and not stopped and (last or (it + 1) % every == 0)
+                    save_due = (
+                        stopped or it % save_interval == 0 or (last and save_final)
+                    )
+                    if eval_due or save_due:
+                        watchdog.beat(f"iteration {it}'s updates in flight")
+                        snapshot_at = self._snapshot(it, stopping=stopped and not last)
+                    if eval_due:
                         # Every rank evaluates its own lab (see evaluate).
                         watchdog.beat(f"iteration {it}'s evaluation")
                         with timings.phase("evaluate"):
@@ -1654,7 +1711,7 @@ class Runner:
                                 row["collect_s"],
                                 row["straggler_x"],
                             )
-                    if it % save_interval == 0 or it == iterations[-1] or stopped:
+                    if save_due:
                         # Its log rows go first, as when they were written inline: a run killed
                         # meanwhile never resumes past a row it did not write.
                         self._drain_logs()
@@ -1665,6 +1722,8 @@ class Runner:
                         early = it != iterations[-1]
                         break
                 self._drain_logs()
+                if snapshot_at != last_it:
+                    self._snapshot(last_it)
                 self._leave_policy()
             except BaseException as raised:
                 failing = True
