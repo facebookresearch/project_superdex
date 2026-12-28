@@ -77,6 +77,70 @@ $$
 where $\alpha_R$ and $\beta_R$ are mass and stiffness dissipation coefficients. This potential is the natural shell generalization of the [soft-actor dissipation model](./soft/overview.mdx#continuous-model).
 Neither $W_\text{collapse}$ nor $W_\text{stiffening}$ is included in stiffness dissipation, following the soft-actor approach of defining damping through the reference-configuration material stiffness.
 
+#### Plasticity
+
+Many thin shell structures, like sheets of metal foil or paper, retain some permanent deformation after being loaded beyond some threshold.
+In typical manipulation scenarios, most of this permanent deformation is in the form of bending.
+However, complex crumpling modes often lead to permanent deformation with some intrinsic curvature, involving small-to-moderate membrane strains alongside the large bending strains.
+SuperDex Physics provides an optional, **experimental** elasto-plastic extension of the preceding elastic model, which allows simulations to capture this permanent deformation.
+
+High-fidelity simulators used for engineering design often model shell plasticity by numerically integrating the stress–strain relation of a 3D solid plasticity model through the shell's thickness, as detailed for a Kirchhoff–Love shell by [Ambati et al. (2018)](#references).
+However, this incurs significant computational cost and risks to numerical robustness, as it typically requires iteratively solving a root-finding problem at every through-thickness quadrature point.
+In real-time interactive simulations or robotics policy training applications, there is often significant discretization error, parameter randomization, and/or modeling uncertainty, so the fidelity of such models is wasted.
+SuperDex Physics favors a simpler modeling approach, where plastic yielding criteria are specified directly in membrane and bending resultant spaces, leading to efficient and robust closed-form element kernels.
+While this does not exactly reproduce the behavior of any 3D plasticity model under Kirchhoff–Love kinematic assumptions and plane-stress conditions, it provides parameterized control over yielding behavior that may still be calibrated to model plastic deformation of many real scenarios with sufficient accuracy, when considered relative to other sources of error and uncertainty.
+See, e.g., the work of [Kocbay and Vetyukov (2021)](#references) for discussion of resultant-based shell plasticity modeling in sheet metal problems.
+
+SuperDex Physics models the kinematics of shell plasticity in terms of a plastic membrane strain $\bm{\varepsilon}_p$ and a plastic curvature strain $\bm{\kappa}_p$, which are tensor fields in the reference configuration, like $\bm{\varepsilon}$ and $\bm{\kappa}$, that are initially zero.
+The plastic strains set the minima of the quadratic membrane and bending energies, which depend on the elastic strains:
+$$
+W_\text{membrane}(\bm{\varepsilon} - \bm{\varepsilon}_p)~,\qquad W_\text{bend}(\bm{\kappa} - \bm{\kappa}_p)~.
+$$
+This additive split of each strain is objective with respect to rigid motions, but it is only appropriate up to moderate membrane strains.
+However, as mentioned above, plastic deformations of thin shells are expected to be primarily flexural.
+See [Kocbay et al. (2024)](#references) for discussion of a similar additive split applied to engineering problems.
+
+Although real shells often yield somewhat earlier under combined bending and membrane loading, we formulate separate yield criteria for the two deformation modes, to maintain a closed-form model that does not require numerical root-finding to evaluate; the joint membrane–bending yield surface of [Kocbay et al. (2024)](#references) is not implemented.
+The membrane and bending yield surfaces have analogous forms, which we present in terms of a unified formula.
+For a total strain $\bm{\tau}$ (either $\bm{\varepsilon}$ or $\bm{\kappa}$) with the plastic part $\bm{\tau}_p$, corresponding quadratic energy density $W(\bm{\tau} - \bm{\tau}_p) = \frac{1}{2}(\bm{\tau} - \bm{\tau}_p):\mathbb{C}:(\bm{\tau} - \bm{\tau}_p)$ with constant stiffness moduli $\mathbb{C}$, and stress resultant $\mathbf{S} = \partial W(\bm{\tau} - \bm{\tau}_p)/\partial\bm{\tau} = \mathbb{C}:(\bm{\tau} - \bm{\tau}_p)$, the yield criterion is
+$$
+\sqrt{\mathbf{S}:\mathbb{C}^{-1}:\mathbf{S}} \leq \sqrt{2W_y} + H\bar{\tau}_p~,
+$$
+so that the strain first yields once $W(\bm{\tau})$ reaches the yield energy density $W_y > 0$.
+The plastic strain flows normal to this yield surface, which grows with the accumulated plastic strain $\bar{\tau}_p = \int \sqrt{2W(\dot{\bm{\tau}}_p)}\,dt$, a scalar measured in the energy norm (linear isotropic hardening), with the hardening modulus $H = \phi/(1 - \phi)$ of a post-yield stiffness fraction $0 \leq \phi < 1$.
+Plastic flow that is normal to the yield surface is known as "associative flow", and derives from the principle of maximum plastic dissipation, ensuring energetic stability of the model.
+
+| Mode | $\bm{\tau}$ | $\bm{\tau}_p$ | $\bar{\tau}_p$ | $W$ | $\mathbf{S}$ | $W_y$ | $\phi$ |
+|------|-------------|---------------|----------------|-----|--------------|-------|--------|
+| Membrane | $\bm{\varepsilon}$ | $\bm{\varepsilon}_p$ | $\bar{\varepsilon}_p$ | $W_\text{membrane}$ | $\mathbf{N}$ | $W_y^\text{membrane}$ | $\phi^\text{membrane}$ |
+| Bending | $\bm{\kappa}$ | $\bm{\kappa}_p$ | $\bar{\kappa}_p$ | $W_\text{bend}$ | $\mathbf{M}$ | $W_y^\text{bend}$ | $\phi^\text{bend}$ |
+
+Beyond yield, a resultant keeps the fraction $\phi$ of its stiffness under continued proportional loading.
+Unloading is elastic until the resultant reaches the grown yield surface, which stays centered at zero, so unloading to a zero resultant leaves the permanent set $\bm{\tau}_p$, and a strain that is worked repeatedly yields at a higher resultant (work hardening).
+$\phi = 0$ gives perfect plasticity, whose resultant cannot exceed that of yield; the default $\phi = 0.1$ maintains some stiffness beyond yield, which makes simulations much more robust.
+
+The non-quadratic large-strain membrane energy contributions $W_\text{collapse}$ and $W_\text{stiffening}$ remain functions of the total strain $\bm{\varepsilon}$, and do not yield, so they add to the membrane force beyond yield and oppose permanent compression and stretch, respectively.
+This is consistent with the range of applicability of the plasticity model's additive membrane strain split.
+
+Stiffness dissipation acts only on the elastic strains: in the dissipation potential $R$, the terms of plastic modes become
+$$
+W_\text{membrane}(\dot{\bm{\varepsilon}} - \dot{\bm{\varepsilon}}_p)~,\qquad W_\text{bend}(\dot{\bm{\kappa}} - \dot{\bm{\kappa}}_p)~.
+$$
+It therefore damps elastic vibration without resisting plastic flow, which already dissipates energy.
+The resulting damping resultant $\beta_R\dot{\mathbf{S}}$ does not enter the yield criterion.
+
+For an initially homogeneous isotropic sheet with the 3D-material elastic coefficients of [Parameter Selection](#parameter-selection) and von Mises yield surface with uniaxial yield stress $\sigma_y$, matching the onset of yield under uniaxial stress gives
+$$
+W_y^\text{membrane} = \frac{\sigma_y^2 h}{2E}~,
+$$
+and matching the onset of yield at its surfaces under uniaxial bending gives
+$$
+W_y^\text{bend} = \frac{\sigma_y^2 h}{6E}~.
+$$
+These formulas can be a reasonable starting point for calibration, but they do not reproduce the multiaxial yield of such a sheet exactly for general deformations.
+$W_y$ and $\phi$ can also be fitted to a stretch-and-release or bend-and-release test of a strip.
+For instance, under a uniaxial bending moment, a strip bent to a curvature $k$ beyond the yield curvature $k_y = \sqrt{2W_y^\text{bend}/D}$ springs back to $(1 - \phi^\text{bend})(k - k_y)$, where $D = Eh^3/12$ for the homogeneous sheet above.
+
 ### Parameter Selection
 
 The material parameters $\lambda$, $\mu$, $\alpha$, and $\beta$ can represent any isotropic membrane and bending responses.  However, they are not directly available in material handbooks.  In the special case of a shell that is made of homogeneous isotropic material with Young's modulus $E$, Poisson's ratio $\nu$, and mass density per unit reference volume $\rho_0$, we can calculate the shell material properties assuming a thickness $h$:
@@ -119,6 +183,17 @@ This is consistent with normalization in the limit of fine discretization of smo
 It can be seen as a generalization of the diverging $\tan$-based edge energy recommended by [Tamstorf and Grinspun (2013)](#references), and makes the formulation more robust against adjacent triangles folding through each other.
 If an edge is at a boundary of the mesh, the missing face normal is set to the normal of the adjacent face.
 
+With plasticity, each triangle has a constant plastic strain $\bm{\tau}_p$ of each plastic mode, in the components of its reference basis, like $\bm{\tau}$, and a constant accumulated plastic strain $\bar{\tau}_p$.
+Their flow is integrated with the backward Euler method over each time step, whatever the time integration method: every stage of a step replaces the energy $W(\bm{\tau} - \bm{\tau}_p)$ of each plastic mode with
+$$
+\min_{\Delta\bm{\tau}_p}\left(W(\bm{\tau} - \bm{\tau}_{p,n} - \Delta\bm{\tau}_p) + R_n\sqrt{2W(\Delta\bm{\tau}_p)} + H\,W(\Delta\bm{\tau}_p)\right)~,
+\qquad
+R_n = \sqrt{2W_y} + H\bar{\tau}_{p,n}~,
+$$
+the incremental potential of the flow from the plastic strain $\bm{\tau}_{p,n}$ and accumulated plastic strain $\bar{\tau}_{p,n}$ at the start of the step, whose minimizer is the closed-form radial return of the elastic trial strain $\bm{\tau} - \bm{\tau}_{p,n}$ to the grown yield surface.
+The plastic state advances once per step, to this return at the strain of the end of the step.
+Smaller time steps resolve more of the loading path, such as a bend and release within one step.
+
 ## Parameters Reference
 
 Create shell actors with [`Scene::CreateShellActor`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) / [`Scene.create_shell_actor`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.create_shell_actor).
@@ -156,6 +231,10 @@ The material fields are defined by `ShellMaterialParams` ([C++](pathname:///gene
 | `stiffnessDampingCoefficient` | `real` | `0` | s | Stiffness-proportional damping coefficient $\beta_R$ |
 | `membraneCollapseBarrierScale` | `real` | `0.001` | -- | Dimensionless scale $\eta$ of the [membrane collapse barrier](#continuous-model) $W_\text{collapse}$, which resists in-plane collapse. `0` disables it. |
 | `membraneStrainStiffeningScale` | `real` | `0` | -- | Dimensionless scale $\gamma$ of the [membrane strain stiffening](#continuous-model) $W_\text{stiffening}$, which stiffens the membrane progressively under tension. `0` disables it. |
+| `bendingYieldEnergyDensity` | `Optional<real>` | Unset | Pa*m | **Experimental.** Bending yield energy density $W_y^\text{bend}$ of [bending plasticity](#plasticity), the elastic bending energy per unit undeformed area at the onset of yield. Unset for elastic bending. |
+| `bendingPostYieldStiffnessFraction` | `real` | `0.1` | -- | **Experimental.** Post-yield stiffness fraction $\phi^\text{bend}$ of [bending plasticity](#plasticity), the fraction of the elastic bending stiffness kept beyond yield, in $[0, 1)$. `0` gives perfectly plastic bending. |
+| `membraneYieldEnergyDensity` | `Optional<real>` | Unset | Pa*m | **Experimental.** Membrane yield energy density $W_y^\text{membrane}$ of [membrane plasticity](#plasticity), the elastic membrane energy per unit undeformed area at the onset of yield. Unset for an elastic membrane. |
+| `membranePostYieldStiffnessFraction` | `real` | `0.1` | -- | **Experimental.** Post-yield stiffness fraction $\phi^\text{membrane}$ of [membrane plasticity](#plasticity), the fraction of the elastic membrane stiffness kept beyond yield, in $[0, 1)$. `0` gives a perfectly plastic membrane. |
 
 ## Prefabs
 
@@ -174,7 +253,10 @@ Shells can be authored in prefabs as `ShellActorPrefab` entries ([C++](pathname:
 
 ## References
 
+- M. Ambati, J. Kiendl, and L. De Lorenzis, [Isogeometric Kirchhoff–Love Shell Formulation for Elasto-Plasticity](https://doi.org/10.1016/j.cma.2018.05.023), *Computer Methods in Applied Mechanics and Engineering*, 340, pp. 320–339, 2018.
 - Z. Chen, H.-Y. Chen, D. M. Kaufman, M. Skouras, and E. Vouga, [Fine Wrinkling on Coarsely Meshed Thin Shells](https://doi.org/10.1145/3462758), *ACM Transactions on Graphics*, 40(5), Article 190, 2021.
 - J. A. Fernández-Fernández, R. Lange, S. Laible, K. O. Arras, and J. Bender, [STARK: A Unified Framework for Strongly Coupled Simulation of Rigid and Deformable Bodies with Frictional Contact](https://doi.org/10.1109/ICRA57147.2024.10610574), *2024 IEEE International Conference on Robotics and Automation (ICRA)*, pp. 16888–16894, 2024.
 - K. Huang, X. Lu, H. Lin, T. Komura, and M. Li, [StiffGIPC: Advancing GPU IPC for Stiff Affine-Deformable Simulation](https://doi.org/10.1145/3735126), *ACM Transactions on Graphics*, 44(3), Article 31, 2025.
+- E. Kocbay and Y. Vetyukov, [Stress Resultant Plasticity for Plate Bending in the Context of Roll Forming of Sheet Metal](https://doi.org/10.1002/nme.6760), *International Journal for Numerical Methods in Engineering*, 122(18), pp. 5144–5168, 2021.
+- E. Kocbay, J. Scheidl, F. Schwarzinger, and Y. Vetyukov, [An Enhanced Stress Resultant Plasticity Model for Shell Structures with Application in Sheet Metal Roll Forming](https://doi.org/10.1007/s00170-023-12544-1), *The International Journal of Advanced Manufacturing Technology*, 130(1–2), pp. 781–798, 2024.
 - R. Tamstorf and E. Grinspun, [Discrete Bending Forces and Their Jacobians](https://doi.org/10.1016/j.gmod.2013.07.002), *Graphical Models*, 75(6), pp. 362–370, 2013.
