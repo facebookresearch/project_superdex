@@ -42,6 +42,9 @@ Aabb CalcDeformedRodCenterlineAabb(
   return Aabb{Set(min, 3, 0_r), Set(max, 3, 0_r)};
 }
 
+// Nodes load and store their DoFs as one Vec4r: the displacement and the next field.
+static_assert(fem::kNumRodFields >= 4);
+
 Real3 ComputeRodElementEdge(
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> displacement,
@@ -50,11 +53,12 @@ Real3 ComputeRodElementEdge(
   int const i1 = (elementIndex + 1) % isize(meshNodes);
   int const offset0 = fem::kNumRodFields * i0;
   int const offset1 = fem::kNumRodFields * i1;
-  Real3 const x0 = meshNodes[i0] +
-      Real3{displacement[offset0], displacement[offset0 + 1], displacement[offset0 + 2]};
-  Real3 const x1 = meshNodes[i1] +
-      Real3{displacement[offset1], displacement[offset1 + 1], displacement[offset1 + 2]};
-  return x1 - x0;
+  return ToReal3(
+      fem::ComputeRodElementEdge(
+          Load<3, Vec4r>(meshNodes[i0].data()),
+          Load<3, Vec4r>(meshNodes[i1].data()),
+          Load<Vec4r>(&displacement[offset0]),
+          Load<Vec4r>(&displacement[offset1])));
 }
 
 Real3 TransportRodElementFrameAxis(
@@ -69,13 +73,11 @@ Real3 TransportRodElementFrameAxis(
   return fem::TransportFrameAxis(refEdge, outEdge, twist, refAxis);
 }
 
-// Nodes load and store their DoFs as one Vec4r: the displacement and the next field.
-static_assert(fem::kNumRodFields >= 4);
-
 namespace {
-struct NodePositions {
-  Vec4r before;
-  Vec4r after;
+struct NodeMotion {
+  Vec4r X;
+  Vec4r uBefore;
+  Vec4r uAfter;
 };
 } // namespace
 
@@ -93,15 +95,15 @@ static void TransportFrameAxes(
     return BatchReal3<4>{t[0], t[1], t[2]};
   };
 
-  NodePositions const first = moveNode(0);
-  NodePositions start = first;
+  NodeMotion const first = moveNode(0);
+  NodeMotion start = first;
   int i = 0;
   for (; i + 4 < numNodes; i += 4) {
     VMatrix4x4r before MOCHI_NO_INIT, after MOCHI_NO_INIT;
     for (int j = 0; j < 4; ++j) {
-      NodePositions const end = moveNode(i + j + 1);
-      before[j] = end.before - start.before;
-      after[j] = end.after - start.after;
+      NodeMotion const end = moveNode(i + j + 1);
+      before[j] = fem::ComputeRodElementEdge(start.X, end.X, start.uBefore, end.uBefore);
+      after[j] = fem::ComputeRodElementEdge(start.X, end.X, start.uAfter, end.uAfter);
       start = end;
     }
     BatchReal3<4> axes MOCHI_NO_INIT;
@@ -112,9 +114,12 @@ static void TransportFrameAxes(
   }
 
   for (; i < isize(refAxes); ++i) {
-    NodePositions const end = i + 1 == numNodes ? first : moveNode(i + 1);
+    NodeMotion const end = i + 1 == numNodes ? first : moveNode(i + 1);
     outAxes[i] = fem::TransportFrameAxis(
-        ToReal3(end.before - start.before), ToReal3(end.after - start.after), twist(i), refAxes[i]);
+        ToReal3(fem::ComputeRodElementEdge(start.X, end.X, start.uBefore, end.uBefore)),
+        ToReal3(fem::ComputeRodElementEdge(start.X, end.X, start.uAfter, end.uAfter)),
+        twist(i),
+        refAxes[i]);
     start = end;
   }
 }
@@ -127,8 +132,7 @@ void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pos
     auto const before = Load<Vec4r>(dofs);
     Vec4r const after = before + offset;
     Store(dofs, after);
-    Vec4r const x = ToSimd(meshNodes[i]);
-    return NodePositions{.before = x + before, .after = x + after};
+    return NodeMotion{.X = Load<3, Vec4r>(meshNodes[i].data()), .uBefore = before, .uAfter = after};
   };
 
   TransportFrameAxes(
@@ -157,11 +161,11 @@ void TransportRodFrameAxes(
   MOCHI_ASSERT_VERBOSE(isize(outAxes) == isize(refAxes), "outAxes size mismatch");
 
   auto const move = [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
-    Vec4r const x = ToSimd(meshNodes[i]);
     int const offset = i * fem::kNumRodFields;
-    return NodePositions{
-        .before = x + Load<Vec4r>(&refDisplacement[offset]),
-        .after = x + Load<Vec4r>(&outDisplacement[offset])};
+    return NodeMotion{
+        .X = Load<3, Vec4r>(meshNodes[i].data()),
+        .uBefore = Load<Vec4r>(&refDisplacement[offset]),
+        .uAfter = Load<Vec4r>(&outDisplacement[offset])};
   };
 
   TransportFrameAxes(
@@ -193,11 +197,11 @@ void ApplyLieDeltaToPose(
   outDisplacement = refDisplacement + dofDelta;
 
   auto const move = [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
-    Vec4r const x = ToSimd(meshNodes[i]);
     int const offset = i * fem::kNumRodFields;
-    return NodePositions{
-        .before = x + Load<Vec4r>(&refDisplacement[offset]),
-        .after = x + Load<Vec4r>(&outDisplacement[offset])};
+    return NodeMotion{
+        .X = Load<3, Vec4r>(meshNodes[i].data()),
+        .uBefore = Load<Vec4r>(&refDisplacement[offset]),
+        .uAfter = Load<Vec4r>(&outDisplacement[offset])};
   };
 
   TransportFrameAxes(

@@ -86,6 +86,18 @@ MOCHI_FORCE_INLINE Vec4r IntegratedCurvatureBinormal(Vec4r const& e0Hat, Vec4r c
   return (2_r / onePlusDot) * Cross3(e0Hat, e1Hat);
 }
 
+/// @brief Compute the deformed edge vector of a rod element, from the reference positions @p X0 and
+/// @p X1 of its nodes and their displacements @p u0 and @p u1.
+///
+/// @details Frame axes have to stay orthogonal to their edge. So everything that transports or uses
+/// them has to get the edge from here, because another formula would round it differently. This one
+/// doesn't round the displaced positions, which would lose precision far from the origin.
+template <class T>
+[[nodiscard]] MOCHI_FORCE_INLINE T
+ComputeRodElementEdge(T const& X0, T const& X1, T const& u0, T const& u1) {
+  return (X1 - X0) + (u1 - u0);
+}
+
 namespace details {
 
 // Avoid four scalar sine calls for small twist increments. On [-1/4, 1/4] the first
@@ -172,9 +184,8 @@ MOCHI_FORCE_INLINE void ComputeRodElementRotationLocal(
       "Expected the displacement/twist DoFs for these two nodes in order, i.e., "
       "[ux_0, uy_0, uz_0, theta_0, ux_1, uy_1, uz_1, theta_1]");
 
-  Vec4r const x0 = X0 + Load<Vec4r>(&(elementDofs[0]));
-  Vec4r const x1 = X1 + Load<Vec4r>(&(elementDofs[kNumRodFields]));
-  Vec4r const e = x1 - x0;
+  Vec4r const e = ComputeRodElementEdge(
+      X0, X1, Load<Vec4r>(&elementDofs[0]), Load<Vec4r>(&elementDofs[kNumRodFields]));
   // Match Normalize<3>'s divide-by-zero guard for collapsed elements.
   real const invLength = 1_r / (Sqrt(Dot<3>(e, e)) + std::numeric_limits<real>::min());
   Vec4r const eHat = invLength * e;
@@ -285,12 +296,15 @@ inline void ComputeEmbeddedPointElementJacobian(
       elementDofs.size() == 2 * kNumRodFields,
       "Expected the displacement/twist DoFs for two nodes: [ux0, uy0, uz0, θ0, ux1, uy1, uz1, θ1]");
 
-  Vec4r const x0 = ToSimd(X0) + Load<Vec4r>(&(elementDofs[0]));
-  Vec4r const x1 = ToSimd(X1) + Load<Vec4r>(&(elementDofs[kNumRodFields]));
+  Vec4r const edge = ComputeRodElementEdge(
+      ToSimd(X0),
+      ToSimd(X1),
+      Load<Vec4r>(&elementDofs[0]),
+      Load<Vec4r>(&elementDofs[kNumRodFields]));
   ComputeEmbeddedPointElementJacobian(
       xi,
       invReferenceLength,
-      ComputeRodElementFrameDifferential(x1 - x0, ToSimd(currentFrameAxis)),
+      ComputeRodElementFrameDifferential(edge, ToSimd(currentFrameAxis)),
       outJacobian);
 }
 
@@ -653,10 +667,8 @@ void ReturnRodPlasticity(
 /// 3-node stencil; a boundary stencil whose padded map collapses two of the three nodes is masked
 /// to zero.
 ///
-/// Precondition: for each lane, a0 and a1 must be unit vectors, a0 orthogonal to the deformed
-/// tangent of element 0 (x[1]-x[0]) and a1 to that of element 1 (x[2]-x[1]). The caller has to
-/// transport the axes along these same edges, computed as here from the rounded positions x = X +
-/// u.
+/// Precondition: the frame axes of each state must be unit vectors orthogonal to its edges (see
+/// @ref ComputeRodElementEdge).
 ///
 /// @tparam kBatchSize Batch size.
 /// @param[in] meshNodes  Reference node positions [m].

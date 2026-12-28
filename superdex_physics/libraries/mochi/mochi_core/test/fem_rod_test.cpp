@@ -31,6 +31,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 
 using namespace mochi;
 using namespace mochi::fem;
@@ -117,9 +118,11 @@ TEST_F(FemRodTest, ComputeRodElementRotationLocal_JacobianConsistency) {
   }
 
   // Set up frame axis (orthogonal to deformed edge direction)
-  Vec4r const deformedEdge = Normalize<3>(
-      _testX[1] + Load<Vec4r>(&baseElementDofs[kNumRodFields]) - _testX[0] -
-      Load<Vec4r>(&baseElementDofs[0]));
+  Vec4r const deformedEdge = Normalize<3>(ComputeRodElementEdge(
+      _testX[0],
+      _testX[1],
+      Load<Vec4r>(&baseElementDofs[0]),
+      Load<Vec4r>(&baseElementDofs[kNumRodFields])));
   Vec4r frameAxis = Vec4r{0_r, 1_r, 0_r};
   // Make sure axis is orthogonal to the deformed edge
   frameAxis = Normalize<3>(frameAxis - Dot<3>(frameAxis, deformedEdge) * deformedEdge);
@@ -283,12 +286,12 @@ TEST_F(FemRodEmbeddingTest, ComputeEmbeddedPointElementJacobian_FiniteDifference
                                    real invReferenceLength,
                                    Vec4r const& frameAxis,
                                    Span<real const> dofs) -> Vec4r {
-    Vec4r const x0 = X0 + Load<Vec4r>(&dofs[0]);
-    Vec4r const x1 = X1 + Load<Vec4r>(&dofs[fem::kNumRodFields]);
-    Vec4r const e = x1 - x0;
+    auto const u0 = Load<Vec4r>(&dofs[0]);
+    auto const u1 = Load<Vec4r>(&dofs[fem::kNumRodFields]);
+    Vec4r const e = ComputeRodElementEdge(X0, X1, u0, u1);
     Vec4r const eHat = Normalize<3>(e);
     Vec4r const binormal = Cross3(eHat, frameAxis);
-    return 0.5_r * (x0 + x1) + (xi[0] * invReferenceLength) * e + xi[1] * frameAxis +
+    return 0.5_r * ((X0 + u0) + (X1 + u1)) + (xi[0] * invReferenceLength) * e + xi[1] * frameAxis +
         xi[2] * binormal;
   };
 
@@ -498,7 +501,8 @@ static void ComputeFrames(RodStencil& s) {
   for (int e = 0; e < 2; ++e) {
     Real3 const seed = (e == 0) ? Real3{0_r, 1_r, 0_r} : Real3{0_r, 0_r, 1_r};
     Real3 const TrefHat = Normalize(s.X[e + 1] - s.X[e]);
-    Real3 const tDefHat = Normalize((s.X[e + 1] + NodeDisp(s, e + 1)) - (s.X[e] + NodeDisp(s, e)));
+    Real3 const tDefHat =
+        Normalize(ComputeRodElementEdge(s.X[e], s.X[e + 1], NodeDisp(s, e), NodeDisp(s, e + 1)));
     Real3 const refAxis = Normalize(Cross(TrefHat, seed));
     real const twistE = s.disp[e * kNumRodFields + kRodThetaDofOffset];
     Vec4r const curAxis =
@@ -1212,7 +1216,7 @@ static void ScaleStencil(real scale, RodStencil& s) {
   for (int e = 0; e < 2; ++e) {
     Real3 const refEdge = s.X[e + 1] - s.X[e];
     for (int d = 0; d < 3; ++d) {
-      edges[e][d] = refEdge[d] + disp[(e + 1) * kNumRodFields + d] - disp[e * kNumRodFields + d];
+      edges[e][d] = refEdge[d] + (disp[(e + 1) * kNumRodFields + d] - disp[e * kNumRodFields + d]);
     }
     tangents[e] = Normalize(edges[e]);
     length += 0.5_r * Norm(edges[e]);
@@ -1396,34 +1400,83 @@ TEST(Rod, BendTwistWithCollapsedEdge) {
   });
 }
 
-// The pose updates keep the directors orthogonal to the edges between rounded positions. The kernel
-// has to use the same edges, so displacements that are lost in that rounding don't change anything.
-TEST(Rod, BendTwistUsesRoundedPositions) {
-  constexpr real kLostDisp = 4_r * std::numeric_limits<real>::epsilon();
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
-    NdArray<RodStencil, kBS> stencils;
-    for (int b = 0; b < kBS; ++b) {
-      stencils[b] = MakeStencil(static_cast<unsigned int>(5 + b), Deformation::Zero, 3);
-      for (Real3& x : stencils[b].X) {
-        x += Real3{17_r, 17_r, 17_r};
+// Moving a rod far away doesn't change it, whether by its reference positions or by its
+// displacements. All coordinates are on grids that keep the differences between nodes exact. The
+// displacements are either on a finer grid than the moved positions can represent, or on a coarser
+// one, but so large that adding them to a position or to an edge rounds them.
+TEST(Rod, InvariantUnderTranslation) {
+  constexpr real kEpsilon = std::numeric_limits<real>::epsilon();
+  constexpr real kSpacing = 1_r / 4096_r;
+  auto const snap = [](real dispSpacing, RodStencil& s) {
+    for (int n = 0; n < kNumRodStencilNodes; ++n) {
+      for (int d = 0; d < 3; ++d) {
+        real& disp = s.disp[n * kNumRodFields + d];
+        s.X[n][d] = kSpacing * Round(s.X[n][d] / kSpacing);
+        disp = dispSpacing * Round(disp / dispSpacing);
       }
     }
-    auto const evaluate = [&] {
+    ComputeFrames(s);
+  };
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const dispSpacing : {4_r * kEpsilon, 4_r * kSpacing}) {
+      NdArray<RodStencil, kBS> stencils;
+      NdArray<RodStencil, kBS> stageStart;
+      for (int b = 0; b < kBS; ++b) {
+        auto const seed = static_cast<unsigned int>(701 + 31 * b);
+        stencils[b] = MakeStencil(seed, Deformation::Random, 3);
+        snap(dispSpacing, stencils[b]);
+        stageStart[b] = MakeStageStartFor(stencils[b], seed + 500u, Deformation::Combined);
+        snap(dispSpacing, stageStart[b]);
+      }
       auto layout = BuildShuffledIndependent<kBS>(stencils);
-      AttachStageStart<kBS>(layout, stencils, kStiffnessDampingFactor);
-      return RunRodBendTwistStress(
-          layout, OutputConfig{.energy = true, .residual = true, .dresidual = true});
-    };
-    auto const expected = evaluate();
-    for (int b = 0; b < kBS; ++b) {
-      stencils[b].disp = MakeRandomArray<kNumRodStencilDofs>(
-          static_cast<unsigned int>(301 + b), -kLostDisp, kLostDisp);
-    }
-    auto const actual = evaluate();
-    for (int b = 0; b < kBS; ++b) {
-      EXPECT_EQ(expected[b].energy, actual[b].energy);
-      EXPECT_EQ(expected[b].residual, actual[b].residual);
-      EXPECT_EQ(expected[b].dresidual, actual[b].dresidual);
+      AttachStageStart<kBS>(layout, stageStart, kStiffnessDampingFactor);
+      auto translated = layout;
+      for (Real3& x : translated.meshNodes) {
+        x += Real3{16_r, -16_r, 16_r};
+      }
+      BatchReal<kBS> const translation{dispSpacing / kEpsilon};
+      for (int n = 0; n < kNumRodStencilNodes; ++n) {
+        for (int d = 0; d < 3; ++d) {
+          translated.disp[n * kNumRodFields + d] += translation;
+          translated.stageStartDisp[n * kNumRodFields + d] += translation;
+        }
+      }
+      auto const expectEqual = [](NdArray<RodResult, kBS> const& expected,
+                                  NdArray<RodResult, kBS> const& actual) {
+        for (int b = 0; b < kBS; ++b) {
+          EXPECT_EQ(expected[b].energy, actual[b].energy);
+          EXPECT_EQ(expected[b].residual, actual[b].residual);
+          EXPECT_EQ(expected[b].dresidual, actual[b].dresidual);
+        }
+      };
+      OutputConfig const all{.energy = true, .residual = true, .dresidual = true};
+      expectEqual(RunRodAxialStress(layout, all, false), RunRodAxialStress(translated, all, false));
+      expectEqual(RunRodBendTwistStress(layout, all), RunRodBendTwistStress(translated, all));
+
+      // The first element of the first lane, in the functions for constraints and skins.
+      auto const elementJacobians = [](BatchLayout<kBS> const& l) {
+        NdArray<int, 2> nodes;
+        for (int n = 0; n < 2; ++n) {
+          nodes[n] =
+              fem::details::RodStencilNodeIndex(MakeConstSpan(l.l2gFlat), l.elementIndices[0], n);
+        }
+        Real3 const& X0 = l.meshNodes[nodes[0]];
+        Real3 const& X1 = l.meshNodes[nodes[1]];
+        Real3 const& axis = l.frameAxes[nodes[0]];
+        NdArray<real, 2 * kNumRodFields> dofs;
+        for (int i = 0; i < 2 * kNumRodFields; ++i) {
+          dofs[i] = l.disp[i][0];
+        }
+        VMatrix3x3r rotation;
+        NdArray<real, 3, 2 * kNumRodFields> rotationJacobian;
+        ComputeRodElementRotationLocal(
+            ToSimd(X0), ToSimd(X1), ToSimd(axis), MakeConstSpan(dofs), rotation, &rotationJacobian);
+        NdArray<real, 3, 2 * kNumRodFields> pointJacobian;
+        ComputeEmbeddedPointElementJacobian(
+            X0, X1, Real3{0.1_r, 0.2_r, 0.3_r}, 1_r, axis, MakeConstSpan(dofs), pointJacobian);
+        return std::pair{rotationJacobian, pointJacobian};
+      };
+      EXPECT_EQ(elementJacobians(layout), elementJacobians(translated));
     }
   });
 }

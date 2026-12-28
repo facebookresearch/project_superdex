@@ -728,9 +728,14 @@ TEST(RodApplyLieDeltaToPose, ZeroDeltaPreservesPose) {
 
 TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
   // The first batch uses small twists, the second includes larger ones. The last two
-  // elements, including the closing edge, use the scalar path. The reference pose is nonzero
-  // and exact in binary, so the twist DoF difference equals the increment.
+  // elements, including the closing edge, use the scalar path. The reference twists are
+  // exact in binary, so the twist DoF difference equals the increment. The elements are a few
+  // millimeters long, with positions and displacements of 16 m, where edges between displaced
+  // positions would be rounded. The expected axes come from the same rod with positions close to
+  // the origin.
   constexpr int kCount = 10;
+  constexpr real kSpacing = 1_r / 1024_r;
+  DynamicArray<Real3> localNodes(kCount);
   DynamicArray<Real3> nodes(kCount);
   DynamicArray<Real3> axes(kCount);
   DynamicArray<Real3> outAxes(kCount);
@@ -738,11 +743,13 @@ TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
   ColumnVector<real> delta = ref;
   ColumnVector<real> out(isize(ref));
   for (int i = 0; i < kCount; ++i) {
-    nodes[i] = Real3{real(i), Sqr(real(i)), 0_r};
+    localNodes[i] = kSpacing * Real3{0.3_r * real(i), Sqr(real(i)), 0_r};
+    nodes[i] = localNodes[i] + Real3{0_r, 0_r, 16_r};
     axes[i] = Real3{0_r, 0.125_r * real(i), 1_r};
-    ref[i * fem::kNumRodFields + 1] = 0.5_r * real(i);
+    ref[i * fem::kNumRodFields] = 16_r;
+    ref[i * fem::kNumRodFields + 2] = kSpacing * 0.3_r * real(i);
     ref[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = real(i);
-    delta[i * fem::kNumRodFields + 2] = 0.1_r * real(i);
+    delta[i * fem::kNumRodFields + 2] = kSpacing * 0.1_r * Sqr(real(i));
     delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = 0.125_r * (i - 2);
   }
 
@@ -752,7 +759,8 @@ TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
 
   for (int i = 0; i < kCount; ++i) {
     real const twist = delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset];
-    Real3 const expected = rod::TransportRodElementFrameAxis(nodes, ref, out, axes[i], twist, i);
+    Real3 const expected =
+        rod::TransportRodElementFrameAxis(localNodes, ref, out, axes[i], twist, i);
     EXPECT_LT(Norm(outAxes[i] - expected), 16_r * std::numeric_limits<real>::epsilon());
     EXPECT_LT(Norm(transported[i] - expected), 16_r * std::numeric_limits<real>::epsilon());
   }
@@ -3763,25 +3771,30 @@ TEST_F(MochiRodDampingTest, TwistStiffnessDampingDecayRatio) {
   EXPECT_NEAR_RTOL(kRatioExpected, damped / undamped, kRatioTol);
 }
 
-// The first and closing edges straddle x = 1, where the spacing of representable numbers
-// doubles. The same displacement therefore rounds differently at their two ends.
+// The displacements of the first and closing edges straddle 1, where the spacing of representable
+// numbers doubles. So recentering rounds them differently at the two ends, which turns these edges.
+// The nodes are 16 m from the origin, where edges between displaced positions would be rounded.
 TEST(RodRecentering, FrameAxesFollowRoundedEdges) {
   constexpr real kEps = std::numeric_limits<real>::epsilon();
   constexpr real kShift = 1_r / 4096_r + 0.5_r * kEps;
   constexpr real kHalfWidth = 1_r / 128_r;
+  constexpr int kPivot = 2;
 
+  constexpr real kX = 16_r;
   DynamicArray<Real3> const nodes = {
-      {1_r - kHalfWidth, 0_r, 0_r},
-      {1_r + kHalfWidth, 2_r * kHalfWidth, 0_r},
-      {1_r + 3_r * kHalfWidth, 2_r * kHalfWidth, 0_r},
-      {1_r + 3_r * kHalfWidth, -2_r * kHalfWidth, 0_r},
-      {1_r + kHalfWidth, -2_r * kHalfWidth, 0_r}};
+      {kX, 0_r, 0_r},
+      {kX, 2_r * kHalfWidth, 0_r},
+      {kX + 2_r * kHalfWidth, 2_r * kHalfWidth, 0_r},
+      {kX + 2_r * kHalfWidth, -2_r * kHalfWidth, 0_r},
+      {kX, -2_r * kHalfWidth, 0_r}};
   DynamicArray<int> const connectivity = {0, 1, 1, 2, 2, 3, 3, 4, 4, 0};
   CPolylineMesh const mesh{nodes, connectivity, /*isClosedLoopIn=*/true};
+  NdArray<real, 5> const displacements = {
+      1_r - kHalfWidth, 1_r + kHalfWidth, kShift, kShift, 1_r + kHalfWidth};
 
   CRodPose<TimeStep::Current> current(isize(nodes), true);
   for (int i = 0; i < isize(nodes); ++i) {
-    current.value.displacements[i * fem::kNumRodFields] = kShift;
+    current.value.displacements[i * fem::kNumRodFields] = displacements[i];
     current.value.displacements[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = real(i);
   }
   CRodPose<TimeStep::Previous> previous(current.value);
@@ -3801,11 +3814,12 @@ TEST(RodRecentering, FrameAxesFollowRoundedEdges) {
 
   CRootTransform root{TransformRT::Identity()};
   CBoundingVolume bounds{Sphere{Real3{}, 2_r}};
-  rod::RecenterSolutionUsingPivotNode({}, mesh, {}, {}, root, current, previous, history, bounds);
+  rod::RecenterSolutionUsingPivotNode(
+      {}, mesh, {}, {.index = kPivot}, root, current, previous, history, bounds);
 
   for (RodPose const* pose : poses) {
     for (int i = 0; i < mesh.NumElements(); ++i) {
-      EXPECT_EQ(pose->displacements[i * fem::kNumRodFields], 0_r);
+      EXPECT_EQ(pose->displacements[i * fem::kNumRodFields], displacements[i] - kShift);
       EXPECT_EQ(pose->displacements[i * fem::kNumRodFields + fem::kRodThetaDofOffset], real(i));
       Real3 const edge = rod::ComputeRodElementEdge(nodes, pose->displacements, i);
       EXPECT_LT(Norm(pose->frameAxes[i] - Normalize(Cross(normal, edge))), 4_r * kEps);
@@ -4201,6 +4215,26 @@ TEST_F(MochiRodPoseTest, SetRodPoseWarnsOnInvalidFramesWithoutChangingInput) {
     }
     _scene->DestroyActor(rod);
   }
+}
+
+// The second element is short, and far from the origin and from the first node. Rounded positions
+// would hide that it turns, so its axis would look tilted, and SetRodPose would log a warning. Any
+// unexpected warning fails a test.
+TEST_F(MochiRodPoseTest, SetRodPoseAcceptsShortElementFarFromOrigin) {
+  // 20 m in FP32. The larger distance in FP64 rounds the positions by as much.
+  constexpr real kX = 20_r * (MOCHI_USE_DOUBLE_PRECISION ? 0x1p29_r : 1_r);
+  constexpr real kLength = 1_r / 4096_r;
+  constexpr real kTurn = 1_r / 512_r;
+  DynamicArray<Real3> const nodes = {{0_r, 0_r, 0_r}, {kX, 0_r, 0_r}, {kX, kLength, 0_r}};
+  DynamicArray<Real3> const axes = {{0_r, 0_r, 1_r}, {1_r, 0_r, 0_r}};
+  RodActorParams params;
+  params.shape = experimental::CreatePolylineShape(
+      _mochiContext, nodes, axes, /*isClosedLoop=*/false, test::ExpectOK{});
+  Actor* rod = _scene->CreateRodActor(params, test::ExpectOK{});
+  auto pose = test::GetRodPose(*rod);
+  Unflatten<Real3>(MakeSpan(pose.displacements))[1][0] = -kTurn * kLength;
+  Unflatten<Real3>(MakeSpan(pose.elementFrameAxes))[1] = Normalize(Real3{1_r, -kTurn, 0_r});
+  rod->SetRodPose(pose.displacements, pose.elementFrameAxes, test::ExpectOK{});
 }
 
 TEST_F(MochiRodPoseTest, SetRodPoseWarnsOnAntiparallelEdges) {

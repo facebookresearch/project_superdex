@@ -23,7 +23,7 @@ namespace mochi::test {
 // Computes the perturbed frame axis when element DoFs are perturbed from a base state.
 // Parallel-transports the frame axis from the base element tangent to the perturbed tangent,
 // then rotates about the perturbed tangent by any change in the twist angle.
-inline Vec4r ComputePerturbedFrameAxis(
+[[nodiscard]] inline Vec4r ComputePerturbedFrameAxis(
     Vec4r const& X0,
     Vec4r const& X1,
     Span<real const> baseDofs,
@@ -32,18 +32,13 @@ inline Vec4r ComputePerturbedFrameAxis(
   MOCHI_ASSERT_VERBOSE(isize(baseDofs) == 2 * fem::kNumRodFields);
   MOCHI_ASSERT_VERBOSE(isize(perturbation) == 2 * fem::kNumRodFields);
 
-  auto const baseAll = Load<Vec8r>(&baseDofs[0]);
-  Vec4r const x0Base = X0 + GetHalf<0>(baseAll);
-  Vec4r const x1Base = X1 + GetHalf<1>(baseAll);
-  Vec4r const eHatBase = Normalize<3>(x1Base - x0Base);
-
-  auto const pertAll = Load<Vec8r>(&perturbation[0]);
-  Vec4r const x0Pert = x0Base + GetHalf<0>(pertAll);
-  Vec4r const x1Pert = x1Base + GetHalf<1>(pertAll);
-  Vec4r const eHatPert = Normalize<3>(x1Pert - x0Pert);
-
+  auto const base = Load<Vec8r>(&baseDofs[0]);
+  auto const perturbed = base + Load<Vec8r>(&perturbation[0]);
   return fem::TransportFrameAxis(
-      eHatBase, eHatPert, perturbation[fem::kRodThetaDofOffset], frameAxis);
+      fem::ComputeRodElementEdge(X0, X1, GetHalf<0>(base), GetHalf<1>(base)),
+      fem::ComputeRodElementEdge(X0, X1, GetHalf<0>(perturbed), GetHalf<1>(perturbed)),
+      perturbation[fem::kRodThetaDofOffset],
+      frameAxis);
 }
 
 } // namespace mochi::test

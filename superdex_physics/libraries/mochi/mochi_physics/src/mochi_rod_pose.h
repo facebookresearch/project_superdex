@@ -26,6 +26,7 @@ namespace mochi {
 // A rod pose consisting of displacement-twist DOFs and element frame axes.
 struct RodPose {
   ColumnVector<real> displacements; // 4 * numNodes (3 position + 1 twist per node)
+  // TODO: Consider double precision. In single precision, rounding loses very slow turns.
   DynamicArray<Real3> frameAxes; // numElements
 
   MOCHI_STRUCT_BEGIN(mochi::RodPose);
@@ -114,7 +115,7 @@ void TransportRodFrameAxes(
 
 // Apply a Lie-algebra increment to a rod pose: adds dofDelta to refDisplacement for all
 // 4 DOFs per node (including twist), and updates frame axes via parallel transport followed
-// by twist rotation.
+// by twist rotation. outDisplacement must not alias refDisplacement.
 void ApplyLieDeltaToPose(
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> refDisplacement,

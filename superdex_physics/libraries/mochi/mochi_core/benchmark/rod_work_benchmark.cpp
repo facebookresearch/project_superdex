@@ -100,15 +100,16 @@ struct RodWorkBenchmarkData {
       elementIndices[b] = 1 + b * ((numStencils - 2) / kBatchSize); // skip boundary stencils
 
       // Keep the current frame axes orthogonal to the deformed edges.
-      auto const deformedNode = [&](int n) {
+      auto const displacement = [&](int n) {
         real const* const u = &displacements[b][n * kNumRodFields];
-        return meshNodes[elementIndices[b] + n] + Real3{u[0], u[1], u[2]};
+        return Real3{u[0], u[1], u[2]};
       };
       for (int e = 0; e < 2; ++e) {
         int const edge = elementIndices[b] + e;
         frameAxes[edge] = TransportFrameAxis(
             meshNodes[edge + 1] - meshNodes[edge],
-            deformedNode(e + 1) - deformedNode(e),
+            ComputeRodElementEdge(
+                meshNodes[edge], meshNodes[edge + 1], displacement(e), displacement(e + 1)),
             displacements[b][e * kNumRodFields + kRodThetaDofOffset],
             frameAxes[edge]);
       }

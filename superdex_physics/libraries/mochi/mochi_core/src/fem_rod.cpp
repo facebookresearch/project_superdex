@@ -29,6 +29,22 @@ namespace mochi::fem {
 static real constexpr kAxialCollapseBarrierMinStretchSq =
     MOCHI_USE_DOUBLE_PRECISION ? 0x1p-128_r : 0x1p-16_r;
 
+/// @brief Compute the deformed edge between the nodes @p node and @p node + 1 of a stencil, from
+/// their reference positions @p X0 and @p X1 and the displacements @p u of the stencil.
+template <int kBatchSize>
+[[nodiscard]] static MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeStencilEdge(
+    BatchReal3<kBatchSize> const& X0,
+    BatchReal3<kBatchSize> const& X1,
+    BatchRodVector<kBatchSize> const& u,
+    int node) {
+  int const i0 = node * kNumRodFields, i1 = i0 + kNumRodFields;
+  return ComputeRodElementEdge(
+      X0,
+      X1,
+      BatchReal3<kBatchSize>{u[i0], u[i0 + 1], u[i0 + 2]},
+      BatchReal3<kBatchSize>{u[i1], u[i1 + 1], u[i1 + 2]});
+}
+
 /// @brief Scatter one symmetric component (kI0, kJ0) of the 3x3 axial tangent into the stencil.
 ///
 /// @details Since dx = x1 - x0, each component contributes with the sign pattern [+,-;-,+] across
@@ -127,11 +143,8 @@ bool RodAxialStress(
   V3 const X0 = GatherReal3<kBatchSize>(meshNodes, node0Idx);
   V3 const X1 = GatherReal3<kBatchSize>(meshNodes, node1Idx);
 
-  // Current positions = reference + displacement.
-  V3 const x0 = X0 + V3{disp[0], disp[1], disp[2]};
-  V3 const x1 = X1 + V3{disp[kNumRodFields], disp[kNumRodFields + 1], disp[kNumRodFields + 2]};
   V3 const dX = X1 - X0;
-  V3 const dx = x1 - x0;
+  V3 const dx = ComputeStencilEdge<kBatchSize>(X0, X1, disp, 0);
 
   // Use q = dx/L for Green strain. The clamp keeps division defined in collapsed lanes; inactive
   // products may still overflow and are masked before contributing to outputs.
@@ -155,12 +168,7 @@ bool RodAxialStress(
 
   V strainSs = V{0};
   if (hasDamping) {
-    V3 const x0Ss = X0 + V3{(*stageStartDisp)[0], (*stageStartDisp)[1], (*stageStartDisp)[2]};
-    V3 const x1Ss = X1 +
-        V3{(*stageStartDisp)[kNumRodFields],
-           (*stageStartDisp)[kNumRodFields + 1],
-           (*stageStartDisp)[kNumRodFields + 2]};
-    V3 const dxSs = x1Ss - x0Ss;
+    V3 const dxSs = ComputeStencilEdge<kBatchSize>(X0, X1, *stageStartDisp, 0);
     V3 qSs MOCHI_NO_INIT;
     for (int i = 0; i < kSpaceDim; ++i) {
       qSs[i] = Select(isActive, invL * dxSs[i], V{0});
@@ -228,21 +236,6 @@ bool RodAxialStress(
   }
 
   return true;
-}
-
-/// @brief The two edges of a displaced stencil, as differences of rounded positions (see the
-/// precondition of @ref RodBendTwistStress).
-template <int kBatchSize>
-[[nodiscard]] static MOCHI_FORCE_INLINE NdArray<BatchReal3<kBatchSize>, 2> DisplacedEdges(
-    NdArray<BatchReal3<kBatchSize>, kNumRodStencilNodes> const& X,
-    BatchRodVector<kBatchSize> const& u) {
-  NdArray<BatchReal3<kBatchSize>, kNumRodStencilNodes> x MOCHI_NO_INIT;
-  for (int n = 0; n < kNumRodStencilNodes; ++n) {
-    for (int d = 0; d < RodStencilElement::kSpaceDim; ++d) {
-      x[n][d] = X[n][d] + u[n * kNumRodFields + d];
-    }
-  }
-  return {x[1] - x[0], x[2] - x[1]};
 }
 
 namespace {
@@ -502,10 +495,9 @@ template <int kBatchSize>
     BendTwistIndices<kBatchSize> const& indices,
     BatchRodVector<kBatchSize> const& u,
     Span<Real3 const> axes) {
-  auto const e = DisplacedEdges<kBatchSize>(stencils.X, u);
   return ComputeBendTwist(
-      e[0],
-      e[1],
+      ComputeStencilEdge<kBatchSize>(stencils.X[0], stencils.X[1], u, 0),
+      ComputeStencilEdge<kBatchSize>(stencils.X[1], stencils.X[2], u, 1),
       GatherReal3<kBatchSize>(axes, indices.edges[0]),
       GatherReal3<kBatchSize>(axes, indices.edges[1]));
 }

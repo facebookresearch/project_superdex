@@ -53,6 +53,7 @@
 #include <mochi_core/utils/vmatrix.h>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 
 using namespace mochi;
@@ -422,20 +423,30 @@ void SetPose(
   auto const nodalDisplacements = Unflatten<Real3 const>(displacements);
   // Shape tolerances are advisory: captured simulation poses must remain restorable.
   if (IsLogChannelEnabled(LogChannel::Warning)) {
-    MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(Real3));
-    DynamicArray<Real3> deformedNodes(&allocator);
-    deformedNodes.resize_noinit(numNodes);
-    for (int i = 0; i < numNodes; ++i) {
-      deformedNodes[i] = mesh.nodes[i] + nodalDisplacements[i];
-    }
+    auto const frameAxes = Unflatten<Real3 const>(elementFrameAxes);
+    int const numElements = mesh.NumElements();
+    auto const computeEdge = [&](int element) MOCHI_FORCE_INLINE_LAMBDA {
+      Int2 const en = mesh.ElementNodes(element);
+      return fem::ComputeRodElementEdge(
+          mesh.nodes[en[0]],
+          mesh.nodes[en[1]],
+          nodalDisplacements[en[0]],
+          nodalDisplacements[en[1]]);
+    };
+    // Check each element and the previous one relative to the node between them, because rounding
+    // the positions would tilt the axes in the check.
     Error diagnostic;
-    model::ValidatePolylineGeometry(MakeConstSpan(deformedNodes), mesh.isClosedLoop, diagnostic);
-    if (diagnostic.IsOK()) {
+    Real3 previousEdge = computeEdge(mesh.isClosedLoop ? numElements - 1 : 0);
+    for (int e = 0; e < numElements; ++e) {
+      Real3 const edge = computeEdge(e);
+      std::array<Real3, 3> const nodes{-previousEdge, Real3{}, edge};
+      model::ValidatePolylineGeometry(nodes, /*isClosedLoop=*/false, diagnostic);
       model::ValidatePolylineElementFrameAxes(
-          Unflatten<Real3 const>(elementFrameAxes),
-          MakeConstSpan(deformedNodes),
-          mesh.isClosedLoop,
+          frameAxes.subspan(e, 1),
+          MakeConstSpan(nodes).subspan(1),
+          /*isClosedLoop=*/false,
           diagnostic);
+      previousEdge = edge;
     }
     if (!diagnostic.IsOK()) {
       MOCHI_LOG_WARNING(
@@ -528,16 +539,16 @@ static void ComputeDeformedSurfaceNodePositions(
   elemTransforms.resize_noinit(numElements);
   for (int e = 0; e < numElements; ++e) {
     Int2 const en = polylineMesh.ElementNodes(e);
-    Vec4r const x0 = ToSimd(centerlineNodes[en[0]], 0_r) +
-        Load<Vec4r>(&displacements[fem::kNumRodFields * en[0]]);
-    Vec4r const x1 = ToSimd(centerlineNodes[en[1]], 0_r) +
-        Load<Vec4r>(&displacements[fem::kNumRodFields * en[1]]);
-    Vec4r const tDef = x1 - x0;
+    auto const X0 = Load<3, Vec4r>(centerlineNodes[en[0]].data());
+    auto const X1 = Load<3, Vec4r>(centerlineNodes[en[1]].data());
+    auto const u0 = Load<Vec4r>(&displacements[fem::kNumRodFields * en[0]]);
+    auto const u1 = Load<Vec4r>(&displacements[fem::kNumRodFields * en[1]]);
+    Vec4r const tDef = fem::ComputeRodElementEdge(X0, X1, u0, u1);
     Vec4r const eHat = Normalize<3>(tDef);
     Vec4r const dDef = ToSimd(frameAxes[e], 0_r);
     Vec4r const bDef = Cross3(eHat, dDef);
     Vec4r const scaledTDef = embedding.invReferenceLengths[e] * tDef;
-    Vec4r const midDef = 0.5_r * (x0 + x1);
+    Vec4r const midDef = (X0 + u0) + 0.5_r * tDef;
     elemTransforms[e] = VMatrix4x4r{scaledTDef, dDef, bDef, midDef};
   }
 
@@ -675,10 +686,13 @@ static real ComputeMaxSkinSpeed(
     Int2 const en = polylineMesh.ElementNodes(e);
     int const node0Offset = fem::kNumRodFields * en[0];
     int const node1Offset = fem::kNumRodFields * en[1];
-    Vec4r const x0 = ToSimd(centerlineNodes[en[0]], 0_r) + Load<Vec4r>(&displacements[node0Offset]);
-    Vec4r const x1 = ToSimd(centerlineNodes[en[1]], 0_r) + Load<Vec4r>(&displacements[node1Offset]);
+    Vec4r const edge = fem::ComputeRodElementEdge(
+        Load<3, Vec4r>(centerlineNodes[en[0]].data()),
+        Load<3, Vec4r>(centerlineNodes[en[1]].data()),
+        Load<Vec4r>(&displacements[node0Offset]),
+        Load<Vec4r>(&displacements[node1Offset]));
     Vec4r const frameAxis = ToSimd(frameAxes[e], 0_r);
-    auto const differential = fem::ComputeRodElementFrameDifferential(x1 - x0, frameAxis);
+    auto const differential = fem::ComputeRodElementFrameDifferential(edge, frameAxis);
 
     auto const velocity0 = Load<Vec4r>(&dofVelocity[node0Offset]);
     auto const velocity1 = Load<Vec4r>(&dofVelocity[node1Offset]);
@@ -964,10 +978,13 @@ void mochi::rod::ResolveContactSkinningJacobian(
     Int2 const en = polylineMesh.ElementNodes(e);
     int const node0Start = en[0] * fem::kNumRodFields;
     int const node1Start = en[1] * fem::kNumRodFields;
-    Vec4r const x0 = ToSimd(centerlineNodes[en[0]], 0_r) + Load<Vec4r>(&displacements[node0Start]);
-    Vec4r const x1 = ToSimd(centerlineNodes[en[1]], 0_r) + Load<Vec4r>(&displacements[node1Start]);
+    Vec4r const edge = fem::ComputeRodElementEdge(
+        Load<3, Vec4r>(centerlineNodes[en[0]].data()),
+        Load<3, Vec4r>(centerlineNodes[en[1]].data()),
+        Load<Vec4r>(&displacements[node0Start]),
+        Load<Vec4r>(&displacements[node1Start]));
     elementDifferentials.emplace_back(
-        fem::ComputeRodElementFrameDifferential(x1 - x0, ToSimd(frameAxes[e], 0_r)));
+        fem::ComputeRodElementFrameDifferential(edge, ToSimd(frameAxes[e], 0_r)));
   }
 
   auto& jac = outSkinning.jacobian;
