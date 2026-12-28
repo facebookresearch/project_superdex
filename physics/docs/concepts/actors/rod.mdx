@@ -79,6 +79,60 @@ $$
 where $\alpha_R$ and $\beta_R$ are mass and stiffness dissipation coefficients. This potential is the natural rod generalization of the [soft-actor dissipation model](./soft/overview.mdx#continuous-model).
 The collapse barrier $W_\text{collapse}$ is not included in stiffness dissipation, as for [shell actors](./shell.mdx#continuous-model).
 
+#### Plasticity
+
+Many slender objects, like metal wires and rods, retain some permanent bend or twist after being loaded beyond some threshold.
+An optional, **experimental** elasto-plastic extension of the preceding elastic model allows simulations to capture this permanent deformation.
+
+As for [shell actors](./shell.mdx#plasticity), SuperDex Physics models rod plasticity directly in terms of stress resultants, here bending moments and torque, rather than integrating a three-dimensional material law over the cross-section during simulation.
+See [Smriti et al. (2021)](#references) for a precedent for formulating rod yield criteria in stress-resultant space.
+SuperDex Physics uses its own simpler law, of the same form as for shells, with separate bending and torsion yield criteria and independent isotropic hardening histories.
+It does not model combined-load yielding or the gradual spread of plasticity across a section.
+
+The kinematics of rod plasticity are expressed in terms of a plastic curvature $\bm{\kappa}_p$, with components $\kappa_{p\alpha}$ in the cross-section basis like $\bm{\kappa}$, and a plastic twist $\tau_p$, which are initially zero fields along the reference curve.
+The plastic strains set the minima of the quadratic bending and twisting energies, which depend on the elastic strains:
+$$
+W_\text{bend}(\bm{\kappa} - \bm{\kappa}_p)~,\qquad W_\text{twist}(\tau - \tau_p)~.
+$$
+The stretching strain $\varepsilon$ does not yield, and $W_\text{stretch}$ and $W_\text{collapse}$ remain functions of the total strain.
+The independence of the bending and twisting yield criteria is a material approximation, not a statement about the kinematic coupling of bending and twist.
+The two criteria have analogous forms, which we present in terms of a unified formula.
+For a strain $\mathbf{z}$ (either $\bm{\kappa}$ or $\tau$) with the plastic part $\mathbf{z}_p$, corresponding quadratic energy density $W(\mathbf{z} - \mathbf{z}_p) = \frac{1}{2}(\mathbf{z} - \mathbf{z}_p)^\mathsf{T}\mathbf{K}(\mathbf{z} - \mathbf{z}_p)$ with constant diagonal stiffness $\mathbf{K}$, and stress resultant $\mathbf{M} = \partial W(\mathbf{z} - \mathbf{z}_p)/\partial\mathbf{z} = \mathbf{K}(\mathbf{z} - \mathbf{z}_p)$, the yield criterion is
+$$
+\sqrt{\mathbf{M}^\mathsf{T}\mathbf{K}^{-1}\mathbf{M}} \leq \sqrt{2W_y} + H\bar{z}_p~,
+$$
+so that the strain first yields once $W(\mathbf{z})$ reaches the yield energy density $W_y > 0$.
+This is an ellipse in the space of bending moments, a disk for equal flexural stiffnesses, and a symmetric interval of torques.
+The plastic strain flows normal to the yield surface (associative flow), and the yield surface grows with the accumulated plastic strain $\bar{z}_p = \int \sqrt{2W(\dot{\mathbf{z}}_p)}\,dt$, a scalar measured in the energy norm (linear isotropic hardening), with the hardening modulus $H = \phi/(1 - \phi)$ of a post-yield stiffness fraction $0 \leq \phi < 1$.
+
+| Mode | $\mathbf{z}$ | $\mathbf{z}_p$ | $\bar{z}_p$ | $\mathbf{K}$ | $W$ | $\mathbf{M}$ | $W_y$ | $\phi$ |
+|------|--------------|----------------|-------------|--------------|-----|--------------|-------|--------|
+| Bending | $\bm{\kappa}$ | $\bm{\kappa}_p$ | $\bar{\kappa}_p$ | $\operatorname{diag}(k_{b1}, k_{b2})$ | $W_\text{bend}$ | Bending moment | $W_y^\text{bend}$ | $\phi^\text{bend}$ |
+| Torsion | $\tau$ | $\tau_p$ | $\bar{\tau}_p$ | $k_t$ | $W_\text{twist}$ | Torque | $W_y^\text{twist}$ | $\phi^\text{twist}$ |
+
+Beyond yield, a resultant keeps the fraction $\phi$ of its stiffness under continued proportional loading; in other directions, the bending stiffness need not have that fraction.
+Unloading is elastic until the resultant reaches the grown yield surface, which stays centered at zero, so unloading to a zero resultant leaves the permanent set $\mathbf{z}_p$, and a strain that is worked repeatedly yields at a higher resultant.
+$\phi = 0$ gives perfect plasticity, whose resultant cannot exceed that of yield; the default $\phi = 0.1$ maintains some stiffness beyond yield, which makes simulations more robust.
+
+Stiffness dissipation acts only on the elastic strains: in the dissipation potential $R$, the terms of plastic modes become
+$$
+W_\text{bend}(\dot{\bm{\kappa}} - \dot{\bm{\kappa}}_p)~,\qquad W_\text{twist}(\dot{\tau} - \dot{\tau}_p)~.
+$$
+It therefore damps elastic vibration without resisting plastic flow, which already dissipates energy.
+The resulting damping resultant $\beta_R\dot{\mathbf{M}}$ does not enter the yield criterion.
+
+For calibration, $W_y = Y^2/(2k)$ for the resultant $Y$ at the onset of yield under a pure load and the corresponding stiffness $k$.
+One bending yield energy density ties the principal onset moments in the ratio $\sqrt{k_{b1}/k_{b2}}$.
+For a rod of homogeneous isotropic material with Young's modulus $E$ and uniaxial yield stress $\sigma_y$, matching the onset of yield at the surface under bending about either principal axis gives
+$$
+W_y^\text{bend} = \frac{A\sigma_y^2}{8E}
+$$
+for elliptical (including circular) cross-sections, which also matches the onset of yield under bending about other axes, and $A\sigma_y^2/(6E)$ for rectangular cross-sections, which does not.
+For a circular cross-section with outer radius $r_o$ under pure torsion, the von Mises onset torque is $Y_t = \sigma_y J/(\sqrt{3}\,r_o)$, which gives $W_y^\text{twist} = Y_t^2/(2k_t)$; noncircular cross-sections need a section solution or a test.
+These formulas match the onset of yield, not its spread through the section, and are a reasonable starting point for calibration.
+$W_y$ and $\phi$ can also be fitted to a load-and-release test: a rod loaded proportionally to a strain $z_\text{max}$ beyond the yield strain $z_y$ retains $(1 - \phi)(z_\text{max} - z_y)$ after release.
+Such fits should compare strains rather than turn angles, since the discrete strains are nonlinear functions of the angles between adjacent elements (see [Discretization](#discretization)).
+
 ### Linearized Increments
 
 The configuration space $(\mathbf{x}(\xi^0),\mathbf{e}_1(\xi^0))$ is a nonlinear manifold.  The tangent space can be parameterized by $(\Delta\mathbf{u}(\xi^0),\Delta\theta(\xi^0))$, where $\Delta\mathbf{u}$ is a displacement increment and $\Delta\theta$ is a scalar twist angle increment.
@@ -159,6 +213,19 @@ $$
 $$
 The continuous energies are integrated by multiplying the edge stretching and collapse densities by $L_i$ and the vertex bending and twisting densities by $\overline{L}_i$.  Because $\overline{\mathbf{k}}$ diverges as its arguments approach opposite directions, the bending energy forms a barrier against folding the centerline through $180^\circ$, and the twisting energy similarly forms a barrier against $180^\circ$ relative twist between adjacent frames.  The implementation regularizes the denominator at finite precision.
 
+With plasticity, each interior vertex has a constant plastic strain $\mathbf{z}_p$ of each plastic mode, in the components of its vertex directors, like $\mathbf{z}$, and a constant accumulated plastic strain $\bar{z}_p$.
+Their flow is integrated with the backward Euler method over each time step, whatever the time integration method: every stage of a step replaces the energy $W(\mathbf{z} - \mathbf{z}_p)$ of each plastic mode with
+$$
+\min_{\Delta\mathbf{z}_p}\left(W(\mathbf{z} - \mathbf{z}_{p,n} - \Delta\mathbf{z}_p) + R_n\sqrt{2W(\Delta\mathbf{z}_p)} + H\,W(\Delta\mathbf{z}_p)\right)~,
+\qquad
+R_n = \sqrt{2W_y} + H\bar{z}_{p,n}~,
+$$
+the incremental potential of the flow from the plastic strain $\mathbf{z}_{p,n}$ and accumulated plastic strain $\bar{z}_{p,n}$ at the start of the step, whose minimizer is the closed-form radial return of the elastic trial strain $\mathbf{z} - \mathbf{z}_{p,n}$ to the grown yield surface.
+The plastic state advances once per step, to this return at the strains of the end of the step.
+Smaller time steps resolve more of the loading path, such as a bend and release within one step.
+Since the energies depend only on the elastic parts of the strains, large plastic strains, particularly with small $\phi$, weaken the barriers against $180^\circ$ folds and relative twists.
+A plastic hinge localizes at the vertices where the moment first exceeds yield, so its width depends on the vertex spacing.
+
 ## Parameters Reference
 
 Create rod actors with [`Scene::CreateRodActor`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) / [`Scene.create_rod_actor`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.create_rod_actor).
@@ -196,6 +263,10 @@ The material fields are defined by `RodMaterialParams` ([C++](pathname:///genera
 | `massDampingCoefficient` | `real` | `0` | 1/s | Mass-proportional damping coefficient $\alpha_R$. |
 | `stiffnessDampingCoefficient` | `real` | `0` | s | Stiffness-proportional damping coefficient $\beta_R$. |
 | `axialCollapseBarrierScale` | `real` | `1e-3` | -- | Dimensionless scale $\eta$ of the [axial collapse barrier](#continuous-model) $W_\text{collapse}$, which resists axial collapse. `0` disables it. |
+| `bendingYieldEnergyDensity` | `Optional<real>` | Unset | N | **Experimental.** Bending yield energy density $W_y^\text{bend}$ of [bending plasticity](#plasticity), the elastic bending energy per unit undeformed length at the onset of yield. Unset for elastic bending. Requires positive flexural stiffnesses. |
+| `bendingPostYieldStiffnessFraction` | `real` | `0.1` | -- | **Experimental.** Post-yield stiffness fraction $\phi^\text{bend}$ of [bending plasticity](#plasticity), the fraction of the elastic bending stiffness kept along continued proportional bending beyond yield, in $[0, 1)$. `0` gives perfectly plastic bending. |
+| `torsionYieldEnergyDensity` | `Optional<real>` | Unset | N | **Experimental.** Torsion yield energy density $W_y^\text{twist}$ of [torsion plasticity](#plasticity), the elastic twisting energy per unit undeformed length at the onset of yield. Unset for elastic torsion. Requires a positive torsional stiffness. |
+| `torsionPostYieldStiffnessFraction` | `real` | `0.1` | -- | **Experimental.** Post-yield stiffness fraction $\phi^\text{twist}$ of [torsion plasticity](#plasticity), the fraction of the elastic torsional stiffness kept beyond yield, in $[0, 1)$. `0` gives perfectly plastic torsion. |
 
 ## Contact
 
@@ -229,3 +300,4 @@ Rods can be authored in prefabs as `RodActorPrefab` entries ([C++](pathname:///g
 ## References
 
 - M. Bergou, M. Wardetzky, S. Robinson, B. Audoly, and E. Grinspun, [Discrete Elastic Rods](https://doi.org/10.1145/1399504.1360662), *ACM SIGGRAPH 2008 Papers*, Article 63, 2008.
+- Smriti, A. Kumar, and P. Steinmann, [A Finite Element Formulation for a Direct Approach to Elastoplasticity in Special Cosserat Rods](https://doi.org/10.1002/nme.6566), *International Journal for Numerical Methods in Engineering*, 122(5), pp. 1262–1282, 2021.
