@@ -72,6 +72,95 @@ DisplacedEdgeVectors(
   return edges;
 }
 
+namespace {
+template <int kBatchSize>
+struct QuadraticShellResponseResult {
+  BatchDouble<kBatchSize> energy;
+  BatchReal2x2<kBatchSize> stress;
+  BatchSymMatrix3x3<kBatchSize> tangent;
+};
+} // namespace
+
+/// @brief Energy density, contravariant stress ∂ψ/∂E and material tangent ∂²ψ/∂E² of a quadratic
+/// shell energy with stiffness damping, elastic or plastic.
+///
+/// @details The energy is ψ = ½|E|²_C, of the SVK form with Lamé parameters (@p lambda, @p mu),
+/// plus stiffness damping ½·factor·|E − E₀|²_C. This scales C by (1 + factor) and offsets E by
+/// −(factor/(1 + factor))·E₀, which reproduces the damped stress C:[E + factor·(E − E₀)] and its
+/// exact tangent, since the SVK response is linear in both strain and stiffness, and changes the
+/// energy by a constant. With @p plasticity, ψ is instead its incremental potential, plus stiffness
+/// damping of the elastic strain alone (see @ref BatchShellPlasticity). Only the requested outputs
+/// are set.
+///
+/// @param[in] strain Covariant strain E, read for energy or stress, or for the plastic tangent.
+/// @param[in] mixedStrain Mixed strain A⁻¹E, read like @p strain.
+/// @param[in] stageStartStrain Covariant stage-start strain E₀, read only for a positive
+///   @p dampingFactor and energy or stress.
+template <int kBatchSize>
+static MOCHI_FORCE_INLINE QuadraticShellResponseResult<kBatchSize> QuadraticShellResponse(
+    BatchReal2x2<kBatchSize> const& strain,
+    BatchReal2x2<kBatchSize> const& mixedStrain,
+    BatchReal2x2<kBatchSize> const& stageStartStrain,
+    BatchReal2x2<kBatchSize> const& AInv,
+    BatchReal<kBatchSize> lambda,
+    BatchReal<kBatchSize> mu,
+    real dampingFactor,
+    BatchShellPlasticity<kBatchSize> const* plasticity,
+    bool evalObj,
+    bool evalStress,
+    bool evalTangent) {
+  using V = BatchReal<kBatchSize>;
+  using Vd = BatchDouble<kBatchSize>;
+  bool const hasDamping = dampingFactor > 0_r;
+  QuadraticShellResponseResult<kBatchSize> out MOCHI_NO_INIT;
+  if (plasticity) {
+    auto const response = ShellPlasticResponse<kBatchSize>(
+        strain, AInv, lambda, mu, *plasticity, /*evalTangent*/ evalTangent);
+    out.energy = response.energy;
+    out.stress = response.stress;
+    if (evalTangent) {
+      out.tangent = response.tangent;
+    }
+    if (hasDamping) {
+      V const factor{dampingFactor};
+      if (evalObj || evalStress) {
+        auto const stageStart = ShellPlasticResponse<kBatchSize>(
+            stageStartStrain, AInv, lambda, mu, *plasticity, /*evalTangent*/ false);
+        if (evalObj) {
+          out.energy = out.energy +
+              StaticCast<Vd>(factor) *
+                  (response.energy - stageStart.energy -
+                   StaticCast<Vd>(Colon(stageStart.stress, strain - stageStartStrain)));
+        }
+        if (evalStress) {
+          out.stress = out.stress + factor * (response.stress - stageStart.stress);
+        }
+      }
+      if (evalTangent) {
+        out.tangent *= V{1_r} + factor;
+      }
+    }
+    return out;
+  }
+  V const effLambda = V{1_r + dampingFactor} * lambda;
+  V const effMu = V{1_r + dampingFactor} * mu;
+  if (evalObj || evalStress) {
+    BatchReal2x2<kBatchSize> const strainEff = hasDamping
+        ? mixedStrain - V{dampingFactor / (1_r + dampingFactor)} * Dot(AInv, stageStartStrain)
+        : mixedStrain;
+    if (evalObj) {
+      out.energy = PsiSVK<kBatchSize>(strainEff, effLambda, effMu);
+    }
+    if (evalStress) {
+      out.stress = DPsiSVK<kBatchSize>(strainEff, AInv, effLambda, effMu);
+    }
+  }
+  if (evalTangent) {
+    out.tangent = D2PsiSVKSym2x2<kBatchSize>(AInv, effLambda, effMu);
+  }
+  return out;
+}
+
 template <int kBatchSize>
 bool ShellWork(
     NdArray<int, kBendingStencilNodes, kBatchSize> const& stencilGlobalNodes,
@@ -88,7 +177,9 @@ bool ShellWork(
     real membraneStrainStiffeningStiffness,
     bool projectPsd,
     real stiffnessDampingFactor,
-    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const* stageStartDisp) {
+    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const* stageStartDisp,
+    BatchShellPlasticity<kBatchSize> const* membranePlasticity,
+    BatchShellPlasticity<kBatchSize> const* bendingPlasticity) {
   // TODO: Consider adding early exits for zero material parameters (hasMembrane/hasBending flags)
   // to skip membrane or bending computation entirely.
   using V = BatchReal<kBatchSize>;
@@ -105,20 +196,11 @@ bool ShellWork(
       stiffnessDampingFactor == 0_r || stageStartDisp != nullptr,
       "Nonzero stiffnessDampingFactor requires stageStartDisp.");
 
-  V const vLambda{membraneLambda}, vMu{membraneMu}, vAlpha{bendingAlpha}, vBeta{bendingBeta};
+  // Bending uses the SVK form with (α, ½β) as (λ, μ).
+  V const vLambda{membraneLambda}, vMu{membraneMu}, vAlpha{bendingAlpha};
+  V const vHalfBeta{0.5_r * bendingBeta};
 
-  // Stiffness damping unified into the elastic formulas: scale the material stiffnesses by
-  // (1 + factor) and use modified strains ε̃ = ε − (factor/(1+factor))·ε₀ (ε₀ = stage-start
-  // strain). Feeding (eff*, modified strain) through the standard undamped formulas reproduces the
-  // damped stress σ = k·[ε + factor·(ε − ε₀)] and its exact tangent, since the SVK response is
-  // linear in both strain and the stiffness parameters. When damping is off, eff* = k and the
-  // modified strains equal the plain strains.
-  real const effFactor = hasDamping ? stiffnessDampingFactor : 0_r;
-  V const effLambda = V{1_r + effFactor} * vLambda;
-  V const effMu = V{1_r + effFactor} * vMu;
-  V const effAlpha = V{1_r + effFactor} * vAlpha;
-  V const effBeta = V{1_r + effFactor} * vBeta;
-  real const ssWeight = effFactor > 0_r ? effFactor / (1_r + effFactor) : 0_r;
+  real const dampingFactor = hasDamping ? stiffnessDampingFactor : 0_r;
 
   // Gather positions and form their edges.
   // NOTE: Sentinel hinge positions are invalid after gathering (mapped to an arbitrary mesh node),
@@ -140,19 +222,19 @@ bool ShellWork(
   // Mid-surface Green–Lagrange strain (first index raised, second index lowered).
   V2x2 const epsilon = Dot(AInv, epsilonFlat);
 
-  // Modified membrane strain for stiffness damping (equals epsilon when damping is off).
-  V2x2 epsilonEff = epsilon;
+  // Covariant stage-start membrane strain for stiffness damping, which also enters the stress of
+  // the geometric stiffness.
+  V2x2 epsilonFlatStageStart MOCHI_NO_INIT;
   if (hasDamping) {
-    V2x2 const epsilonStageStartFlat = MembraneStrain<kBatchSize>(refPosX, *stageStartDisp);
-    V2x2 const epsilonStageStart = Dot(AInv, epsilonStageStartFlat);
-    epsilonEff = epsilon - V{ssWeight} * epsilonStageStart;
+    epsilonFlatStageStart = MembraneStrain<kBatchSize>(refPosX, *stageStartDisp);
   }
 
   // Compute current edge vectors (shared by energy, residual, and derivative paths).
   auto const curEdges = DisplacedEdgeVectors<kBatchSize>(stencilGlobalNodes, refEdges, disp);
 
-  // When both b and db_dv are needed from curEdges, use fused function to share normals.
-  bool const needCurB = (evalObj || evalRes);
+  // When both b and db_dv are needed from curEdges, use fused function to share normals. The
+  // plastic bending tangent depends on the curvature, unlike the elastic one.
+  bool const needCurB = (evalObj || evalRes || (bendingPlasticity && evalDRes));
   bool const needDerivs = (evalRes || evalDRes);
 
   V2x2 curB MOCHI_NO_INIT;
@@ -169,34 +251,59 @@ bool ShellWork(
   // Bending curvature.
   // NOTE: Some of these quantities may be needed for the tangent evaluation as well if a more
   // complex nonlinear bending model and/or geometric stiffness are added in the future.
+  V2x2 kappa MOCHI_NO_INIT;
   V2x2 s MOCHI_NO_INIT;
-  V2x2 sEff MOCHI_NO_INIT;
+  V2x2 kappaStageStart MOCHI_NO_INIT;
   if (needCurB) {
     // TODO: The second fundamental forms are independent of the unknown current solution and could
     // be precomputed.
     auto const B = SecondFundamentalForm<kBatchSize>(refEdges);
-    V2x2 const kappa = B - curB;
+    kappa = B - curB;
     s = Dot(AInv, kappa);
-    sEff = s;
 
-    if (hasDamping) {
+    // The stage-start curvature enters the bending energy and moment, not the tangent.
+    if (hasDamping && (evalObj || evalRes)) {
       // Stage-start bending curvature.
       auto const curEdgesStageStart =
           DisplacedEdgeVectors<kBatchSize>(stencilGlobalNodes, refEdges, *stageStartDisp);
       auto const curBStageStart = SecondFundamentalForm<kBatchSize>(curEdgesStageStart);
-      V2x2 const kappaStageStart = B - curBStageStart;
-      V2x2 const sStageStart = Dot(AInv, kappaStageStart);
-      sEff = s - V{ssWeight} * sStageStart;
+      kappaStageStart = B - curBStageStart;
     }
   }
 
+  // Bending energy density, moment ∂ψ/∂κ and material tangent ∂²ψ/∂κ².
+  auto const bending = QuadraticShellResponse<kBatchSize>(
+      kappa,
+      s,
+      kappaStageStart,
+      AInv,
+      vAlpha,
+      vHalfBeta,
+      dampingFactor,
+      bendingPlasticity,
+      evalObj,
+      evalRes,
+      evalDRes);
+
+  // Membrane energy density, stress ∂ψ/∂ε and material tangent ∂²ψ/∂ε², at the covariant total
+  // strain. Its stress also drives the geometric stiffness.
+  auto const membrane = QuadraticShellResponse<kBatchSize>(
+      epsilonFlat,
+      epsilon,
+      epsilonFlatStageStart,
+      AInv,
+      vLambda,
+      vMu,
+      dampingFactor,
+      membranePlasticity,
+      evalObj,
+      needDerivs,
+      evalDRes);
+
   if (evalObj) {
-    // Standard quadratic in the modified strains with effective stiffnesses; equals the elastic +
-    // dissipation potential up to an x-independent constant (ε₀ is fixed within a stage), which is
-    // immaterial to the solver.
-    *outEnergy += (PsiSVK<kBatchSize>(epsilonEff, effLambda, effMu) +
-                   PsiSVK<kBatchSize>(sEff, effAlpha, V{0.5_r} * effBeta)) *
-        StaticCast<Vd>(refArea);
+    // With stiffness damping, these equal the elastic + dissipation potential up to an
+    // x-independent constant (ε₀ is fixed within a stage), which is immaterial to the solver.
+    *outEnergy += (membrane.energy + bending.energy) * StaticCast<Vd>(refArea);
   }
 
   NdArray<BatchSymMatrix2x2<kBatchSize>, kBendingStencilNodes, kSpaceDim3> db_dx MOCHI_NO_INIT;
@@ -206,13 +313,11 @@ bool ShellWork(
   if (needDerivs) {
     db_dx = DSecondFundamentalFormDx<kBatchSize>(db_dv_edges, stencilGlobalNodes);
     da_dx = DMetricDx<kBatchSize>(curEdges);
-    dpsi_da = V{0.5_r} * DPsiSVK<kBatchSize>(epsilonEff, AInv, effLambda, effMu);
+    // ∂ψ/∂a = ½·∂ψ/∂ε, since ε = ½(a − A).
+    dpsi_da = V{0.5_r} * membrane.stress;
   }
   if (evalDRes) {
-    // Material tangent with the effective stiffnesses (1 + factor)·k. Since the SVK tangent is
-    // linear in the stiffness parameters, it and the geometric term at the effective stress dpsi_da
-    // give the exact Hessian of the unified SVK objective.
-    d2psi_deps2 = D2PsiSVKSym2x2<kBatchSize>(AInv, effLambda, effMu);
+    d2psi_deps2 = membrane.tangent;
   }
 
   // Membrane strain stiffening k·Σᵢ⟨εᵢ⟩³, with its exact (PSD) stiffness. Evaluated at the plain
@@ -302,13 +407,13 @@ bool ShellWork(
 
   if (evalRes) {
     AddMembraneResidual<kBatchSize>(da_dx, membraneResStress, refArea, *outRes);
-    AddBendingResidual<kBatchSize>(db_dx, sEff, AInv, refArea, effAlpha, effBeta, *outRes);
+    AddBendingResidual<kBatchSize>(db_dx, bending.stress, refArea, *outRes);
   }
 
   if (evalDRes) {
     AddMembraneDResidual<kBatchSize>(
         da_dx, dpsi_da, d2psi_deps2, AInv, refArea, projectPsd, *outDRes);
-    AddBendingDResidual<kBatchSize>(db_dx, AInv, refArea, effAlpha, effBeta, *outDRes);
+    AddBendingDResidual<kBatchSize>(db_dx, bending.tangent, refArea, *outDRes);
 
     // Mirror stiffness: copy upper triangle to lower triangle (node-pair blocks).
     for (int testNode = 0; testNode < kBendingStencilNodes; ++testNode) {
@@ -329,6 +434,45 @@ bool ShellWork(
   return true;
 }
 
+template <int kBatchSize>
+void ReturnShellPlasticity(
+    NdArray<int, kBendingStencilNodes, kBatchSize> const& stencilGlobalNodes,
+    Span<Real3 const> meshNodes,
+    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const& disp,
+    real membraneLambda,
+    real membraneMu,
+    real bendingAlpha,
+    real bendingBeta,
+    BatchShellPlasticity<kBatchSize>* membranePlasticity,
+    BatchShellPlasticity<kBatchSize>* bendingPlasticity) {
+  using V = BatchReal<kBatchSize>;
+  using V2x2 = BatchReal2x2<kBatchSize>;
+
+  // Reference geometry, as in ShellWork.
+  NdArray<V, kBendingStencilDofs> refPosX MOCHI_NO_INIT;
+  GatherStencilPositions<kBatchSize>(meshNodes, stencilGlobalNodes, refPosX);
+  auto refEdges = EdgeVectors<kBatchSize>(refPosX);
+  ExtrapolateStencilEdges<kBatchSize>(stencilGlobalNodes, refEdges);
+  V2x2 const A = Metric<kBatchSize>(refEdges);
+  V2x2 const AInv = Invert(A, Max(Det(A), V{std::numeric_limits<real>::min()}));
+
+  if (membranePlasticity) {
+    *membranePlasticity = ReturnShellPlasticState<kBatchSize>(
+        MembraneStrain<kBatchSize>(refPosX, disp),
+        AInv,
+        V{membraneLambda},
+        V{membraneMu},
+        *membranePlasticity);
+  }
+  if (bendingPlasticity) {
+    auto const curEdges = DisplacedEdgeVectors<kBatchSize>(stencilGlobalNodes, refEdges, disp);
+    V2x2 const kappa =
+        SecondFundamentalForm<kBatchSize>(refEdges) - SecondFundamentalForm<kBatchSize>(curEdges);
+    *bendingPlasticity = ReturnShellPlasticState<kBatchSize>(
+        kappa, AInv, V{bendingAlpha}, V{0.5_r * bendingBeta}, *bendingPlasticity);
+  }
+}
+
 static_assert(kDefaultFemBatchSize != 1, "Avoid duplicate explicit instantiations.");
 
 #define MOCHI_INSTANTIATE_SHELL_WORK(BatchSize)                                  \
@@ -347,7 +491,19 @@ static_assert(kDefaultFemBatchSize != 1, "Avoid duplicate explicit instantiation
       real,                                                                      \
       bool,                                                                      \
       real,                                                                      \
-      NdArray<BatchReal<BatchSize>, kBendingStencilDofs> const*);
+      NdArray<BatchReal<BatchSize>, kBendingStencilDofs> const*,                 \
+      BatchShellPlasticity<BatchSize> const*,                                    \
+      BatchShellPlasticity<BatchSize> const*);                                   \
+  template void ReturnShellPlasticity<BatchSize>(                                \
+      NdArray<int, kBendingStencilNodes, BatchSize> const&,                      \
+      Span<Real3 const>,                                                         \
+      NdArray<BatchReal<BatchSize>, kBendingStencilDofs> const&,                 \
+      real,                                                                      \
+      real,                                                                      \
+      real,                                                                      \
+      real,                                                                      \
+      BatchShellPlasticity<BatchSize>*,                                          \
+      BatchShellPlasticity<BatchSize>*);
 
 MOCHI_INSTANTIATE_SHELL_WORK(1)
 MOCHI_INSTANTIATE_SHELL_WORK(kDefaultFemBatchSize)

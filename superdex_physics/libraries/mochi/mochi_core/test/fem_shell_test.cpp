@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -391,6 +392,18 @@ struct ShellFdOptions {
   real membraneStrainStiffeningStiffness = 0_r;
   real stiffnessDampingFactor = 0_r;
   real stageStartDispScale = 0_r; // Scale for stage-start displacements (0 = no damping data).
+  // Bending plasticity of all lanes, if set, with the post-yield stiffness fraction
+  // bendingPostYieldStiffnessFraction, the plastic curvature strain plasticCurvatureStrain and the
+  // accumulated plastic curvature strain accumulatedPlasticCurvatureStrain.
+  std::optional<real> bendingYieldEnergyDensity;
+  real bendingPostYieldStiffnessFraction = 0_r;
+  Real3 plasticCurvatureStrain{};
+  real accumulatedPlasticCurvatureStrain = 0_r;
+  // Membrane plasticity of all lanes, likewise.
+  std::optional<real> membraneYieldEnergyDensity;
+  real membranePostYieldStiffnessFraction = 0_r;
+  Real3 plasticMembraneStrain{};
+  real accumulatedPlasticMembraneStrain = 0_r;
 };
 } // namespace
 
@@ -442,6 +455,22 @@ static void MirrorNodePairBlocks(ShellBatchMatrix<kBS>& dres) {
   }
 }
 
+template <int kBS>
+static BatchShellPlasticity<kBS> BroadcastPlasticity(
+    real yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    Real3 const& plasticStrain,
+    real accumulated = 0_r) {
+  BatchShellPlasticity<kBS> out{};
+  out.yieldEnergyDensity = yieldEnergyDensity;
+  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
+  for (int c = 0; c < 3; ++c) {
+    out.plasticStrain[c] = BatchReal<kBS>{plasticStrain[c]};
+  }
+  out.accumulatedPlasticStrain = BatchReal<kBS>{accumulated};
+  return out;
+}
+
 namespace {
 // Runs ShellWork for a batch of (per-lane) configs and a given displacement.
 template <int kBS>
@@ -488,6 +517,20 @@ struct ShellHarness {
         (*stageStartDisp)[dof] = Load<V>(staging);
       }
     }
+    if (fdOptions.bendingYieldEnergyDensity) {
+      bendingPlasticity = BroadcastPlasticity<kBS>(
+          *fdOptions.bendingYieldEnergyDensity,
+          fdOptions.bendingPostYieldStiffnessFraction,
+          fdOptions.plasticCurvatureStrain,
+          fdOptions.accumulatedPlasticCurvatureStrain);
+    }
+    if (fdOptions.membraneYieldEnergyDensity) {
+      membranePlasticity = BroadcastPlasticity<kBS>(
+          *fdOptions.membraneYieldEnergyDensity,
+          fdOptions.membranePostYieldStiffnessFraction,
+          fdOptions.plasticMembraneStrain,
+          fdOptions.accumulatedPlasticMembraneStrain);
+    }
   }
 
   void Run(
@@ -511,10 +554,14 @@ struct ShellHarness {
         fdOptions.membraneStrainStiffeningStiffness,
         projectPsd,
         fdOptions.stiffnessDampingFactor,
-        stageStartDisp ? &*stageStartDisp : nullptr);
+        stageStartDisp ? &*stageStartDisp : nullptr,
+        membranePlasticity ? &*membranePlasticity : nullptr,
+        bendingPlasticity ? &*bendingPlasticity : nullptr);
   }
 
   std::optional<NdArray<BatchReal<kBS>, kBendingStencilDofs>> stageStartDisp;
+  std::optional<BatchShellPlasticity<kBS>> membranePlasticity;
+  std::optional<BatchShellPlasticity<kBS>> bendingPlasticity;
 };
 
 template <int kBS>
@@ -671,7 +718,7 @@ static ShellBatchVector<kBS> BendingResidual(
   auto const db_dx = DSecondFundamentalFormDx<kBS>(db_dv, stencilGlobalNodes);
 
   ShellBatchVector<kBS> res{};
-  AddBendingResidual<kBS>(db_dx, s, AInv, referenceArea, V{1_r}, V{2_r}, res);
+  AddBendingResidual<kBS>(db_dx, DPsiSVK<kBS>(s, AInv, V{1_r}, V{1_r}), referenceArea, res);
   return res;
 }
 
@@ -690,7 +737,7 @@ static ShellBatchMatrix<kBS> BendingDResidual(
   auto const db_dx = DSecondFundamentalFormDx<kBS>(db_dv, stencilGlobalNodes);
 
   ShellBatchMatrix<kBS> dres{};
-  AddBendingDResidual<kBS>(db_dx, AInv, referenceArea, V{1_r}, V{2_r}, dres);
+  AddBendingDResidual<kBS>(db_dx, D2PsiSVKSym2x2<kBS>(AInv, V{1_r}, V{1_r}), referenceArea, dres);
   MirrorNodePairBlocks<kBS>(dres);
   return dres;
 }
@@ -2346,4 +2393,794 @@ TEST(ShellWork, StrainStiffeningDResidualPsd) {
       }
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Shell plasticity
+// ---------------------------------------------------------------------------
+
+// Scalar oracle in one mode: with A = I, α = 0 and β = 1, the elastic bending energy is ½ K:K, so
+// κ = diag(k, 0) has unit stiffness and |K|_𝔻 = |k − κₚ|. With W_y = ½, the initial yield radius is
+// 1. From κₚ = 0, loading to k = 1.5 flows by Δγ = 0.5/(1 + H); unloading to k = 0 is elastic;
+// reverse loading to k = -1.5 yields again only beyond the hardened radius 1 + H·κ̄ₚ. Without
+// hardening, W = ½(r − Δγ)² + Δγ is 1.5 at r = 2, Δγ = 1. With φ = ½ (H = 1), the reverse load
+// reaches the hardened radius 1.25 at k = -1, flows by Δγ = 0.25 back to κₚ = 0, and its moment
+// -1.5 exceeds that of the forward load.
+TEST(ShellPlasticResponse, ScalarOracle) {
+  using V = BatchReal<1>;
+  BatchReal2x2<1> const identity = SymMatrix2x2(V{1_r}, V{0_r}, V{1_r});
+  real const kTol = 1e-5_r;
+  struct Step {
+    real k;
+    real moment;
+    real plasticCurvatureStrain;
+    double energy;
+  };
+  struct Case {
+    real postYieldStiffnessFraction;
+    std::array<Step, 3> steps;
+  };
+  Case const cases[] = {
+      {.postYieldStiffnessFraction = 0_r,
+       .steps =
+           {{{1.5_r, 1_r, 0.5_r, 1.0}, {0_r, -0.5_r, 0.5_r, 0.125}, {-1.5_r, -1_r, -0.5_r, 1.5}}}},
+      {.postYieldStiffnessFraction = 0.5_r,
+       .steps =
+           {{{1.5_r, 1.25_r, 0.25_r, 1.0625},
+             {0_r, -0.25_r, 0.25_r, 0.03125},
+             {-1.5_r, -1.5_r, 0_r, 1.46875}}}},
+  };
+  for (auto const& [phi, steps] : cases) {
+    SCOPED_TRACE(phi);
+    real kappaP = 0_r;
+    real accumulated = 0_r;
+    for (auto const& step : steps) {
+      SCOPED_TRACE(step.k);
+      auto const plasticity =
+          BroadcastPlasticity<1>(0.5_r, phi, Real3{kappaP, 0_r, 0_r}, accumulated);
+      auto const kappa = SymMatrix2x2(V{step.k}, V{0_r}, V{0_r});
+      auto const response = ShellPlasticResponse<1>(
+          kappa, identity, V{0_r}, V{0.5_r}, plasticity, /*evalTangent*/ false);
+      auto const trial = ComputeShellPlasticTrial<1>(kappa, identity, V{0_r}, V{0.5_r}, plasticity);
+      kappaP += trial.flowFraction[0] * trial.trialStrain[0][0][0];
+      accumulated += trial.increment[0];
+      EXPECT_NEAR(step.moment, response.stress[0][0][0], kTol);
+      EXPECT_NEAR(0_r, response.stress[1][1][0], kTol);
+      EXPECT_NEAR(step.energy, response.energy[0], kTol);
+      EXPECT_NEAR(step.plasticCurvatureStrain, kappaP, kTol);
+    }
+  }
+}
+
+// Trial elastic curvature strains K = t·d from a sheared, hardened plastic state, on both sides of
+// the yield surface |t| = 1, away from it, with and without hardening. A non-orthonormal reference
+// metric and a negative α exercise the metric contractions.
+static constexpr real kPlasticTrialScales[] = {0.3_r, 0.9_r, -0.7_r, 1.2_r, 3_r, -2_r};
+static constexpr int kNumPlasticTrialScales = isize(kPlasticTrialScales);
+static constexpr Real3 kPlasticCurvatureStrain{0.1_r, -0.3_r, 0.2_r};
+static constexpr real kPlasticAlpha = -0.2_r;
+static constexpr real kPlasticBeta = 1_r;
+static constexpr real kPostYieldStiffnessFractions[] = {0_r, 0.3_r};
+
+TEST(ShellPlasticity, GatherZeroPadsPartialBatch) {
+  std::array const strains = {Real3{1_r, 2_r, 3_r}, Real3{4_r, 5_r, 6_r}};
+  std::array const accumulated = {7_r, 8_r};
+  NdArray<int, 3> const indices{1, 0, 1};
+  auto const batch = GatherShellPlasticity<3>(
+      0.5_r, 0.3_r, MakeConstSpan(strains), MakeConstSpan(accumulated), indices);
+  for (int b = 0; b < BatchReal<3>::kSize; ++b) {
+    bool const active = b < isize(indices);
+    EXPECT_EQ(active ? strains[indices[b]] : Real3{}, GetLane(batch.plasticStrain, b));
+    EXPECT_EQ(active ? accumulated[indices[b]] : 0_r, batch.accumulatedPlasticStrain[b]);
+  }
+}
+
+// The scalar oracle's unit-stiffness mode, just beyond the initial yield radius of one.
+TEST(ShellPlasticResponse, YieldLimits) {
+  using V = BatchReal<1>;
+  real constexpr kStrain = 1_r + 2e-4_r;
+  real constexpr kTol = 32_r * std::numeric_limits<real>::epsilon();
+  auto const strain = SymMatrix2x2(V{kStrain}, V{0_r}, V{0_r});
+  auto const identity = SymMatrix2x2(V{1_r}, V{0_r}, V{1_r});
+  for (real const phi : kPostYieldStiffnessFractions) {
+    SCOPED_TRACE(phi);
+    auto const response = [&](real yieldEnergy) {
+      return ShellPlasticResponse<1>(
+          strain, identity, V{0_r}, V{0.5_r}, BroadcastPlasticity<1>(yieldEnergy, phi, {}), true);
+    };
+    auto const elastic = response(std::numeric_limits<real>::max());
+    EXPECT_NEAR(0.5_r * Sqr(kStrain), elastic.energy[0], kTol);
+    auto const yielded = response(0.5_r);
+    EXPECT_NEAR(phi, yielded.tangent[0][0], kTol);
+  }
+}
+
+// Incremental potential min_γ≥0 ½(r − γ)² + R·γ + ½H·γ² of a trial norm r, by golden-section
+// search.
+static double MinimizeIncrementalPotential(double r, double R, double H) {
+  auto const f = [&](double g) { return 0.5 * Sqr(r - g) + R * g + 0.5 * H * Sqr(g); };
+  double lo = 0.0;
+  double hi = Max(r, 0.0);
+  double const kInvPhi = 0.5 * (std::sqrt(5.0) - 1.0);
+  for (int i = 0; i < 200; ++i) {
+    double const a = hi - kInvPhi * (hi - lo);
+    double const b = lo + kInvPhi * (hi - lo);
+    if (f(a) < f(b)) {
+      hi = b;
+    } else {
+      lo = a;
+    }
+  }
+  return f(0.5 * (lo + hi));
+}
+
+template <int kBS>
+static void VerifyShellPlasticResponse(int scaleOffset, real postYieldStiffnessFraction) {
+  using V = BatchReal<kBS>;
+  using V2x2 = BatchReal2x2<kBS>;
+  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
+  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 2e-3_r;
+  V2x2 const AInv = SymMatrix2x2(V{2_r}, V{-0.5_r}, V{1.5_r});
+  V const alpha{kPlasticAlpha};
+  V const mu{0.5_r * kPlasticBeta};
+  V2x2 const kappaP = SymMatrix2x2(
+      V{kPlasticCurvatureStrain[0]}, V{kPlasticCurvatureStrain[1]}, V{kPlasticCurvatureStrain[2]});
+  V2x2 const direction = SymMatrix2x2(V{0.4_r}, V{0.25_r}, V{-0.3_r});
+  real const phi = postYieldStiffnessFraction;
+  real const H = PlasticHardeningModulus(phi);
+
+  // The committed yield radius Rₙ = √(2W_y) + H·κ̄ₚ,ₙ is the norm of the direction, half of it from
+  // hardening.
+  real const radius = ComputeShellPlasticTrial<kBS>(
+                          direction, AInv, alpha, mu, BroadcastPlasticity<kBS>(1_r, phi, {}))
+                          .norm[0];
+  real const accumulated = 0.5_r * radius;
+  real const yieldEnergy = 0.5_r * Sqr(radius - H * accumulated);
+  auto const plasticity =
+      BroadcastPlasticity<kBS>(yieldEnergy, phi, kPlasticCurvatureStrain, accumulated);
+  alignas(alignof(V)) real staging[V::kSize]{};
+  for (int b = 0; b < kBS; ++b) {
+    staging[b] = kPlasticTrialScales[(b + scaleOffset) % kNumPlasticTrialScales];
+  }
+  V const t = Load<V>(staging);
+  V2x2 const kappa = kappaP + t * direction;
+
+  auto const response = [&](V2x2 const& k) {
+    return ShellPlasticResponse<kBS>(k, AInv, alpha, mu, plasticity, /*evalTangent*/ true);
+  };
+  auto const base = response(kappa);
+  auto const trial = ComputeShellPlasticTrial<kBS>(kappa, AInv, alpha, mu, plasticity);
+  V2x2 const nextKappaP = kappaP + trial.flowFraction * (kappa - kappaP);
+  BatchShellPlasticity<kBS> returnedPlasticity = plasticity;
+  returnedPlasticity.plasticStrain = Sym2x2Components(nextKappaP);
+  returnedPlasticity.accumulatedPlasticStrain =
+      plasticity.accumulatedPlasticStrain + trial.increment;
+  auto const returned = ComputeShellPlasticTrial<kBS>(kappa, AInv, alpha, mu, returnedPlasticity);
+
+  // Moment, tangent applied to each unit direction (whose raw shear coordinate is doubled), and
+  // energy at kappa ± ε·unit.
+  std::array<V2x2, 3> const units{
+      SymMatrix2x2(V{1_r}, V{0_r}, V{0_r}),
+      SymMatrix2x2(V{0_r}, V{0.5_r}, V{0_r}),
+      SymMatrix2x2(V{0_r}, V{0_r}, V{1_r})};
+  for (int b = 0; b < kBS; ++b) {
+    real const tb = t[b];
+    bool const yielded = Abs(tb) > 1_r;
+    SCOPED_TRACE(tb);
+    double const expectedEnergy = MinimizeIncrementalPotential(Abs(tb) * radius, radius, H);
+    EXPECT_NEAR(expectedEnergy, base.energy[b], kTol * Max(expectedEnergy, double{Sqr(radius)}));
+
+    // The return reaches the hardened yield surface, or stays within it, and dissipates.
+    EXPECT_NEAR(yielded ? returned.yieldRadius[b] : trial.norm[b], returned.norm[b], kTol * radius);
+    EXPECT_GE(Colon(base.stress, nextKappaP - kappaP)[b], 0_r);
+    EXPECT_GE(returned.yieldRadius[b], trial.yieldRadius[b]);
+  }
+
+  for (auto const& unit : units) {
+    auto const plus = response(kappa + V{kEps} * unit);
+    auto const minus = response(kappa - V{kEps} * unit);
+    auto const momentFd = V{0.5_r / kEps} * (plus.stress - minus.stress);
+    auto const applied =
+        ToMatrix(fem::details::ApplySym2x2Tangent<kBS>(base.tangent, Sym2x2Components(unit)));
+    V const directional = Colon(base.stress, unit);
+    for (int b = 0; b < kBS; ++b) {
+      real const energyFd =
+          static_cast<real>((plus.energy[b] - minus.energy[b]) / (2.0 * static_cast<double>(kEps)));
+      EXPECT_NEAR_TOL(energyFd, directional[b], kTol * Max(Abs(energyFd), 1_r));
+    }
+    ExpectNear2x2Lanes<kBS>(momentFd, applied, kTol, kTol);
+  }
+
+  // At the returned state, whose trial norm is on the hardened yield surface up to rounding, the
+  // tangent is elastic, to predict the elastic unloading that follows.
+  auto const atReturned =
+      ShellPlasticResponse<kBS>(kappa, AInv, alpha, mu, returnedPlasticity, /*evalTangent*/ true);
+  auto const elasticTangent = D2PsiSVKSym2x2<kBS>(AInv, alpha, mu);
+  for (int b = 0; b < kBS; ++b) {
+    ExpectNearL2(GetLane(elasticTangent, b), GetLane(atReturned.tangent, b), kTol);
+  }
+
+  // The tangent is symmetric PSD, with the fraction φ of the elastic stiffness along continued
+  // radial loading.
+  auto const quadraticForm = [&](V2x2 const& x) {
+    BatchSymMatrix2x2<kBS> const xSym = Sym2x2Components(x);
+    return ColonSym2x2(xSym, fem::details::ApplySym2x2Tangent<kBS>(base.tangent, xSym));
+  };
+  V const radial = quadraticForm(kappa - kappaP);
+  V const transverse = quadraticForm(SymMatrix2x2(V{-0.2_r}, V{0.7_r}, V{0.1_r}));
+  for (int b = 0; b < kBS; ++b) {
+    EXPECT_GE(transverse[b], 0_r);
+    if (Abs(t[b]) > 1_r) {
+      EXPECT_NEAR(phi * Sqr(trial.norm[b]), radial[b], kTol * Sqr(radius * t[b]));
+    } else {
+      EXPECT_NEAR(Sqr(trial.norm[b]), radial[b], kTol * Sqr(radius));
+    }
+  }
+}
+
+TEST(ShellPlasticResponse, Fd) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const phi : kPostYieldStiffnessFractions) {
+      SCOPED_TRACE(phi);
+      for (int offset = 0; offset < kNumPlasticTrialScales; ++offset) {
+        VerifyShellPlasticResponse<kBS>(offset, phi);
+      }
+    }
+  });
+}
+
+// Bending-only options with plasticity, so that its response dominates the finite differences.
+static ShellFdOptions MakePlasticBendingFdOptions(real yieldEnergyDensity) {
+  ShellFdOptions options;
+  options.membraneLambda = 0_r;
+  options.membraneMu = 0_r;
+  // In single precision, the rounding error (∝ 1/step) of some configs and the truncation error
+  // (∝ step²) of others, where the plastic energy ∝ |κ − κₚ,ₙ|_𝔻 curves strongly, balance near this
+  // step.
+  options.fdStep = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 2e-3_r;
+  options.bendingYieldEnergyDensity = yieldEnergyDensity;
+  // Far from the configs' curvatures, the hardened moment ∝ φ·|κ − κₚ,ₙ|_𝔻 of a plastic curvature
+  // strain would amplify the rounding of κ into energy noise beyond the finite-difference
+  // tolerance.
+  options.plasticCurvatureStrain = 0.1_r * kPlasticCurvatureStrain;
+  return options;
+}
+
+// Small enough for every config to yield.
+static constexpr real kSmallBendingYieldEnergy = 1e-4_r;
+
+// Finite differences resolve the energy of a stiffness-damped plastic mode only in double
+// precision. While it yields, its elastic strain changes little over the stage, so damping
+// multiplies the truncation error by 1 + factor but hardly the force.
+// ShellPlasticity.DampedPullback checks the damped force and tangent without finite differences, in
+// both precisions.
+static constexpr bool CanDifferentiateEnergy(real dampingFactor) {
+  return MOCHI_USE_DOUBLE_PRECISION || dampingFactor == 0_r;
+}
+
+TEST(ShellPlasticity, BendingEnergyResidualFd) {
+  for (real const phi : kPostYieldStiffnessFractions) {
+    SCOPED_TRACE(phi);
+    for (real const dampingFactor : {0_r, 3_r}) {
+      SCOPED_TRACE(dampingFactor);
+      if (!CanDifferentiateEnergy(dampingFactor)) {
+        continue;
+      }
+      auto options = MakePlasticBendingFdOptions(kSmallBendingYieldEnergy);
+      options.checkResidualDResidual = false;
+      options.bendingPostYieldStiffnessFraction = phi;
+      options.stiffnessDampingFactor = dampingFactor;
+      options.stageStartDispScale = 0.5_r;
+      VerifyShellFdCanonicalConfigs(options);
+      VerifyShellFdMixedLanes(options);
+    }
+  }
+}
+
+// At fixed geometry the material tangent pulls back through the same curvature Jacobian as
+// the elastic residual, so its radial correction is a rank-one update in nodal coordinates.
+TEST(ShellPlasticity, YieldedBendingMaterialTangent) {
+  constexpr int kN = kBendingStencilDofs;
+  real constexpr kArea = 0.5_r * kSqrt3Over2;
+  OutputConfig constexpr kAll{.energy = true, .residual = true, .dresidual = true};
+  auto const cfg = MakeEquilateralConfig();
+  ShellFdOptions options;
+  options.membraneLambda = 0_r;
+  options.membraneMu = 0_r;
+  ShellHarness<1> h(BroadcastConfig<1>(cfg), options);
+  auto const elastic = RunShell(h, kAll);
+  real const r2 = 2_r * static_cast<real>(elastic.energy[0]) / kArea;
+  ASSERT_GT(r2, 2_r * kSmallBendingYieldEnergy);
+  real const radiusOverNorm = Sqrt(2_r * kSmallBendingYieldEnergy / r2);
+  auto const force = GetLane(elastic.res, 0);
+  for (real const phi : kPostYieldStiffnessFractions) {
+    SCOPED_TRACE(phi);
+    h.bendingPlasticity = BroadcastPlasticity<1>(kSmallBendingYieldEnergy, phi, {});
+    auto const yielded = RunShell(h, kAll);
+    real const radial = (1_r - phi) * radiusOverNorm;
+    auto expected = (phi + radial) * GetLane(elastic.dres, 0);
+    real const correction = radial / (kArea * r2);
+    for (int i = 0; i < kN; ++i) {
+      for (int j = 0; j < kN; ++j) {
+        expected[i * kN + j] -= correction * force[i] * force[j];
+      }
+    }
+    ExpectNearL2(expected, GetLane(yielded.dres, 0), 100_r * std::numeric_limits<real>::epsilon());
+  }
+}
+
+TEST(ShellPlasticity, BendingOutputModes) {
+  auto const interior = MakeEquilateralConfig();
+  auto const boundary = MakeBoundaryNode3Missing();
+  for (real const yieldEnergy : {kSmallBendingYieldEnergy, 1e6_r}) {
+    for (real const dampingFactor : {0_r, 3_r}) {
+      auto options = MakePlasticBendingFdOptions(yieldEnergy);
+      options.membraneLambda = kMembraneLambda;
+      options.membraneMu = kMembraneMu;
+      options.stiffnessDampingFactor = dampingFactor;
+      options.stageStartDispScale = 0.5_r;
+      RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+        VerifyShellOutputModes<kBS>(BroadcastConfig<kBS>(interior), options);
+        VerifyShellOutputModes<kBS>(BroadcastConfig<kBS>(boundary), options);
+      });
+    }
+  }
+}
+
+// Accumulated plastic curvature strain of the return configs, which hardens them by a fraction of
+// the yield radius of kSmallBendingYieldEnergy.
+static constexpr real kAccumulatedPlasticCurvatureStrain = 3e-3_r;
+
+// Small enough for the membrane of every config to yield, from kPlasticMembraneStrain.
+static constexpr real kSmallMembraneYieldEnergy = 1e-6_r;
+static constexpr Real3 kPlasticMembraneStrain{0.01_r, -0.005_r, 0.02_r};
+// Hardens the membrane by half the yield radius of kSmallMembraneYieldEnergy, times H.
+static real const kAccumulatedPlasticMembraneStrain = 0.5_r * Sqrt(2_r * kSmallMembraneYieldEnergy);
+
+// Membrane-only options with plasticity, so that its response dominates the finite differences.
+static ShellFdOptions MakePlasticMembraneFdOptions(real yieldEnergyDensity) {
+  ShellFdOptions options;
+  options.bendingAlpha = 0_r;
+  options.bendingBeta = 0_r;
+  options.membraneYieldEnergyDensity = yieldEnergyDensity;
+  options.plasticMembraneStrain = kPlasticMembraneStrain;
+  return options;
+}
+
+enum class PlasticModes { Membrane, Bending, Both };
+static constexpr PlasticModes kAllPlasticModes[] = {
+    PlasticModes::Membrane,
+    PlasticModes::Bending,
+    PlasticModes::Both};
+
+// Options with plasticity of @p modes, with the yield energy densities of the plastic FD options
+// scaled by @p yieldEnergyScale, and full membrane and bending elasticity.
+static ShellFdOptions
+MakePlasticFdOptions(PlasticModes modes, real yieldEnergyScale, real postYieldStiffnessFraction) {
+  ShellFdOptions options;
+  if (modes != PlasticModes::Membrane) {
+    options = MakePlasticBendingFdOptions(yieldEnergyScale * kSmallBendingYieldEnergy);
+    options.bendingPostYieldStiffnessFraction = postYieldStiffnessFraction;
+    options.accumulatedPlasticCurvatureStrain = kAccumulatedPlasticCurvatureStrain;
+    options.membraneLambda = kMembraneLambda;
+    options.membraneMu = kMembraneMu;
+  }
+  if (modes != PlasticModes::Bending) {
+    options.membraneYieldEnergyDensity = yieldEnergyScale * kSmallMembraneYieldEnergy;
+    options.membranePostYieldStiffnessFraction = postYieldStiffnessFraction;
+    options.plasticMembraneStrain = kPlasticMembraneStrain;
+    options.accumulatedPlasticMembraneStrain = kAccumulatedPlasticMembraneStrain;
+  }
+  return options;
+}
+
+// Without yield and plastic strain, plasticity reproduces the elastic response, up to a constant
+// energy with stiffness damping.
+TEST(ShellPlasticity, MatchesElasticWithinYieldSurface) {
+  OutputConfig constexpr kAll{.energy = true, .residual = true, .dresidual = true};
+  auto const configs = MakeShellWorkFdConfigs();
+  for (PlasticModes const modes : kAllPlasticModes) {
+    SCOPED_TRACE(static_cast<int>(modes));
+    for (real const dampingFactor : {0_r, 3_r}) {
+      ShellFdOptions elastic;
+      elastic.stiffnessDampingFactor = dampingFactor;
+      elastic.stageStartDispScale = 0.5_r;
+      ShellFdOptions plastic = elastic;
+      if (modes != PlasticModes::Membrane) {
+        plastic.bendingYieldEnergyDensity = 1e6_r;
+        plastic.bendingPostYieldStiffnessFraction = 0.3_r;
+      }
+      if (modes != PlasticModes::Bending) {
+        plastic.membraneYieldEnergyDensity = 1e9_r;
+        plastic.membranePostYieldStiffnessFraction = 0.3_r;
+      }
+      RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+        for (auto const& cfg : configs) {
+          auto const expected =
+              RunShell(ShellHarness<kBS>(BroadcastConfig<kBS>(cfg), elastic), kAll);
+          auto const actual = RunShell(ShellHarness<kBS>(BroadcastConfig<kBS>(cfg), plastic), kAll);
+          for (int b = 0; b < kBS; ++b) {
+            if (dampingFactor == 0_r) {
+              ExpectNearEnergy(expected.energy[b], actual.energy[b]);
+            }
+            ExpectNearL2(GetLane(expected.res, b), GetLane(actual.res, b));
+            ExpectNearL2(GetLane(expected.dres, b), GetLane(actual.dres, b));
+          }
+        }
+      });
+    }
+  }
+}
+
+// Stiffness damping of plastic modes, against the pullback of their local laws. With N₀ the stress
+// at the stage start, returned from the same committed state as the stress N, the damped stress is
+// N + f·(N − N₀) and the material tangent (1 + f)·∂N/∂E. Total-strain damping would instead add
+// f·C:(E − E₀).
+template <int kBS>
+static void VerifyDampedPullback(ShellStencilConfig const& cfg, real postYieldStiffnessFraction) {
+  using V = BatchReal<kBS>;
+  using V2x2 = BatchReal2x2<kBS>;
+  real constexpr kFactor = 3_r;
+  auto options = MakePlasticFdOptions(
+      PlasticModes::Both, /*yieldEnergyScale*/ 1_r, postYieldStiffnessFraction);
+  options.stiffnessDampingFactor = kFactor;
+  options.stageStartDispScale = 0.5_r;
+  ShellHarness<kBS> const h(BroadcastConfig<kBS>(cfg), options);
+  auto const actual = RunShell(h, {.energy = false, .residual = true, .dresidual = true});
+
+  auto const nodes = BroadcastStencilNodes<kBS>(cfg.globalNodeIndices);
+  auto const refPos = BroadcastNodeValues<kBS>(cfg.refPositions);
+  auto const edgesAt = [&](ShellBatchVector<kBS> const& pos) {
+    auto edges = EdgeVectors<kBS>(pos);
+    ExtrapolateStencilEdges<kBS>(nodes, edges);
+    return edges;
+  };
+  auto const refEdges = edgesAt(refPos);
+  auto const edges = edgesAt(refPos + h.baseDisp);
+  V2x2 const A = Metric<kBS>(refEdges);
+  V const detA = Det(A);
+  V2x2 const AInv = Invert(A, detA);
+  V const area = V{0.5_r} * Sqrt(detA);
+  auto const curvatureStrain = [&](ShellBatchVector<kBS> const& disp) {
+    return SecondFundamentalForm<kBS>(refEdges) -
+        SecondFundamentalForm<kBS>(edgesAt(refPos + disp));
+  };
+
+  // Damped stress and material tangent of a mode at the strains of the end and start of the stage.
+  auto const damped = [&](V2x2 const& strain,
+                          V2x2 const& stageStartStrain,
+                          real lambda,
+                          real mu,
+                          BatchShellPlasticity<kBS> const& plasticity) {
+    auto const respond = [&](V2x2 const& E) {
+      return ShellPlasticResponse<kBS>(E, AInv, V{lambda}, V{mu}, plasticity, /*evalTangent*/ true);
+    };
+    auto response = respond(strain);
+    response.stress =
+        response.stress + V{kFactor} * (response.stress - respond(stageStartStrain).stress);
+    response.tangent *= V{1_r + kFactor};
+    return response;
+  };
+  auto const membrane = damped(
+      MembraneStrain<kBS>(refPos, h.baseDisp),
+      MembraneStrain<kBS>(refPos, *h.stageStartDisp),
+      options.membraneLambda,
+      options.membraneMu,
+      *h.membranePlasticity);
+  auto const bending = damped(
+      curvatureStrain(h.baseDisp),
+      curvatureStrain(*h.stageStartDisp),
+      options.bendingAlpha,
+      0.5_r * options.bendingBeta,
+      *h.bendingPlasticity);
+
+  auto const da_dx = DMetricDx<kBS>(edges);
+  auto const db_dx = DSecondFundamentalFormDx<kBS>(DSecondFundamentalFormDEdges<kBS>(edges), nodes);
+  V2x2 const dpsi_da = V{0.5_r} * membrane.stress;
+  ShellOutputs<kBS> expected;
+  AddMembraneResidual<kBS>(da_dx, dpsi_da, area, expected.res);
+  AddBendingResidual<kBS>(db_dx, bending.stress, area, expected.res);
+  AddMembraneDResidual<kBS>(
+      da_dx, dpsi_da, membrane.tangent, AInv, area, /*projectPsd*/ false, expected.dres);
+  AddBendingDResidual<kBS>(db_dx, bending.tangent, area, expected.dres);
+  MirrorNodePairBlocks<kBS>(expected.dres);
+  real constexpr kTol = 100_r * std::numeric_limits<real>::epsilon();
+  ExpectNearVectorLanes<kBS>(expected.res, actual.res, kTol);
+  ExpectNearMatrixLanes<kBS>(expected.dres, actual.dres, kTol);
+}
+
+TEST(ShellPlasticity, DampedPullback) {
+  auto const configs = MakeShellWorkFdConfigs();
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const phi : kPostYieldStiffnessFractions) {
+      SCOPED_TRACE(phi);
+      for (auto const& cfg : configs) {
+        VerifyDampedPullback<kBS>(cfg, phi);
+      }
+    }
+  });
+}
+
+// The harness with the plastic state that the step from its committed state reaches at its
+// displacement.
+template <int kBS>
+static ShellHarness<kBS> ReturnPlasticity(ShellHarness<kBS> h) {
+  ShellFdOptions const& o = h.fdOptions;
+  ReturnShellPlasticity<kBS>(
+      h.stencilGlobalNodes,
+      MakeConstSpan(h.meshNodes),
+      h.baseDisp,
+      o.membraneLambda,
+      o.membraneMu,
+      o.bendingAlpha,
+      o.bendingBeta,
+      h.membranePlasticity ? &*h.membranePlasticity : nullptr,
+      h.bendingPlasticity ? &*h.bendingPlasticity : nullptr);
+  return h;
+}
+
+template <int kBS>
+static void ExpectNearPlasticState(
+    BatchShellPlasticity<kBS> const& expected,
+    BatchShellPlasticity<kBS> const& actual,
+    int b) {
+  ExpectNearL2(GetLane(expected.plasticStrain, b), GetLane(actual.plasticStrain, b), 1e-5_r);
+  EXPECT_NEAR(
+      expected.accumulatedPlasticStrain[b],
+      actual.accumulatedPlasticStrain[b],
+      1e-6_r * Max(expected.accumulatedPlasticStrain[b], 1_r));
+}
+
+// The endpoint return reaches a plastic state at which the step's stress is elastic: the residual
+// is unchanged, and returning again keeps it. Within the yield surface, it keeps the plastic state.
+// The membrane and bending returns are independent.
+TEST(ShellPlasticity, ReturnPlasticState) {
+  OutputConfig constexpr kResidual{.energy = false, .residual = true, .dresidual = false};
+  real constexpr kRoundingTol = 100_r * std::numeric_limits<real>::epsilon();
+  auto const configs = MakeShellWorkFdConfigs();
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    constexpr std::array kModeMembers = {
+        &ShellHarness<kBS>::membranePlasticity, &ShellHarness<kBS>::bendingPlasticity};
+    for (auto const& cfg : configs) {
+      for (auto const [yieldEnergyScale, fraction] :
+           {std::pair{1_r, 0_r}, std::pair{1_r, 0.3_r}, std::pair{1e14_r, 0.3_r}}) {
+        bool const yields = yieldEnergyScale == 1_r;
+        for (PlasticModes const modes : kAllPlasticModes) {
+          SCOPED_TRACE(static_cast<int>(modes));
+          ShellHarness<kBS> const h(
+              BroadcastConfig<kBS>(cfg), MakePlasticFdOptions(modes, yieldEnergyScale, fraction));
+          auto const returned = ReturnPlasticity(h);
+          auto const twice = ReturnPlasticity(returned);
+          // Far beyond yield, the elastic strain E − Eₚ loses the rounding of E, which is
+          // proportional to the elastic stress at E.
+          ShellHarness<kBS> elastic = h;
+          for (auto const member : kModeMembers) {
+            (elastic.*member).reset();
+          }
+          auto const before = RunShell(h, kResidual);
+          auto const after = RunShell(returned, kResidual);
+          auto const elasticRes = RunShell(elastic, kResidual);
+          for (int b = 0; b < kBS; ++b) {
+            EXPECT_LE(
+                Norm(GetLane(before.res, b) - GetLane(after.res, b)),
+                1e-3_r * Norm(GetLane(before.res, b)) +
+                    kRoundingTol * Norm(GetLane(elasticRes.res, b)));
+          }
+
+          for (auto const member : kModeMembers) {
+            if (!(h.*member)) {
+              continue;
+            }
+            auto const& committed = *(h.*member);
+            auto const& next = *(returned.*member);
+            // Returning one mode alone matches returning it with the other.
+            ShellHarness<kBS> alone = h;
+            for (auto const other : kModeMembers) {
+              if (other != member) {
+                (alone.*other).reset();
+              }
+            }
+            auto const returnedAlone = *(ReturnPlasticity(alone).*member);
+            for (int b = 0; b < kBS; ++b) {
+              ExpectNearPlasticState(next, *(twice.*member), b);
+              EXPECT_EQ(GetLane(returnedAlone.plasticStrain, b), GetLane(next.plasticStrain, b));
+              EXPECT_EQ(
+                  returnedAlone.accumulatedPlasticStrain[b], next.accumulatedPlasticStrain[b]);
+              if (yields) {
+                EXPECT_GT(next.accumulatedPlasticStrain[b], committed.accumulatedPlasticStrain[b]);
+                EXPECT_GT(
+                    Norm(GetLane(next.plasticStrain, b) - GetLane(committed.plasticStrain, b)),
+                    0_r);
+              } else {
+                EXPECT_EQ(GetLane(committed.plasticStrain, b), GetLane(next.plasticStrain, b));
+                EXPECT_EQ(committed.accumulatedPlasticStrain[b], next.accumulatedPlasticStrain[b]);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+// Proportional loading of the membrane of a sheared triangle, rotated out of its plane, along a
+// homogeneous Green–Lagrange strain t·D with |D|_C = 1, so that the trial norm is the distance of t
+// from the amplitude tₚ of the plastic strain εₚ = tₚ·D. With the initial yield radius 1
+// (W_y = ½), loading to t = 1.5, unloading to t = 0 and reverse loading to t = -1.5 follow the
+// scalar oracle of ShellPlasticResponse.ScalarOracle: the endpoint return leaves the plastic
+// strain amplitude tₚ = (1 − φ)·(t − 1) after the first load, and the hardened reverse load yields
+// only beyond the grown yield surface. The energy of each pose is the incremental potential from
+// the plastic state before it, and the plastic strain is stress-free.
+//
+// Stiffness damping with the factor f scales the force by 1 + f·(e − e₀)/e, for the elastic
+// amplitudes e = t − tₚ at the end and e₀ at the start of the stage: plastic flow is not damped. It
+// adds f·(W − W₀ − e₀·(t − t₀)) to the energy W, which vanishes with the damping force for a stage
+// that starts at the pose, even beyond the yield surface of the committed state.
+TEST(ShellPlasticity, MembraneProportionalLoadOracle) {
+  real constexpr kLambda = -20_r; // Admissible: λ + μ > 0.
+  real constexpr kMu = 50_r;
+  real const kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-9_r : 2e-4_r;
+  Real2 d{1_r, -0.4_r};
+  d /= Sqrt(kLambda * Sqr(d[0] + d[1]) + 2_r * kMu * (Sqr(d[0]) + Sqr(d[1])));
+  real const cosRotation = Cos(0.6_r);
+  real const sinRotation = Sin(0.6_r);
+
+  ShellStencilConfig base = MakeBoundaryAllMissing();
+  base.refPositions[0] = Real3{0.1_r, -0.2_r, 0_r};
+  base.refPositions[1] = Real3{1.3_r, 0.1_r, 0_r};
+  base.refPositions[2] = Real3{0.5_r, 0.7_r, 0_r};
+  Real3 const e0 = base.refPositions[1] - base.refPositions[0];
+  Real3 const e1 = base.refPositions[2] - base.refPositions[0];
+  real const refArea = 0.5_r * Norm(Cross(e0, e1));
+  // Displacements x − X, x = R·F·X with F = diag(√(1 + 2t·d₀), √(1 + 2t·d₁), 1), whose
+  // Green–Lagrange strain is t·diag(d₀, d₁), and a rotation R about the x-axis.
+  auto const atLoad = [&](real t) {
+    ShellStencilConfig cfg = base;
+    Real3 const f{Sqrt(1_r + 2_r * t * d[0]), Sqrt(1_r + 2_r * t * d[1]), 1_r};
+    for (int n = 0; n < kTriangleNodes; ++n) {
+      Real3 const& X = base.refPositions[n];
+      Real3 const fX = f * X;
+      Real3 const x{
+          fX[0],
+          cosRotation * fX[1] - sinRotation * fX[2],
+          sinRotation * fX[1] + cosRotation * fX[2]};
+      cfg.displacements[n] = x - X;
+    }
+    return cfg;
+  };
+
+  struct Step {
+    real t;
+    real plasticStrain;
+    real accumulatedPlasticStrain;
+    double energy;
+  };
+  struct Case {
+    real postYieldStiffnessFraction;
+    std::array<Step, 3> steps;
+  };
+  Case const cases[] = {
+      {.postYieldStiffnessFraction = 0_r,
+       .steps =
+           {{{1.5_r, 0.5_r, 0.5_r, 1.0},
+             {0_r, 0.5_r, 0.5_r, 0.125},
+             {-1.5_r, -0.5_r, 1.5_r, 1.5}}}},
+      {.postYieldStiffnessFraction = 0.5_r,
+       .steps =
+           {{{1.5_r, 0.25_r, 0.25_r, 1.0625},
+             {0_r, 0.25_r, 0.25_r, 0.03125},
+             {-1.5_r, 0_r, 0.5_r, 1.46875}}}},
+  };
+  OutputConfig constexpr kEnergyResidual{.energy = true, .residual = true, .dresidual = false};
+  real constexpr kDampingFactor = 2_r;
+  for (auto const& [phi, steps] : cases) {
+    SCOPED_TRACE(phi);
+    ShellFdOptions options = MakePlasticMembraneFdOptions(0.5_r);
+    options.membraneLambda = kLambda;
+    options.membraneMu = kMu;
+    options.membranePostYieldStiffnessFraction = phi;
+    options.plasticMembraneStrain = {};
+    std::optional<BatchShellPlasticity<1>> state;
+    ShellBatchVector<1> previousDisp{};
+    real previousT = 0_r;
+    real previousElastic = 0_r;
+    for (auto const& step : steps) {
+      SCOPED_TRACE(step.t);
+      auto const cfg = atLoad(step.t);
+      ShellHarness<1> harness(BroadcastConfig<1>(cfg), options);
+      if (state) {
+        harness.membranePlasticity = state;
+      }
+      auto const loaded = RunShell(harness, kEnergyResidual);
+      EXPECT_NEAR(step.energy * refArea, loaded.energy[0], kTol * refArea);
+      state = ReturnPlasticity(harness).membranePlasticity;
+      EXPECT_NEAR(step.accumulatedPlasticStrain, state->accumulatedPlasticStrain[0], kTol);
+
+      real const elastic = step.t - step.plasticStrain;
+      auto const expectDamping = [&](ShellBatchVector<1> const& stageStartDisp,
+                                     real elasticChange,
+                                     double potential) {
+        ShellHarness<1> damped = harness;
+        damped.fdOptions.stiffnessDampingFactor = kDampingFactor;
+        damped.stageStartDisp = stageStartDisp;
+        auto const actual = RunShell(damped, kEnergyResidual);
+        ExpectNearL2(
+            (1_r + kDampingFactor * elasticChange / elastic) * GetLane(loaded.res, 0),
+            GetLane(actual.res, 0),
+            kTol);
+        EXPECT_NEAR(
+            (step.energy + kDampingFactor * potential) * refArea, actual.energy[0], kTol * refArea);
+      };
+      expectDamping(
+          previousDisp,
+          elastic - previousElastic,
+          step.energy - 0.5 * Sqr(previousElastic) - previousElastic * (step.t - previousT));
+      expectDamping(harness.baseDisp, 0_r, 0.0);
+      previousDisp = harness.baseDisp;
+      previousT = step.t;
+      previousElastic = elastic;
+
+      // The plastic strain is the stress-free strain.
+      auto const restCfg = atLoad(step.plasticStrain);
+      ShellHarness<1> rest(BroadcastConfig<1>(restCfg), options);
+      rest.membranePlasticity = state;
+      auto const atRest = RunShell(rest, kEnergyResidual);
+      EXPECT_NEAR(0.0, atRest.energy[0], kTol * refArea);
+      EXPECT_NEAR(0_r, Norm(GetLane(atRest.res, 0)), kTol);
+    }
+  }
+}
+
+// Energy → residual and residual → tangent, material and geometric, which is exact away from the
+// yield surface.
+TEST(ShellPlasticity, MembraneFd) {
+  for (real const phi : kPostYieldStiffnessFractions) {
+    SCOPED_TRACE(phi);
+    for (real const dampingFactor : {0_r, 3_r}) {
+      SCOPED_TRACE(dampingFactor);
+      auto options = MakePlasticMembraneFdOptions(kSmallMembraneYieldEnergy);
+      options.checkEnergyResidual = CanDifferentiateEnergy(dampingFactor);
+      options.membranePostYieldStiffnessFraction = phi;
+      options.accumulatedPlasticMembraneStrain = kAccumulatedPlasticMembraneStrain;
+      options.stiffnessDampingFactor = dampingFactor;
+      options.stageStartDispScale = 0.5_r;
+      VerifyShellFdCanonicalConfigs(options);
+      VerifyShellFdMixedLanes(options);
+    }
+  }
+}
+
+// The collapse barrier and strain stiffening stay elastic functions of the total strain, outside
+// the return, with their usual forces and (for stiffening, exact) tangents.
+TEST(ShellPlasticity, MembraneWithBarrierAndStrainStiffeningFd) {
+  for (real const phi : kPostYieldStiffnessFractions) {
+    SCOPED_TRACE(phi);
+    auto options = MakePlasticMembraneFdOptions(kSmallMembraneYieldEnergy);
+    options.membranePostYieldStiffnessFraction = phi;
+    options.membraneStrainStiffeningStiffness = 0.1_r * kMembraneMu;
+    options.checkEnergyResidual = false;
+    VerifyShellFdCanonicalConfigs(options);
+    options.membraneCollapseBarrierStiffness = 0.1_r * kMembraneMu;
+    options.checkEnergyResidual = true;
+    options.checkResidualDResidual = false;
+    VerifyShellFdCanonicalConfigs(options);
+  }
+}
+
+TEST(ShellPlasticity, MembraneOutputModes) {
+  auto const interior = MakeEquilateralConfig();
+  auto const boundary = MakeBoundaryNode3Missing();
+  for (real const yieldEnergy : {kSmallMembraneYieldEnergy, 1e9_r}) {
+    for (real const dampingFactor : {0_r, 3_r}) {
+      auto options = MakePlasticMembraneFdOptions(yieldEnergy);
+      options.bendingAlpha = kBendingAlpha;
+      options.bendingBeta = kBendingBeta;
+      options.stiffnessDampingFactor = dampingFactor;
+      options.stageStartDispScale = 0.5_r;
+      RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+        VerifyShellOutputModes<kBS>(BroadcastConfig<kBS>(interior), options);
+        VerifyShellOutputModes<kBS>(BroadcastConfig<kBS>(boundary), options);
+      });
+    }
+  }
 }

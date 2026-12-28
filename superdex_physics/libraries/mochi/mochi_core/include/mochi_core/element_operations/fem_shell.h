@@ -823,19 +823,16 @@ template <int kBatchSize>
   Bending residual and dresidual.
 */
 
+/// @brief Adds the bending residual of the bending moment @p moment = ∂ψ/∂κ, in contravariant
+/// components (see @ref DPsiSVK).
 template <int kBatchSize>
 MOCHI_FORCE_INLINE void AddBendingResidual(
     NdArray<BatchSymMatrix2x2<kBatchSize>, kBendingStencilNodes, kSpaceDim3> const& db_dx,
-    BatchReal2x2<kBatchSize> const& s,
-    BatchReal2x2<kBatchSize> const& AInv,
+    BatchReal2x2<kBatchSize> const& moment,
     BatchReal<kBatchSize> referenceArea,
-    BatchReal<kBatchSize> alpha,
-    BatchReal<kBatchSize> beta,
     NdArray<BatchReal<kBatchSize>, kBendingStencilDofs>& outRes) {
   // dψ/db = -dψ/dκ because κ = B - b.
-  // Bending uses SVK with (alpha, 0.5*beta) as (lambda, mu).
-  BatchReal2x2<kBatchSize> const dpsi_db = -DPsiSVK<kBatchSize>(s, AInv, alpha, 0.5_r * beta);
-  BatchSymMatrix2x2<kBatchSize> const dpsi = Sym2x2Components(dpsi_db);
+  BatchSymMatrix2x2<kBatchSize> const dpsi = Sym2x2Components(-moment);
   for (int a = 0; a < kBendingStencilNodes; ++a) {
     for (int i = 0; i < kSpaceDim3; ++i) {
       outRes[a * kSpaceDim3 + i] += referenceArea * ColonSym2x2(db_dx[a][i], dpsi);
@@ -843,16 +840,15 @@ MOCHI_FORCE_INLINE void AddBendingResidual(
   }
 }
 
+/// @brief Adds the bending material stiffness of the tangent @p d2psi (∂²ψ/∂κ², in the reduced
+/// layout of @ref D2PsiSVKSym2x2).
 template <int kBatchSize>
 MOCHI_FORCE_INLINE void AddBendingDResidual(
     NdArray<BatchSymMatrix2x2<kBatchSize>, kBendingStencilNodes, kSpaceDim3> const& db_dx,
-    BatchReal2x2<kBatchSize> const& AInv,
+    BatchSymMatrix3x3<kBatchSize> d2psi,
     BatchReal<kBatchSize> referenceArea,
-    BatchReal<kBatchSize> alpha,
-    BatchReal<kBatchSize> beta,
     NdArray<BatchReal<kBatchSize>, kBendingStencilDofs * kBendingStencilDofs>& outDRes) {
-  // Material bending stiffness (pre-absorb referenceArea into d2psi).
-  BatchSymMatrix3x3<kBatchSize> d2psi = D2PsiSVKSym2x2<kBatchSize>(AInv, alpha, 0.5_r * beta);
+  // Pre-absorb referenceArea into d2psi.
   d2psi *= referenceArea;
   for (int trialNode = 0; trialNode < kBendingStencilNodes; ++trialNode) {
     NdArray<BatchSymMatrix2x2<kBatchSize>, kSpaceDim3> tangentApplied MOCHI_NO_INIT;
@@ -875,6 +871,213 @@ MOCHI_FORCE_INLINE void AddBendingDResidual(
   // graphics literature, e.g., Section 10.4.2 of
   // https://www.tkim.graphics/DYNAMIC_DEFORMABLES/DynamicDeformables.pdf, which recommends an
   // analogous simplification to the tangent of a related bending formulation.
+}
+
+/**************************************************************************************************
+  Plasticity of a quadratic shell energy with linear isotropic hardening, shared by membrane and
+  bending. For a covariant strain E (membrane strain ε or curvature strain κ) with the elastic
+  energy ½|E|²_C, |X|²_C = X:C:X of the SVK form with Lamé parameters (λ, μ), the stress
+  N = C:(E − Eₚ) of the elastic strain E − Eₚ, with the plastic strain Eₚ, is bounded by the yield
+  criterion |N|_C⁻¹ ≤ R, with associative flow of Eₚ. The yield radius R = √(2W_y) + H·Ēₚ grows
+  from that of the yield energy density W_y with the accumulated plastic strain Ēₚ = Σ|ΔEₚ|_C, with
+  the hardening modulus H = φ / (1 − φ), where φ ∈ [0, 1) is the fraction of the elastic stiffness
+  retained after yield.
+
+  Within a step, the committed Eₚ,ₙ and Ēₚ,ₙ are fixed, and the energy is the incremental potential
+  of a backward Euler step of the flow,
+    W(E) = min_ΔEₚ ½|E − Eₚ,ₙ − ΔEₚ|²_C + Rₙ·|ΔEₚ|_C + ½H·|ΔEₚ|²_C,
+    Rₙ = √(2W_y) + H·Ēₚ,ₙ,
+  whose minimizer is the radial return ΔEₚ = θ·K of the trial elastic strain K = E − Eₚ,ₙ, with
+  r = |K|_C, the plastic increment Δγ = max(r − Rₙ, 0) / (1 + H) and the flow fraction θ = Δγ/r.
+  Then W = ½(r − Δγ)² + Rₙ·Δγ + ½H·Δγ², the stress is s·T with T = C:K and s = 1 − θ, and the
+  tangent is s·C − Rₙ/((1 + H)·r³)·T⊗T beyond the yield surface, whose stiffness along T is φ.
+
+  Stiffness damping acts on the elastic strain alone, so it does not resist plastic flow. With the
+  factor f = β/dt and the stage-start strain E₀, its stress f·(N(E) − N(E₀)) is β times the backward
+  Euler rate of N = C:(E − Eₚ), with both stresses returned from the same committed state. (E₀ can
+  lie beyond the committed yield surface in multistep and multistage methods.) Its potential
+  f·[W(E) − W(E₀) − N(E₀):(E − E₀)] is nonnegative and convex, since W is convex, and its tangent is
+  f times that of W. The return does not see the damping stress, so yield is tested on N alone.
+*/
+
+/// @brief Plasticity of a quadratic energy of a batch of shell elements (see above).
+template <int kBatchSize>
+struct BatchShellPlasticity {
+  /// Yield energy density W_y > 0, the maximum elastic energy per unit reference area before any
+  /// hardening, which sets the onset of yield [J/m²].
+  real yieldEnergyDensity;
+
+  /// Fraction φ ∈ [0, 1) of the elastic stiffness retained after yield.
+  real postYieldStiffnessFraction;
+
+  /// Committed plastic strain Eₚ,ₙ of each lane, in the covariant [00, 01, 11] components of the
+  /// reference triangle, like the strain.
+  BatchSymMatrix2x2<kBatchSize> plasticStrain;
+
+  /// Committed accumulated plastic strain Ēₚ,ₙ = Σ|ΔEₚ|_C of each lane [√(J/m²)].
+  BatchReal<kBatchSize> accumulatedPlasticStrain;
+};
+
+/// @brief Gathers the plastic state of a batch of elements, stored per element as in
+/// @ref BatchShellPlasticity.
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchShellPlasticity<kBatchSize> GatherShellPlasticity(
+    real yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    Span<Real3 const> plasticStrain,
+    Span<real const> accumulatedPlasticStrain,
+    NdArray<int, kBatchSize> const& elemIndices) {
+  using V = BatchReal<kBatchSize>;
+  BatchShellPlasticity<kBatchSize> out MOCHI_NO_INIT;
+  out.yieldEnergyDensity = yieldEnergyDensity;
+  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
+  alignas(alignof(V)) real staging[V::kSize]{};
+  for (int c = 0; c < 3; ++c) {
+    for (int b = 0; b < kBatchSize; ++b) {
+      staging[b] = plasticStrain[elemIndices[b]][c];
+    }
+    out.plasticStrain[c] = Load<V>(staging);
+  }
+  for (int b = 0; b < kBatchSize; ++b) {
+    staging[b] = accumulatedPlasticStrain[elemIndices[b]];
+  }
+  out.accumulatedPlasticStrain = Load<V>(staging);
+  return out;
+}
+
+/// @brief Trial state of the radial return of shell plasticity (see above).
+template <int kBatchSize>
+struct ShellPlasticTrial {
+  BatchReal2x2<kBatchSize> trialStrain; ///< Covariant trial elastic strain K = E − Eₚ,ₙ.
+  BatchReal2x2<kBatchSize> mixedStrain; ///< Mixed trial elastic strain A⁻¹K.
+  BatchReal<kBatchSize> norm; ///< Trial norm r = |K|_C.
+  BatchReal<kBatchSize> yieldRadius; ///< Committed yield radius Rₙ.
+  BatchReal<kBatchSize> increment; ///< Plastic increment Δγ = max(r − Rₙ, 0) / (1 + H).
+  BatchReal<kBatchSize> scale; ///< Return factor s = 1 − Δγ/r ∈ (0, 1].
+  BatchReal<kBatchSize> flowFraction; ///< Flow fraction θ = Δγ/r ∈ [0, 1).
+};
+
+/// @brief Hardening modulus H = φ / (1 − φ) of the post-yield stiffness fraction φ.
+[[nodiscard]] constexpr real PlasticHardeningModulus(real postYieldStiffnessFraction) {
+  return postYieldStiffnessFraction / (1_r - postYieldStiffnessFraction);
+}
+
+/// @brief Trial state of the radial return of shell plasticity at the covariant strain @p strain E,
+/// with the SVK Lamé parameters @p lambda and @p mu of C.
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE ShellPlasticTrial<kBatchSize> ComputeShellPlasticTrial(
+    BatchReal2x2<kBatchSize> const& strain,
+    BatchReal2x2<kBatchSize> const& AInv,
+    BatchReal<kBatchSize> lambda,
+    BatchReal<kBatchSize> mu,
+    BatchShellPlasticity<kBatchSize> const& plasticity) {
+  using V = BatchReal<kBatchSize>;
+  MOCHI_ASSERT_VERBOSE(
+      plasticity.yieldEnergyDensity > 0_r, "The yield energy density must be positive.");
+  MOCHI_ASSERT_VERBOSE(
+      plasticity.postYieldStiffnessFraction >= 0_r && plasticity.postYieldStiffnessFraction < 1_r,
+      "The post-yield stiffness fraction must be in [0, 1).");
+  real const hardening = PlasticHardeningModulus(plasticity.postYieldStiffnessFraction);
+  BatchSymMatrix2x2<kBatchSize> const& plasticStrain = plasticity.plasticStrain;
+  ShellPlasticTrial<kBatchSize> out;
+  out.trialStrain = strain - SymMatrix2x2(plasticStrain[0], plasticStrain[1], plasticStrain[2]);
+  out.mixedStrain = Dot(AInv, out.trialStrain);
+  V const tr = Trace(out.mixedStrain);
+  V const twiceEnergy =
+      lambda * tr * tr + V{2_r} * mu * Trace(Dot(out.mixedStrain, out.mixedStrain));
+  out.norm = Sqrt(Max(twiceEnergy, V{0_r}));
+  // Form the radius without overflowing 2 W_y for large finite thresholds.
+  out.yieldRadius = V{Sqrt(2_r) * Sqrt(plasticity.yieldEnergyDensity)} +
+      V{hardening} * plasticity.accumulatedPlasticStrain;
+  V const invOnePlusH{1_r / (1_r + hardening)};
+  V const excess = Max(out.norm - out.yieldRadius, V{0_r});
+  out.increment = excess * invOnePlusH;
+  // s = (H·r + Rₙ)/((1 + H)·r) and θ = (r − Rₙ)/((1 + H)·r) beyond the yield surface, without the
+  // cancellation of 1 − θ or 1 − s. Elastic lanes, including r = 0, divide by Rₙ > 0 instead.
+  V const isYielded = out.norm > out.yieldRadius;
+  V const invScaledNorm = invOnePlusH / Max(out.norm, out.yieldRadius);
+  out.scale =
+      Select(isYielded, (V{hardening} * out.norm + out.yieldRadius) * invScaledNorm, V{1_r});
+  out.flowFraction = Select(isYielded, excess * invScaledNorm, V{0_r});
+  return out;
+}
+
+// Roundoff in E − Eₚ scales with the plastic strain as well as the yield radius. The accumulated
+// strain bounds |Eₚ|_C without another metric contraction. Cap the allowance so that long cyclic
+// histories cannot arbitrarily widen the nearly elastic band during continued plastic loading.
+inline real constexpr kPlasticYieldRoundoff = 16_r * std::numeric_limits<real>::epsilon();
+inline real constexpr kMaxPlasticYieldRelativeTol = 5e-4_r;
+
+/// @brief Energy density, stress and material tangent of shell plasticity.
+template <int kBatchSize>
+struct ShellPlasticResponseResult {
+  BatchDouble<kBatchSize> energy; ///< Incremental potential W [J/m²].
+  BatchReal2x2<kBatchSize> stress; ///< Stress N = ∂W/∂E, contravariant (see @ref DPsiSVK).
+  /// Consistent tangent ∂²W/∂E², in the reduced layout of @ref D2PsiSVKSym2x2.
+  BatchSymMatrix3x3<kBatchSize> tangent;
+};
+
+/// @brief Incremental potential of shell plasticity at the covariant strain @p strain, with its
+/// stress and, if @p evalTangent, its consistent tangent (see @ref BatchShellPlasticity).
+///
+/// @param[in] lambda, mu SVK Lamé parameters of C: (λ, μ) for membrane, (α, ½β) for bending.
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE ShellPlasticResponseResult<kBatchSize> ShellPlasticResponse(
+    BatchReal2x2<kBatchSize> const& strain,
+    BatchReal2x2<kBatchSize> const& AInv,
+    BatchReal<kBatchSize> lambda,
+    BatchReal<kBatchSize> mu,
+    BatchShellPlasticity<kBatchSize> const& plasticity,
+    bool evalTangent) {
+  using V = BatchReal<kBatchSize>;
+  using Vd = BatchDouble<kBatchSize>;
+  real const hardening = PlasticHardeningModulus(plasticity.postYieldStiffnessFraction);
+  auto const trial = ComputeShellPlasticTrial<kBatchSize>(strain, AInv, lambda, mu, plasticity);
+  V const dGamma = trial.increment;
+
+  ShellPlasticResponseResult<kBatchSize> out;
+  // ½(r − Δγ)² + Rₙ·Δγ + ½H·Δγ², which is ½r² within the yield surface. Its nonnegative terms
+  // avoid the cancellation of ½r² − ½(1 + H)·Δγ².
+  V const elasticNorm = trial.scale * trial.norm;
+  out.energy = StaticCast<Vd>(V{0.5_r} * elasticNorm * elasticNorm) +
+      StaticCast<Vd>(trial.yieldRadius * dGamma) +
+      StaticCast<Vd>(V{0.5_r * hardening} * dGamma * dGamma);
+  BatchReal2x2<kBatchSize> const T = DPsiSVK<kBatchSize>(trial.mixedStrain, AInv, lambda, mu);
+  out.stress = trial.scale * T;
+  if (evalTangent) {
+    out.tangent = D2PsiSVKSym2x2<kBatchSize>(AInv, trial.scale * lambda, trial.scale * mu);
+    // Yielded lanes lose the stiffness Rₙ/((1 + H)·r)·n⊗n along their trial stress direction
+    // n = T/r, which leaves them φ·C along it. Lanes within rounding of the yield surface, such as
+    // those that a step's return leaves on it, keep it. They stay nearly elastic (s ≈ 1), to
+    // predict the elastic unloading that follows yield. With the zero radial stiffness of perfect
+    // plasticity, Newton can otherwise explode on such unloading.
+    V const tolerance =
+        Min(V{kPlasticYieldRoundoff} * (trial.yieldRadius + plasticity.accumulatedPlasticStrain),
+            V{kMaxPlasticYieldRelativeTol} * trial.yieldRadius);
+    V const isYieldedBeyondRounding = trial.norm > trial.yieldRadius + tolerance;
+    V const invNorm = V{1_r} / Max(trial.norm, trial.yieldRadius);
+    V const radialScale = Select(
+        isYieldedBeyondRounding, trial.yieldRadius * V{1_r / (1_r + hardening)} * invNorm, V{0_r});
+    BatchSymMatrix2x2<kBatchSize> const nSym = invNorm * Sym2x2Components(T);
+    out.tangent -= OuterSym(radialScale * nSym, nSym);
+  }
+  return out;
+}
+
+/// @brief Radial return of shell plasticity at the covariant strain @p strain: @p plasticity with
+/// the plastic state Eₚ = Eₚ,ₙ + θ·K, Ēₚ = Ēₚ,ₙ + Δγ that the step from its committed state reaches
+/// there (see @ref BatchShellPlasticity).
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchShellPlasticity<kBatchSize> ReturnShellPlasticState(
+    BatchReal2x2<kBatchSize> const& strain,
+    BatchReal2x2<kBatchSize> const& AInv,
+    BatchReal<kBatchSize> lambda,
+    BatchReal<kBatchSize> mu,
+    BatchShellPlasticity<kBatchSize> plasticity) {
+  auto const trial = ComputeShellPlasticTrial<kBatchSize>(strain, AInv, lambda, mu, plasticity);
+  plasticity.plasticStrain += trial.flowFraction * Sym2x2Components(trial.trialStrain);
+  plasticity.accumulatedPlasticStrain += trial.increment;
+  return plasticity;
 }
 
 /**************************************************************************************************
@@ -907,9 +1110,16 @@ MOCHI_FORCE_INLINE void AddBendingDResidual(
 /// @param[in] projectPsd  If true, project membrane geometric stiffness to be PSD.
 /// @param[in] stiffnessDampingFactor  β/dt factor for stiffness damping (dimensionless). Unified
 ///   into the elastic response by scaling the material stiffnesses to (1+factor)·k and using
-///   modified strains ε − (factor/(1+factor))·ε₀ (ε₀ = stage-start strain).
+///   modified strains ε − (factor/(1+factor))·ε₀ (ε₀ = stage-start strain). In plastic modes, it
+///   damps only the elastic strain (see @ref BatchShellPlasticity).
 /// @param[in] stageStartDisp  Stage-start displacements for stiffness damping (18-DoF batched;
 ///   required when @p stiffnessDampingFactor > 0, may be null otherwise).
+/// @param[in] membranePlasticity  If non-null, the SVK membrane energy is plastic, with the
+///   incremental potential of a step from its committed plastic strain (see
+///   @ref BatchShellPlasticity). The collapse barrier and strain stiffening stay elastic functions
+///   of the total strain, outside the return.
+/// @param[in] bendingPlasticity  If non-null, bending is plastic, with the incremental potential of
+///   a step from its committed plastic curvature strain (see @ref BatchShellPlasticity).
 template <int kBatchSize>
 bool ShellWork(
     NdArray<int, kBendingStencilNodes, kBatchSize> const& stencilGlobalNodes,
@@ -926,6 +1136,28 @@ bool ShellWork(
     real membraneStrainStiffeningStiffness,
     bool projectPsd,
     real stiffnessDampingFactor = 0_r,
-    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const* stageStartDisp = nullptr);
+    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const* stageStartDisp = nullptr,
+    BatchShellPlasticity<kBatchSize> const* membranePlasticity = nullptr,
+    BatchShellPlasticity<kBatchSize> const* bendingPlasticity = nullptr);
+
+/// @brief Radial return of the membrane and bending plasticity of a batch of shell elements at the
+/// displacement @p disp: advances the committed plastic state of each non-null plasticity to the
+/// one that a step ending there reaches (see @ref ReturnShellPlasticState). The membrane return
+/// reads only the triangle nodes.
+///
+/// @param[in] stencilGlobalNodes, meshNodes, disp, membraneLambda, membraneMu, bendingAlpha,
+///   bendingBeta  As in @ref ShellWork.
+/// @param[in,out] membranePlasticity, bendingPlasticity  Plasticity to advance, or null.
+template <int kBatchSize>
+void ReturnShellPlasticity(
+    NdArray<int, kBendingStencilNodes, kBatchSize> const& stencilGlobalNodes,
+    Span<Real3 const> meshNodes,
+    NdArray<BatchReal<kBatchSize>, kBendingStencilDofs> const& disp,
+    real membraneLambda,
+    real membraneMu,
+    real bendingAlpha,
+    real bendingBeta,
+    BatchShellPlasticity<kBatchSize>* membranePlasticity,
+    BatchShellPlasticity<kBatchSize>* bendingPlasticity);
 
 } // namespace mochi::fem
