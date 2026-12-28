@@ -17,10 +17,14 @@
 #pragma once
 
 #include <mochi_core/utils/batch_types.h>
+#include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
 
+#include <cstdint>
+#include <type_traits>
 #include <utility>
 
 namespace mochi::fem {
@@ -34,6 +38,27 @@ template <int kBatchSize, class ElementT, int kNumFields = ElementT::kSpaceDim>
 using BatchElementMatrix = NdArray<
     BatchReal<kBatchSize>,
     ElementT::kNumDofs * kNumFields * ElementT::kNumDofs * kNumFields>;
+
+/// @brief Gather one 3-vector per lane. Padding lanes repeat the last one.
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal3<kBatchSize> GatherReal3(
+    Span<Real3 const> values,
+    NdArray<int, kBatchSize> const& indices) {
+  using V = BatchReal<kBatchSize>;
+  using I = Simd<std::conditional_t<sizeof(real) == sizeof(int), int, int64_t>, V::kSize>;
+  MOCHI_ASSERT_VERBOSE(Min(indices) >= 0 && Max(indices) < isize(values), "Index out of range.");
+  auto const gather =
+      [&]<size_t... kLanes>(std::index_sequence<kLanes...>) MOCHI_FORCE_INLINE_LAMBDA {
+        // Load the components (x, y) and (y, z) of each lane together.
+        real const* const components = Flatten(values).data();
+        I const offsets{(3 * indices[Min(static_cast<int>(kLanes), kBatchSize - 1)])...};
+        BatchReal3<kBatchSize> out MOCHI_NO_INIT;
+        LoadIndexedPairs(components, offsets, out[0], out[1]);
+        LoadIndexedPairs(components + 1, offsets, out[1], out[2]);
+        return out;
+      };
+  return gather(std::make_index_sequence<V::kSize>{});
+}
 
 // Compute per-element extra weights.
 template <size_t kBatchSize>

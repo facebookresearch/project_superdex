@@ -273,7 +273,7 @@ static void ScatterShellPlasticity(
     int count,
     DynamicArray<Real3>& outPlasticStrain,
     DynamicArray<real>& outAccumulatedPlasticStrain) {
-  BatchSymMatrix2x2<kBatchSize> const& plasticStrain = batch.plasticStrain;
+  auto const& plasticStrain = batch.plasticStrain;
   for (int b = 0; b < count; ++b) {
     outPlasticStrain[begin + b] =
         Real3{plasticStrain[0][b], plasticStrain[1][b], plasticStrain[2][b]};

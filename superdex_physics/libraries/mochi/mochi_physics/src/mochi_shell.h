@@ -51,10 +51,10 @@ struct CShellExportParams : NoCopy {
 /**
  * @brief Plastic state of each element of a shell actor with bending or membrane plasticity (see
  * ShellMaterialParams::bendingYieldEnergyDensity and membraneYieldEnergyDensity): its plastic
- * curvature strain and plastic membrane strain, in the covariant [00, 01, 11] components of its
- * reference triangle, and their accumulated plastic strains, which harden them (see
- * fem::BatchShellPlasticity). The arrays of a mode are empty unless it is plastic. It is the
- * committed state that the last step used, zero at creation.
+ * curvature strain [1/m] and plastic membrane strain, with one component per edge of its triangle,
+ * and their accumulated plastic strains, which harden them (see fem::BatchShellPlasticity). The
+ * arrays of a mode are empty unless it is plastic. It is the committed state that the last step
+ * used, zero at creation.
  *
  * @details Every stage, Newton iteration and line-search trial of a step evaluates the incremental
  * potential from it. The return to a completed step's endpoint is deferred until the next solve
@@ -161,10 +161,10 @@ template <int kBatchSize>
   if (!plasticity.IsPlastic()) {
     return nullptr;
   }
-  outBatch = fem::GatherShellPlasticity<kBatchSize>(
+  outBatch = fem::GatherPlasticity<kBatchSize, fem::kTriangleNodes>(
       plasticity.yieldEnergyDensity,
       plasticity.postYieldStiffnessFraction,
-      plasticity.plasticStrain,
+      Flatten(plasticity.plasticStrain),
       plasticity.accumulatedPlasticStrain,
       elemIndices);
   return &outBatch;

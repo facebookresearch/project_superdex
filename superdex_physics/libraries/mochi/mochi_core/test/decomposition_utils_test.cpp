@@ -304,15 +304,6 @@ static constexpr Matrix3x3r kMixedLaneMats3x3[] = {
     Real3{0_r,      0_r,       1_r}},
 };
 
-// Adversarial symmetric 2x2 matrices for metric-aware batched PSD projection.
-static constexpr NdArray<real, 4> kMixedLaneMatsPsd2x2[] = {
-  {2_r, 0.5_r, 0.5_r, 3_r},     // Already PSD.
-  {-5_r, -1_r, -1_r, -8_r},     // Negative-definite.
-  {1_r, 0_r, 0_r, -1_r},        // Indefinite (eigenvalues +1, -1) → partial clamp.
-  {0_r, 0_r, 0_r, 0_r},         // Zero.
-  {100_r, 0_r, 0_r, 0.01_r},    // Ill-conditioned diagonal.
-};
-
 // Adversarial symmetric 3x3 matrices for batched PSD projection: different lanes require different
 // projection behavior.
 static constexpr Matrix3x3r kMixedLaneMatsPsd3x3[] = {
@@ -358,17 +349,13 @@ static constexpr int kNumMats3x3 = isize(kTestMatrices3x3);
 static constexpr int kNumMatsSym3x3 = isize(kTestMatricesSym3x3);
 static constexpr int kNumMixedLaneMatsSym3x3 = isize(kMixedLaneMatsSym3x3);
 static constexpr int kNumMixedLaneMats3x3 = isize(kMixedLaneMats3x3);
-static constexpr int kNumMixedLaneMatsPsd2x2 = isize(kMixedLaneMatsPsd2x2);
 static constexpr int kNumMixedLaneMatsPsd3x3 = isize(kMixedLaneMatsPsd3x3);
-static constexpr int kNumTestMetrics2x2 = isize(kTestMetrics2x2);
 
 // Mixed-lane arrays must not exceed the max batch size in MOCHI_BATCH_TEST to ensure all entries
 // are tested with at least one batch size.
 static_assert(kNumMixedLaneMatsSym3x3 <= kBatchTestMaxSize);
 static_assert(kNumMixedLaneMats3x3 <= kBatchTestMaxSize);
-static_assert(kNumMixedLaneMatsPsd2x2 <= kBatchTestMaxSize);
 static_assert(kNumMixedLaneMatsPsd3x3 <= kBatchTestMaxSize);
-static_assert(kNumTestMetrics2x2 <= kBatchTestMaxSize);
 
 // The symmetric test matrices kTestMatricesSym2x2 and kTestMatricesSym3x3, and R·diag(λ)·Rᵀ for
 // random rotations R and clustered spectra λ: pairs, and in 3x3 triple clusters and pairs at either
@@ -1306,59 +1293,6 @@ static void TestBatchedProjectSymPsd() {
 
 MOCHI_BATCH_TEST(DecompositionUtils, BatchedProjectSymPsd, TestBatchedProjectSymPsd)
 
-template <int kBatchSize>
-static void TestBatchedProjectPsdWithMetric() {
-  constexpr int kNumCombinations = kNumMixedLaneMatsPsd2x2 * kNumTestMetrics2x2;
-  for (int offset = 0; offset < kNumCombinations; offset += kBatchSize) {
-    NdArray<NdArray<real, 4>, kBatchSize> sFlat, mFlat;
-    for (int i = 0; i < kBatchSize; ++i) {
-      int const combo = (offset + i) % kNumCombinations;
-      sFlat[i] = kMixedLaneMatsPsd2x2[combo / kNumTestMetrics2x2];
-      mFlat[i] = kTestMetrics2x2[combo % kNumTestMetrics2x2];
-    }
-
-    // Scalar reference.
-    NdArray<NdArray<real, 4>, kBatchSize> expected;
-    for (int i = 0; i < kBatchSize; ++i) {
-      VMatrix2x2r const s{sFlat[i][0], sFlat[i][1], sFlat[i][2], sFlat[i][3]};
-      VMatrix2x2r const m{mFlat[i][0], mFlat[i][1], mFlat[i][2], mFlat[i][3]};
-      VMatrix2x2r const proj = ProjectPsdWithMetric(s, m);
-      expected[i] = {proj[0], proj[1], proj[2], proj[3]};
-    }
-
-    // Batched.
-    using V = BatchReal<kBatchSize>;
-    BatchReal2x2<kBatchSize> sBatch{}, mBatch{};
-    alignas(alignof(V)) real staging[V::kSize]{};
-    for (int k = 0; k < 4; ++k) {
-      int const row = k / 2;
-      int const col = k % 2;
-      for (int i = 0; i < kBatchSize; ++i) {
-        staging[i] = sFlat[i][k];
-      }
-      sBatch[row][col] = Load<V>(staging);
-      for (int i = 0; i < kBatchSize; ++i) {
-        staging[i] = mFlat[i][k];
-      }
-      mBatch[row][col] = Load<V>(staging);
-    }
-    auto const result = BatchedProjectPsdWithMetric<kBatchSize>(sBatch, mBatch);
-
-    for (int i = 0; i < kBatchSize; ++i) {
-      for (int k = 0; k < 4; ++k) {
-        int const row = k / 2;
-        int const col = k % 2;
-        EXPECT_NEAR(
-            result[row][col][i],
-            expected[i][k],
-            Max(kPsdRelTol * Max(Abs(expected[i][k]), Norm(sFlat[i])), kPsdAbsTol));
-      }
-    }
-  }
-}
-
-MOCHI_BATCH_TEST(DecompositionUtils, BatchedProjectPsdWithMetric, TestBatchedProjectPsdWithMetric)
-
 /**************************************************************************************************
   Cross-Validation: Batched vs Non-Batched Reference
 */
@@ -1477,77 +1411,6 @@ TEST(DecompositionUtils, BatchedProjectSymPsd_CrossValidation) {
       for (int k = 0; k < 9; ++k) {
         EXPECT_NEAR(
             aBatch[k / 3][k % 3][i],
-            scalarResult[i][k],
-            Max(kPsdRelTol * Abs(scalarResult[i][k]), kPsdAbsTol));
-      }
-    }
-  }
-}
-
-TEST(DecompositionUtils, BatchedProjectPsdWithMetric_CrossValidation) {
-  constexpr int kBatch = 4;
-  auto rng = RandomGenerator(99);
-
-  // Edge-case S matrices: already-PSD, identity, negative-definite, diagonal (2x), zero.
-  NdArray<NdArray<real, 4>, 6> const edgeCaseS = {
-      NdArray<real, 4>{2_r, 0.5_r, 0.5_r, 3_r},
-      NdArray<real, 4>{1_r, 0_r, 0_r, 1_r},
-      NdArray<real, 4>{-5_r, -1_r, -1_r, -8_r},
-      NdArray<real, 4>{100_r, 0_r, 0_r, 0.01_r},
-      NdArray<real, 4>{0.01_r, 0_r, 0_r, 100_r},
-      NdArray<real, 4>{0_r, 0_r, 0_r, 0_r}};
-
-  for (int trial = 0; trial < 24; ++trial) {
-    NdArray<NdArray<real, 4>, kBatch> sScalar, mScalar;
-    for (int i = 0; i < kBatch; ++i) {
-      if (trial < isize(edgeCaseS)) {
-        // Use edge-case S with identity metric.
-        sScalar[i] = edgeCaseS[trial];
-        mScalar[i] = {1_r, 0_r, 0_r, 1_r};
-      } else {
-        // Random S (symmetric) and M (SPD).
-        real const s00 = RandomUniformValue<real>(rng, -2_r, 2_r);
-        real const s01 = RandomUniformValue<real>(rng, -2_r, 2_r);
-        real const s11 = RandomUniformValue<real>(rng, -2_r, 2_r);
-        sScalar[i] = {s00, s01, s01, s11};
-
-        real const l00 = RandomUniformValue<real>(rng, 0.5_r, 2_r);
-        real const l10 = RandomUniformValue<real>(rng, -1_r, 1_r);
-        real const l11 = RandomUniformValue<real>(rng, 0.5_r, 2_r);
-        mScalar[i] = {l00 * l00, l00 * l10, l00 * l10, l10 * l10 + l11 * l11};
-      }
-    }
-
-    // Scalar reference.
-    NdArray<NdArray<real, 4>, kBatch> scalarResult;
-    for (int i = 0; i < kBatch; ++i) {
-      VMatrix2x2r const sSimd{sScalar[i][0], sScalar[i][1], sScalar[i][2], sScalar[i][3]};
-      VMatrix2x2r const mSimd{mScalar[i][0], mScalar[i][1], mScalar[i][2], mScalar[i][3]};
-      VMatrix2x2r const projected = ProjectPsdWithMetric(sSimd, mSimd);
-      scalarResult[i] = {projected[0], projected[1], projected[2], projected[3]};
-    }
-
-    // Batched.
-    using V = BatchReal<kBatch>;
-    BatchReal2x2<kBatch> sBatch{}, mBatch{};
-    alignas(alignof(V)) real staging[V::kSize]{};
-    for (int k = 0; k < 4; ++k) {
-      for (int i = 0; i < kBatch; ++i) {
-        staging[i] = sScalar[i][k];
-      }
-      sBatch[k / 2][k % 2] = Load<V>(staging);
-      for (int i = 0; i < kBatch; ++i) {
-        staging[i] = mScalar[i][k];
-      }
-      mBatch[k / 2][k % 2] = Load<V>(staging);
-    }
-    auto const batchResult = BatchedProjectPsdWithMetric<kBatch>(sBatch, mBatch);
-
-    // Compare.
-    for (int i = 0; i < kBatch; ++i) {
-      for (int k = 0; k < 4; ++k) {
-        EXPECT_NEAR(
-            batchResult[k / 2][k % 2][i],
             scalarResult[i][k],
             Max(kPsdRelTol * Abs(scalarResult[i][k]), kPsdAbsTol));
       }

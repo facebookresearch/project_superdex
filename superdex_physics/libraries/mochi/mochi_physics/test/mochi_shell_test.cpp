@@ -2422,16 +2422,16 @@ TEST_F(MochiShellPlasticityScene, AdvanceMatchesPerElementReturn) {
     fem::
         GatherBatchElementVector<1, ShellStencilElement, fem::kSpaceDim3, fem::kBendingStencilDofs>(
             l2g.GetPaddedGlobalIndices(), elemIndices, displ.value.GetConstSpan(), disp);
-    auto membrane = fem::GatherShellPlasticity<1>(
+    auto membrane = fem::GatherPlasticity<1, fem::kTriangleNodes>(
         kMembraneYieldEnergy,
         material.membranePostYieldStiffnessFraction,
-        MakeConstSpan(before.plasticMembraneStrain),
+        Flatten(MakeConstSpan(before.plasticMembraneStrain)),
         MakeConstSpan(before.accumulatedPlasticMembraneStrain),
         elemIndices);
-    auto bending = fem::GatherShellPlasticity<1>(
+    auto bending = fem::GatherPlasticity<1, fem::kTriangleNodes>(
         kYieldEnergy,
         material.bendingPostYieldStiffnessFraction,
-        MakeConstSpan(before.plasticCurvatureStrain),
+        Flatten(MakeConstSpan(before.plasticCurvatureStrain)),
         MakeConstSpan(before.accumulatedPlasticCurvatureStrain),
         elemIndices);
     fem::ReturnShellPlasticity<1>(

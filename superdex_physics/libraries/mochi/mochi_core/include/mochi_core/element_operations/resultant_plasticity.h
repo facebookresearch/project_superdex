@@ -17,16 +17,19 @@
 #pragma once
 
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/batch_types.h>
+#include <mochi_core/utils/math_utils.h>
+#include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/simd.h>
+#include <mochi_core/utils/span.h>
 
 #include <limits>
 
 /*
- * Scalar algebra of the radial return of a quadratic energy with linear isotropic hardening, shared
- * by the plastic bending and torsion of rods. The membrane and bending plasticity of shells is the
- * same law for tensor strains, with its own implementation in fem_shell.h. For a strain z with the
- * elastic energy ½|z − p|²_K of a constant stiffness K and a plastic strain p, |u|_K = √(uᵀKu), the
- * resultant M = K(z − p) is bounded by the yield criterion |M|_K⁻¹ ≤ R, with associative flow of p.
+ * Plasticity of a quadratic energy with linear isotropic hardening, shared by the modes of shells
+ * (membrane and bending) and rods (bending and torsion). For a strain z with the elastic energy
+ * ½|z − p|²_K of a constant stiffness K and a plastic strain p, |u|_K = √(uᵀKu), the resultant
+ * M = K(z − p) is bounded by the yield criterion |M|_K⁻¹ ≤ R, with associative flow of p.
  * The yield radius R = √(2W_y) + H·a grows from that of the yield energy density W_y with the
  * accumulated plastic strain a = Σ|Δp|_K, with the hardening modulus H = φ/(1 − φ) of the
  * post-yield stiffness fraction φ ∈ [0, 1).
@@ -142,3 +145,189 @@ ComputeTangentScales(Return<V> const& ret, V trialNorm, V accumulatedPlasticStra
 }
 
 } // namespace mochi::fem::plasticity
+
+namespace mochi::fem {
+
+/// @brief Plasticity of a mode with @p kDim strains, for a batch of elements (see above).
+template <int kBatchSize, int kDim>
+struct BatchPlasticity {
+  static_assert(
+      kBatchSize == 1 || BatchReal<kBatchSize>::kSize == kBatchSize,
+      "The batch size must be 1 or a SIMD size.");
+
+  /// Yield energy density W_y > 0, the maximum elastic energy per unit reference measure before any
+  /// hardening, which sets the onset of yield.
+  real yieldEnergyDensity;
+
+  /// Fraction φ ∈ [0, 1) of the elastic stiffness retained along continued proportional loading
+  /// after yield.
+  real postYieldStiffnessFraction;
+
+  /// Committed plastic strain pₙ of each lane.
+  NdArray<BatchReal<kBatchSize>, kDim> plasticStrain;
+
+  /// Committed accumulated plastic strain aₙ = Σ|Δp|_K of each lane.
+  BatchReal<kBatchSize> accumulatedPlasticStrain;
+};
+
+/// @brief Gathers the plasticity of a batch from the entries @p indices of arrays with @p kDim
+/// plastic strains and one accumulated plastic strain per entry.
+template <int kBatchSize, int kDim>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchPlasticity<kBatchSize, kDim> GatherPlasticity(
+    real yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    Span<real const> plasticStrain,
+    Span<real const> accumulatedPlasticStrain,
+    NdArray<int, kBatchSize> const& indices) {
+  using V = BatchReal<kBatchSize>;
+  BatchPlasticity<kBatchSize, kDim> out MOCHI_NO_INIT;
+  out.yieldEnergyDensity = yieldEnergyDensity;
+  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
+  alignas(alignof(V)) real staging[V::kSize]{};
+  for (int c = 0; c < kDim; ++c) {
+    for (int b = 0; b < kBatchSize; ++b) {
+      staging[b] = plasticStrain[kDim * indices[b] + c];
+    }
+    out.plasticStrain[c] = Load<V>(staging);
+  }
+  for (int b = 0; b < kBatchSize; ++b) {
+    staging[b] = accumulatedPlasticStrain[indices[b]];
+  }
+  out.accumulatedPlasticStrain = Load<V>(staging);
+  return out;
+}
+
+/// @brief Response of a mode, for its resultant and tangent (see @ref ComputeModeResponse).
+template <int kBatchSize, int kDim>
+struct ModeResponse {
+  static_assert(
+      kBatchSize == 1 || BatchReal<kBatchSize>::kSize == kBatchSize,
+      "The batch size must be 1 or a SIMD size.");
+
+  /// Energy density, if requested.
+  BatchReal<kBatchSize> energy;
+
+  /// Elastic strain e, for the resultant K·e. It includes the damping.
+  NdArray<BatchReal<kBatchSize>, kDim> elasticStrain;
+
+  /// The tangent is isotropic·K + radial·(K − n⊗n), with n = K·direction. K − n⊗n is PSD, since
+  /// |direction|_K = 1. An elastic mode has no radial part and no direction.
+  BatchReal<kBatchSize> isotropic;
+  BatchReal<kBatchSize> radial;
+  NdArray<BatchReal<kBatchSize>, kDim> direction;
+};
+
+namespace details {
+
+/// @brief Norm |z|_K of the strain @p strain z of a mode with the stiffness @p stiffness K.
+template <class V, size_t kDim, class StiffnessT>
+[[nodiscard]] MOCHI_FORCE_INLINE V
+StiffnessNorm(NdArray<V, kDim> const& strain, StiffnessT const& stiffness) {
+  // Rounding can make the square slightly negative. Unlike Max, Select keeps a NaN.
+  V const normSqr = stiffness.NormSqr(strain);
+  return Sqrt(Select(normSqr < V{0_r}, V{0_r}, normSqr));
+}
+
+template <int kBatchSize, int kDim, class StiffnessT>
+[[nodiscard]] MOCHI_FORCE_INLINE ModeResponse<kBatchSize, kDim> ComputePlasticResponse(
+    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
+    StiffnessT const& stiffness,
+    BatchPlasticity<kBatchSize, kDim> const& plasticity,
+    bool evalEnergy) {
+  using V = BatchReal<kBatchSize>;
+  auto const trialStrain = strain - plasticity.plasticStrain;
+  V const trialNorm = StiffnessNorm(trialStrain, stiffness);
+  auto const ret = plasticity::ComputeReturn(
+      trialNorm,
+      plasticity.accumulatedPlasticStrain,
+      plasticity.yieldEnergyDensity,
+      plasticity.postYieldStiffnessFraction);
+  auto const scales =
+      plasticity::ComputeTangentScales(ret, trialNorm, plasticity.accumulatedPlasticStrain);
+  return {
+      .energy = evalEnergy ? plasticity::IncrementalEnergy(ret, trialNorm) : V{0_r},
+      .elasticStrain = ret.scale * trialStrain,
+      .isotropic = scales.isotropic,
+      .radial = scales.radial,
+      .direction = ret.invNorm * trialStrain};
+}
+
+} // namespace details
+
+/// @brief Response of an elastic or plastic mode at the strains @p strain.
+///
+/// @param[in] stageStartStrain Strains z₀ at the start of the stage. Null without damping, or if
+///   only the tangent is needed.
+/// @param[in] dampingFactor Stiffness damping factor f.
+/// @param[in] stiffness Stiffness K, with K * z and K.NormSqr(z) = zᵀKz.
+/// @param[in] plasticity Plasticity of the mode, or null if it is elastic.
+/// @param[in] evalEnergy Whether to compute the energy. With damping, the one of an elastic mode
+///   omits a constant.
+template <int kBatchSize, int kDim, class StiffnessT>
+[[nodiscard]] MOCHI_FORCE_INLINE ModeResponse<kBatchSize, kDim> ComputeModeResponse(
+    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
+    NdArray<BatchReal<kBatchSize>, kDim> const* stageStartStrain,
+    real dampingFactor,
+    StiffnessT const& stiffness,
+    BatchPlasticity<kBatchSize, kDim> const* plasticity,
+    bool evalEnergy) {
+  using V = BatchReal<kBatchSize>;
+  MOCHI_ASSERT_VERBOSE(
+      dampingFactor == 0_r || stageStartStrain || !evalEnergy,
+      "The energy of a damped mode requires stageStartStrain.");
+  V const factor{dampingFactor};
+  V const scale{1_r + dampingFactor};
+  if (!plasticity) {
+    ModeResponse<kBatchSize, kDim> out{};
+    out.elasticStrain = stageStartStrain ? strain + factor * (strain - *stageStartStrain) : strain;
+    if (evalEnergy) {
+      out.energy = V{0.5_r / (1_r + dampingFactor)} * stiffness.NormSqr(out.elasticStrain);
+    }
+    out.isotropic = scale;
+    return out;
+  }
+
+  auto out =
+      details::ComputePlasticResponse<kBatchSize, kDim>(strain, stiffness, *plasticity, evalEnergy);
+  if (stageStartStrain) {
+    auto const stageStart = details::ComputePlasticResponse<kBatchSize, kDim>(
+        *stageStartStrain, stiffness, *plasticity, evalEnergy);
+    if (evalEnergy) {
+      out.energy += factor *
+          (out.energy - stageStart.energy -
+           Dot(stiffness * stageStart.elasticStrain, strain - *stageStartStrain));
+    }
+    out.elasticStrain += factor * (out.elasticStrain - stageStart.elasticStrain);
+  }
+  out.isotropic *= scale;
+  out.radial *= scale;
+  return out;
+}
+
+/// @brief Radial return at the strains @p strain: @p plasticity with the plastic state pₙ + θ·q,
+/// aₙ + d that a step from its committed state reaches there. Lanes where it is not finite keep
+/// their state.
+template <int kBatchSize, int kDim, class StiffnessT>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchPlasticity<kBatchSize, kDim> ReturnPlasticState(
+    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
+    StiffnessT const& stiffness,
+    BatchPlasticity<kBatchSize, kDim> plasticity) {
+  using V = BatchReal<kBatchSize>;
+  auto const trialStrain = strain - plasticity.plasticStrain;
+  auto const ret = plasticity::ComputeReturn(
+      details::StiffnessNorm(trialStrain, stiffness),
+      plasticity.accumulatedPlasticStrain,
+      plasticity.yieldEnergyDensity,
+      plasticity.postYieldStiffnessFraction);
+  auto const plasticStrain = plasticity.plasticStrain + ret.flowFraction * trialStrain;
+  V const accumulatedPlasticStrain = plasticity.accumulatedPlasticStrain + ret.increment;
+  V const isValid = VIsFinite(accumulatedPlasticStrain) & VIsFinite(plasticStrain);
+  for (int c = 0; c < kDim; ++c) {
+    plasticity.plasticStrain[c] = Select(isValid, plasticStrain[c], plasticity.plasticStrain[c]);
+  }
+  plasticity.accumulatedPlasticStrain =
+      Select(isValid, accumulatedPlasticStrain, plasticity.accumulatedPlasticStrain);
+  return plasticity;
+}
+
+} // namespace mochi::fem

@@ -20,6 +20,7 @@
 #include <mochi_core/test/batch_helpers.h>
 #include <mochi_core/test/batched_work_test_utils.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/math_utils.h>
@@ -35,6 +36,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #if MOCHI_USE_EIGEN
@@ -222,7 +224,8 @@ static ShellStencilConfig MakeBoundary45Missing() {
       {0, 1, 2, 3, kSentinelIndex, kSentinelIndex}};
 }
 
-static ShellStencilConfig MakeBoundaryAllMissing() {
+// As in production, the missing nodes move with node 0, so that they lie on two of the hinges.
+[[nodiscard]] static ShellStencilConfig MakeBoundaryAllMissing() {
   return {
       {Real3{0_r, 0_r, 0_r},
        Real3{1_r, 0_r, 0_r},
@@ -233,9 +236,9 @@ static ShellStencilConfig MakeBoundaryAllMissing() {
       {Real3{0.2_r, 0.5_r, 0.1_r},
        Real3{0.02_r, -0.3_r, 0.02_r},
        Real3{-0.1_r, 0.08_r, -0.01_r},
-       Real3{0_r, 0_r, 0_r},
-       Real3{0_r, 0_r, 0_r},
-       Real3{0_r, 0_r, 0_r}},
+       Real3{0.2_r, 0.5_r, 0.1_r},
+       Real3{0.2_r, 0.5_r, 0.1_r},
+       Real3{0.2_r, 0.5_r, 0.1_r}},
       {0, 1, 2, kSentinelIndex, kSentinelIndex, kSentinelIndex}};
 }
 
@@ -335,9 +338,19 @@ static std::array<ShellStencilConfig, 6> MakeHelperConfigs() {
       MakeSmallPerturbationHelperConfig()};
 }
 
-static std::array<ShellStencilConfig, 14> MakeShellWorkFdConfigs() {
+// Unlike the other configurations, its reference shape is curved.
+[[nodiscard]] static ShellStencilConfig MakeCurvedConfig() {
+  ShellStencilConfig cfg = MakeInteriorConfig();
+  cfg.refPositions[3][2] = 0.3_r;
+  cfg.refPositions[4][2] = -0.4_r;
+  cfg.refPositions[5][2] = 0.5_r;
+  return cfg;
+}
+
+[[nodiscard]] static std::array<ShellStencilConfig, 15> MakeShellWorkFdConfigs() {
   return {
       MakeInteriorConfig(),
+      MakeCurvedConfig(),
       MakeEquilateralConfig(),
       MakeBoundaryNode3Missing(),
       MakeBoundaryNode4Missing(),
@@ -358,24 +371,11 @@ static ShellStencilConfig WithBoundary35(ShellStencilConfig cfg) {
   return cfg;
 }
 
-static NdArray<Real3, kBendingStencilNodes> HelperDirection() {
-  return {
-      Real3{1_r, 2_r, 3_r},
-      Real3{4_r, 5_r, 6_r},
-      Real3{7_r, 8_r, 9_r},
-      Real3{10_r, 11_r, 12_r},
-      Real3{13_r, 14_r, 15_r},
-      Real3{16_r, 17_r, 18_r}};
-}
-
 template <int kBS>
 using ShellBatchVector = NdArray<BatchReal<kBS>, kBendingStencilDofs>;
 
 template <int kBS>
 using ShellBatchMatrix = NdArray<BatchReal<kBS>, kBendingStencilDofs * kBendingStencilDofs>;
-
-template <int kBS>
-using ShellBatchStencil = NdArray<int, kBendingStencilNodes, kBS>;
 
 namespace {
 struct ShellFdOptions {
@@ -415,44 +415,6 @@ static ShellBatchVector<kBS> BroadcastNodeValues(
     out[dof] = BatchReal<kBS>{values[dof / kSpaceDim3][dof % kSpaceDim3]};
   }
   return out;
-}
-
-template <int kBS>
-static NdArray<BatchReal3<kBS>, kBendingStencilNodes> BroadcastNodeTriples(
-    NdArray<Real3, kBendingStencilNodes> const& values) {
-  NdArray<BatchReal3<kBS>, kBendingStencilNodes> out{};
-  for (int n = 0; n < kBendingStencilNodes; ++n) {
-    for (int d = 0; d < kSpaceDim3; ++d) {
-      out[n][d] = BatchReal<kBS>{values[n][d]};
-    }
-  }
-  return out;
-}
-
-template <int kBS>
-static ShellBatchStencil<kBS> BroadcastStencilNodes(
-    NdArray<int, kBendingStencilNodes> const& nodes) {
-  ShellBatchStencil<kBS> out;
-  for (int n = 0; n < kBendingStencilNodes; ++n) {
-    for (int b = 0; b < kBS; ++b) {
-      out[n][b] = nodes[n];
-    }
-  }
-  return out;
-}
-
-template <int kBS>
-static void MirrorNodePairBlocks(ShellBatchMatrix<kBS>& dres) {
-  for (int testNode = 0; testNode < kBendingStencilNodes; ++testNode) {
-    for (int trialNode = testNode + 1; trialNode < kBendingStencilNodes; ++trialNode) {
-      for (int i = 0; i < kSpaceDim3; ++i) {
-        for (int j = 0; j < kSpaceDim3; ++j) {
-          dres[(trialNode * kSpaceDim3 + j) * kBendingStencilDofs + testNode * kSpaceDim3 + i] =
-              dres[(testNode * kSpaceDim3 + i) * kBendingStencilDofs + trialNode * kSpaceDim3 + j];
-        }
-      }
-    }
-  }
 }
 
 template <int kBS>
@@ -601,326 +563,18 @@ static void ExpectNear2x2Lanes(
   }
 }
 
+// Applies a symmetric tangent in the layout of D2PsiStrainStiffeningSym2x2 to a symmetric tensor.
+template <int kBS>
+[[nodiscard]] static BatchSymMatrix2x2<kBS> ApplySym2x2Tangent(
+    BatchSymMatrix3x3<kBS> const& tangent,
+    BatchSymMatrix2x2<kBS> const& x) {
+  // The tangent applies to strains with a doubled 01 component.
+  return DotMatVec(SymToFull3x3(tangent), BatchReal3<kBS>{x[0], 2_r * x[1], x[2]});
+}
+
 template <typename T>
-static NdArray<T, 2, 2> ToMatrix(NdArray<T, 3> const& sym) {
+[[nodiscard]] static NdArray<T, 2, 2> ToMatrix(NdArray<T, 3> const& sym) {
   return SymMatrix2x2(sym[0], sym[1], sym[2]);
-}
-
-template <int kBS>
-static void ExpectNearVectorLanes(
-    ShellBatchVector<kBS> const& ref,
-    ShellBatchVector<kBS> const& actual,
-    real relTol) {
-  for (int b = 0; b < kBS; ++b) {
-    ExpectNearL2(GetLane(ref, b), GetLane(actual, b), relTol);
-  }
-}
-
-template <int kBS>
-static void ExpectNearMatrixLanes(
-    ShellBatchMatrix<kBS> const& ref,
-    ShellBatchMatrix<kBS> const& actual,
-    real relTol) {
-  for (int b = 0; b < kBS; ++b) {
-    ExpectNearL2(GetLane(ref, b), GetLane(actual, b), relTol);
-  }
-}
-
-template <int kBS>
-static BatchDouble<kBS> MembraneEnergy(
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  using Vd = BatchDouble<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const epsilon = Dot(AInv, MembraneStrain<kBS>(refPos, disp));
-  return PsiSVK<kBS>(epsilon, V{1_r}, V{2_r}) * StaticCast<Vd>(referenceArea);
-}
-
-template <int kBS>
-static ShellBatchVector<kBS> MembraneResidual(
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const epsilon = Dot(AInv, MembraneStrain<kBS>(refPos, disp));
-  auto const da_dx = DMetricDx<kBS>(EdgeVectors<kBS>(refPos + disp));
-  auto const dpsi_da = V{0.5_r} * DPsiSVK<kBS>(epsilon, AInv, V{1_r}, V{2_r});
-
-  ShellBatchVector<kBS> res{};
-  AddMembraneResidual<kBS>(da_dx, dpsi_da, referenceArea, res);
-  return res;
-}
-
-template <int kBS>
-static ShellBatchMatrix<kBS> MembraneDResidual(
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const epsilon = Dot(AInv, MembraneStrain<kBS>(refPos, disp));
-  auto const da_dx = DMetricDx<kBS>(EdgeVectors<kBS>(refPos + disp));
-  auto const dpsi_da = V{0.5_r} * DPsiSVK<kBS>(epsilon, AInv, V{1_r}, V{2_r});
-
-  ShellBatchMatrix<kBS> dres{};
-  AddMembraneDResidual<kBS>(
-      da_dx,
-      dpsi_da,
-      D2PsiSVKSym2x2<kBS>(AInv, V{1_r}, V{2_r}),
-      AInv,
-      referenceArea,
-      /*projectPsd*/ false,
-      dres);
-  MirrorNodePairBlocks<kBS>(dres);
-  return dres;
-}
-
-template <int kBS>
-static BatchDouble<kBS> BendingEnergy(
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  using Vd = BatchDouble<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const B = SecondFundamentalForm<kBS>(EdgeVectors<kBS>(refPos));
-  auto const b = SecondFundamentalForm<kBS>(EdgeVectors<kBS>(refPos + disp));
-  auto const s = Dot(AInv, B - b);
-  return PsiSVK<kBS>(s, V{1_r}, V{1_r}) * StaticCast<Vd>(referenceArea);
-}
-
-template <int kBS>
-static ShellBatchVector<kBS> BendingResidual(
-    ShellBatchStencil<kBS> const& stencilGlobalNodes,
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const B = SecondFundamentalForm<kBS>(EdgeVectors<kBS>(refPos));
-  auto const curEdges = EdgeVectors<kBS>(refPos + disp);
-  auto const b = SecondFundamentalForm<kBS>(curEdges);
-  auto const s = Dot(AInv, B - b);
-  auto const db_dv = DSecondFundamentalFormDEdges<kBS>(curEdges);
-  auto const db_dx = DSecondFundamentalFormDx<kBS>(db_dv, stencilGlobalNodes);
-
-  ShellBatchVector<kBS> res{};
-  AddBendingResidual<kBS>(db_dx, DPsiSVK<kBS>(s, AInv, V{1_r}, V{1_r}), referenceArea, res);
-  return res;
-}
-
-template <int kBS>
-static ShellBatchMatrix<kBS> BendingDResidual(
-    ShellBatchStencil<kBS> const& stencilGlobalNodes,
-    ShellBatchVector<kBS> const& refPos,
-    ShellBatchVector<kBS> const& disp) {
-  using V = BatchReal<kBS>;
-  auto const A = Metric<kBS>(EdgeVectors<kBS>(refPos));
-  V const detA = Det(A);
-  V const referenceArea = V{0.5_r} * Sqrt(detA);
-  auto const AInv = Invert(A, detA);
-  auto const curEdges = EdgeVectors<kBS>(refPos + disp);
-  auto const db_dv = DSecondFundamentalFormDEdges<kBS>(curEdges);
-  auto const db_dx = DSecondFundamentalFormDx<kBS>(db_dv, stencilGlobalNodes);
-
-  ShellBatchMatrix<kBS> dres{};
-  AddBendingDResidual<kBS>(db_dx, D2PsiSVKSym2x2<kBS>(AInv, V{1_r}, V{1_r}), referenceArea, dres);
-  MirrorNodePairBlocks<kBS>(dres);
-  return dres;
-}
-
-template <int kBS>
-static void VerifyMetricAndStrainHelpers() {
-  using V = BatchReal<kBS>;
-  real constexpr kMetricEps = 1e-5_r;
-  real constexpr kMetricTol = 1e-2_r;
-  // Because DMetricDx is linear, we should be able to take arbitrarily large finite difference
-  // steps here and still expect exactness.
-  real constexpr kD2MetricEps = 1_r;
-  real constexpr kD2MetricTol = 1e-5_r;
-
-  for (auto const& cfg : MakeHelperConfigs()) {
-    auto const refPos = BroadcastNodeValues<kBS>(cfg.refPositions);
-    auto const disp = BroadcastNodeValues<kBS>(cfg.displacements);
-    auto const direction = BroadcastNodeValues<kBS>(HelperDirection());
-    auto const metric = [](ShellBatchVector<kBS> const& pos) {
-      return Metric<kBS>(EdgeVectors<kBS>(pos));
-    };
-
-    auto const strainFromDelta = MembraneStrain<kBS>(refPos, disp);
-    auto const strainFromMetric = V{0.5_r} * (metric(refPos + disp) - metric(refPos));
-    ExpectNear2x2Lanes<kBS>(strainFromMetric, strainFromDelta, kMetricTol, kMetricTol);
-
-    auto const da_dx = DMetricDx<kBS>(EdgeVectors<kBS>(refPos));
-    auto const metricFd =
-        (V{1_r / kMetricEps}) * (metric(refPos + V{kMetricEps} * direction) - metric(refPos));
-    BatchSymMatrix2x2<kBS> metricDirectional{};
-    for (int node = 0; node < kTriangleNodes; ++node) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        metricDirectional += da_dx[node][d] * direction[node * kSpaceDim3 + d];
-      }
-    }
-    ExpectNear2x2Lanes<kBS>(metricFd, ToMatrix(metricDirectional), kMetricTol, kMetricTol);
-
-    auto const d2a_dx2 = D2MetricDx2<kBS>();
-    auto const da_dxPerturbed =
-        DMetricDx<kBS>(EdgeVectors<kBS>(refPos + V{kD2MetricEps} * direction));
-    for (int testNode = 0; testNode < kTriangleNodes; ++testNode) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        auto const fd =
-            (V{1_r / kD2MetricEps}) * (da_dxPerturbed[testNode][d] - da_dx[testNode][d]);
-        BatchSymMatrix2x2<kBS> directional{};
-        for (int trialNode = 0; trialNode < kTriangleNodes; ++trialNode) {
-          directional += d2a_dx2[testNode][trialNode] * direction[trialNode * kSpaceDim3 + d];
-        }
-        ExpectNear2x2Lanes<kBS>(ToMatrix(fd), ToMatrix(directional), kD2MetricTol, kD2MetricTol);
-      }
-    }
-  }
-}
-
-template <int kBS>
-static void VerifyBendingEdgeGeometryHelpers() {
-  using V = BatchReal<kBS>;
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-4_r;
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-3_r : 5e-3_r;
-
-  for (auto const& cfg : MakeHelperConfigs()) {
-    auto const pos = BroadcastNodeValues<kBS>(cfg.refPositions);
-    auto const edges = EdgeVectors<kBS>(pos);
-    auto const edgeDirection = BroadcastNodeTriples<kBS>(HelperDirection());
-    auto const db_dv = DSecondFundamentalFormDEdges<kBS>(edges);
-
-    BatchReal2x2<kBS> fusedB{};
-    NdArray<BatchSymMatrix2x2<kBS>, kBendingStencilNodes, kSpaceDim3> fusedDbDv{};
-    SecondFundamentalFormAndDEdges<kBS>(edges, fusedB, fusedDbDv);
-    ExpectNear2x2Lanes<kBS>(SecondFundamentalForm<kBS>(edges), fusedB, kTol, kTol);
-    for (int edge = 0; edge < kBendingStencilNodes; ++edge) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        ExpectNear2x2Lanes<kBS>(ToMatrix(db_dv[edge][d]), ToMatrix(fusedDbDv[edge][d]), kTol, kTol);
-      }
-    }
-
-    auto edgesPerturbed = edges;
-    for (int edge = 0; edge < kBendingStencilNodes; ++edge) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        edgesPerturbed[edge][d] += V{kEps} * edgeDirection[edge][d];
-      }
-    }
-    auto const db_dvFd = (V{1_r / kEps}) *
-        (SecondFundamentalForm<kBS>(edgesPerturbed) - SecondFundamentalForm<kBS>(edges));
-    BatchSymMatrix2x2<kBS> db_dvDirectional{};
-    for (int edge = 0; edge < kBendingStencilNodes; ++edge) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        db_dvDirectional += db_dv[edge][d] * edgeDirection[edge][d];
-      }
-    }
-    ExpectNear2x2Lanes<kBS>(db_dvFd, ToMatrix(db_dvDirectional), kTol, 0_r);
-  }
-}
-
-template <int kBS>
-static void VerifyBendingPositionGeometryHelpers() {
-  using V = BatchReal<kBS>;
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-4_r;
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-3_r : 5e-3_r;
-  real constexpr kDbDxAbsTol = MOCHI_USE_DOUBLE_PRECISION ? kTol : 1e-2_r;
-
-  for (auto const& cfg : MakeHelperConfigs()) {
-    auto const pos = BroadcastNodeValues<kBS>(cfg.refPositions);
-    auto const stencilGlobalNodes =
-        BroadcastStencilNodes<kBS>(WithBoundary35(cfg).globalNodeIndices);
-    // The helper configurations place the hinge nodes where they would be extrapolated.
-    auto const edges = EdgeVectors<kBS>(pos);
-    auto extrapolatedEdges = edges;
-    ExtrapolateStencilEdges<kBS>(stencilGlobalNodes, extrapolatedEdges);
-    for (int edge = 0; edge < kBendingStencilNodes; ++edge) {
-      for (int b = 0; b < kBS; ++b) {
-        ExpectNearL2(GetLane(edges[edge], b), GetLane(extrapolatedEdges[edge], b), kTol);
-      }
-    }
-
-    auto const db_dx = DSecondFundamentalFormDx<kBS>(
-        DSecondFundamentalFormDEdges<kBS>(extrapolatedEdges), stencilGlobalNodes);
-    auto const direction = BroadcastNodeValues<kBS>(HelperDirection());
-    auto perturbedEdges = EdgeVectors<kBS>(pos + V{kEps} * direction);
-    ExtrapolateStencilEdges<kBS>(stencilGlobalNodes, perturbedEdges);
-    auto const db_dxFd = (V{1_r / kEps}) *
-        (SecondFundamentalForm<kBS>(perturbedEdges) -
-         SecondFundamentalForm<kBS>(extrapolatedEdges));
-    BatchSymMatrix2x2<kBS> db_dxDirectional{};
-    for (int node = 0; node < kBendingStencilNodes; ++node) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        db_dxDirectional += db_dx[node][d] * direction[node * kSpaceDim3 + d];
-      }
-    }
-    ExpectNear2x2Lanes<kBS>(db_dxFd, ToMatrix(db_dxDirectional), 0_r, kDbDxAbsTol);
-  }
-}
-
-template <int kBS>
-static void VerifySvkHelpers() {
-  using V = BatchReal<kBS>;
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-4_r;
-  real constexpr kTol = 1e-3_r;
-
-  BatchReal2x2<kBS> const AInv = SymMatrix2x2(V{2_r}, V{-1_r}, V{3_r});
-  V const lambda{2_r};
-  V const mu{1_r};
-  auto const strainFlat = SymMatrix2x2(V{1_r}, V{2_r}, V{3_r});
-  auto const direction = SymMatrix2x2(V{4_r}, V{5_r}, V{6_r});
-  auto const strain = Dot(AInv, strainFlat);
-  auto const strainPerturbed = Dot(AInv, strainFlat + V{kEps} * direction);
-
-  auto const psi = PsiSVK<kBS>(strain, lambda, mu);
-  auto const psiPerturbed = PsiSVK<kBS>(strainPerturbed, lambda, mu);
-  auto const dpsi = DPsiSVK<kBS>(strain, AInv, lambda, mu);
-  auto const dpsiDirectional = Colon(dpsi, direction);
-  for (int b = 0; b < kBS; ++b) {
-    real const fd = static_cast<real>((psiPerturbed[b] - psi[b]) / static_cast<double>(kEps));
-    EXPECT_NEAR_TOL(fd, dpsiDirectional[b], kTol * Abs(fd));
-  }
-
-  auto const d2psiSym = D2PsiSVKSym2x2<kBS>(AInv, lambda, mu);
-  std::array<BatchReal2x2<kBS>, 3> const tangentDirections{
-      SymMatrix2x2(V{1_r}, V{0_r}, V{0_r}),
-      // The tangent doubles the raw shear component, so 0.5 is its unit coordinate.
-      SymMatrix2x2(V{0_r}, V{0.5_r}, V{0_r}),
-      SymMatrix2x2(V{0_r}, V{0_r}, V{1_r})};
-  NdArray<BatchSymMatrix2x2<kBS>, 3> tangentColumns MOCHI_NO_INIT;
-  for (int column = 0; column < 3; ++column) {
-    auto const perturbedStrain = V{kEps} * Dot(AInv, tangentDirections[column]);
-    auto const dpsiPerturbed = DPsiSVK<kBS>(perturbedStrain, AInv, lambda, mu);
-    auto const dpsiColumn = V{1_r / kEps} * dpsiPerturbed;
-    tangentColumns[column] = Sym2x2Components(dpsiColumn);
-    auto const applied = fem::details::ApplySym2x2Tangent<kBS>(
-        d2psiSym, Sym2x2Components(tangentDirections[column]));
-    ExpectNear2x2Lanes<kBS>(dpsiColumn, ToMatrix(applied), kTol, 0_r);
-  }
-
-  BatchSymMatrix3x3<kBS> const expectedD2psiSym{
-      tangentColumns[0][0],
-      tangentColumns[1][1],
-      tangentColumns[2][2],
-      tangentColumns[1][0],
-      tangentColumns[2][0],
-      tangentColumns[2][1]};
-  for (int b = 0; b < kBS; ++b) {
-    ExpectNearL2(GetLane(expectedD2psiSym, b), GetLane(d2psiSym, b), kTol);
-  }
 }
 
 // Principal strains ε₀ ≥ ε₁ of each sign combination, including equal and zero principal strains
@@ -1056,20 +710,6 @@ static void VerifyStrainStiffeningHelpers() {
       SymMatrix2x2(V{0_r}, V{1_r}, V{0_r}),
       SymMatrix2x2(V{0_r}, V{0_r}, V{1_r})};
 
-  // OuterSym and SymKroneckerSym2x2 reproduce the SVK tangent, pinning that their layouts match the
-  // reduced tangent layout.
-  {
-    V const lambda{2_r};
-    V const mu{1_r};
-    BatchSymMatrix2x2<kBS> const aInv = Sym2x2Components(AInv);
-    BatchSymMatrix3x3<kBS> const fromBuilders = lambda * OuterSym(aInv, aInv) +
-        (V{2_r} * mu) * fem::details::SymKroneckerSym2x2<kBS>(aInv, aInv);
-    auto const svk = D2PsiSVKSym2x2<kBS>(AInv, lambda, mu);
-    for (int b = 0; b < kBS; ++b) {
-      ExpectNearL2(GetLane(svk, b), GetLane(fromBuilders, b), kTol);
-    }
-  }
-
   // Principal strains both positive, equal, or with one zero, and with opposite signs for each sign
   // of the trace. (Cases with one near zero would need looser tolerances, since its absolute error
   // scales with the other.)
@@ -1102,8 +742,7 @@ static void VerifyStrainStiffeningHelpers() {
         EXPECT_NEAR_TOL(fd, directional[b], kAbsTol);
       }
       V2x2 const dpsiFd = V{0.5_r / kEps} * (dpsi(strain + step) - dpsi(strain - step));
-      auto const applied =
-          fem::details::ApplySym2x2Tangent<kBS>(tangent, Sym2x2Components(direction));
+      auto const applied = ApplySym2x2Tangent<kBS>(tangent, Sym2x2Components(direction));
       ExpectNear2x2Lanes<kBS>(dpsiFd, ToMatrix(applied), 0_r, kAbsTol);
     }
 
@@ -1111,8 +750,7 @@ static void VerifyStrainStiffeningHelpers() {
     for (int t = 0; t < 5; ++t) {
       auto const delta = MakeRandomArray<3>(static_cast<unsigned int>(7 * t + 1), -1_r, 1_r);
       BatchSymMatrix2x2<kBS> const batchDelta{V{delta[0]}, V{delta[1]}, V{delta[2]}};
-      V const q =
-          ColonSym2x2(batchDelta, fem::details::ApplySym2x2Tangent<kBS>(tangent, batchDelta));
+      V const q = ColonSym2x2(batchDelta, ApplySym2x2Tangent<kBS>(tangent, batchDelta));
       for (int b = 0; b < kBS; ++b) {
         EXPECT_GE(q[b], -kTol * Norm(GetLane(tangent, b)) * NormSqr(delta));
       }
@@ -1171,143 +809,6 @@ static void VerifyStrainStiffeningHelpers() {
   }
 }
 
-template <int kBS>
-static void VerifyKelvinInversionHelpers() {
-  using V = BatchReal<kBS>;
-  using V3 = BatchReal3<kBS>;
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-4_r;
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-4_r : 5e-3_r;
-
-  auto const broadcast = [](Real3 const& s) { return V3{V{s[0]}, V{s[1]}, V{s[2]}}; };
-
-  // Direct value check pinning the v / |v|^2 contract, independent of the finite-difference
-  // self-consistency checks below: {1, 2, 3} inverts to {1, 2, 3} / 14 (|v|^2 == 14).
-  {
-    V3 const kelvin = BatchKelvinInversion<kBS>(broadcast(Real3{1_r, 2_r, 3_r}));
-    Real3 const expected{1_r / 14_r, 2_r / 14_r, 3_r / 14_r};
-    for (int b = 0; b < kBS; ++b) {
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        EXPECT_NEAR_TOL(expected[d], kelvin[d][b], kTol);
-      }
-    }
-  }
-
-  // Well-conditioned vectors (|v| bounded away from zero, where the divide-by-zero guard would
-  // otherwise perturb the map) paired with independent perturbation directions.
-  std::array<Real3, 4> const testVectors = {
-      Real3{1_r, 2_r, 3_r},
-      Real3{-2_r, 0.5_r, 1_r},
-      Real3{0.3_r, -0.7_r, 0.2_r},
-      Real3{4_r, -1_r, -2_r}};
-  std::array<Real3, 4> const directions = {
-      Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}, Real3{1_r, 1_r, 1_r}};
-
-  for (auto const& vScalar : testVectors) {
-    V3 const v = broadcast(vScalar);
-    auto const jacobian = BatchDKelvinInversion<kBS>(v);
-
-    for (auto const& dirScalar : directions) {
-      V3 const dir = broadcast(dirScalar);
-      V3 const vP = v + V{kEps} * dir;
-      V3 const vM = v - V{kEps} * dir;
-      // Central-difference directional derivative of BatchKelvinInversion.
-      auto const fdDeriv =
-          V{0.5_r / kEps} * (BatchKelvinInversion<kBS>(vP) - BatchKelvinInversion<kBS>(vM));
-
-      // Analytic directional derivative: jacobian * dir.
-      auto const analytic = DotMatVec(jacobian, dir);
-
-      for (int b = 0; b < kBS; ++b) {
-        ExpectNearL2(GetLane(fdDeriv, b), GetLane(analytic, b), kTol);
-      }
-    }
-  }
-}
-
-template <int kBS>
-static void VerifyMembraneResidualHelpers() {
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
-  real constexpr kResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-4_r : 1e-2_r;
-  real constexpr kDResTol = 1e-3_r;
-
-  for (auto const& cfg : MakeHelperConfigs()) {
-    auto const refPos = BroadcastNodeValues<kBS>(cfg.refPositions);
-    auto const disp = BroadcastNodeValues<kBS>(cfg.displacements);
-    auto const res = MembraneResidual<kBS>(refPos, disp);
-    auto const dres = MembraneDResidual<kBS>(refPos, disp);
-
-    ShellBatchVector<kBS> resFd{};
-    ShellBatchMatrix<kBS> dresFd{};
-    for (int dof = 0; dof < kBendingStencilDofs; ++dof) {
-      auto dispP = disp;
-      auto dispM = disp;
-      dispP[dof] += BatchReal<kBS>{kEps};
-      dispM[dof] += BatchReal<kBS>{-kEps};
-      auto const ep = MembraneEnergy<kBS>(refPos, dispP);
-      auto const em = MembraneEnergy<kBS>(refPos, dispM);
-      auto const rp = MembraneResidual<kBS>(refPos, dispP);
-      auto const rm = MembraneResidual<kBS>(refPos, dispM);
-      for (int b = 0; b < kBS; ++b) {
-        resFd[dof] = Set(
-            resFd[dof], b, static_cast<real>((ep[b] - em[b]) / (2.0 * static_cast<double>(kEps))));
-      }
-      for (int row = 0; row < kBendingStencilDofs; ++row) {
-        dresFd[row * kBendingStencilDofs + dof] =
-            (rp[row] - rm[row]) * BatchReal<kBS>{0.5_r / kEps};
-      }
-    }
-
-    ExpectNearVectorLanes<kBS>(resFd, res, kResTol);
-    ExpectNearMatrixLanes<kBS>(dresFd, dres, kDResTol);
-  }
-}
-
-template <int kBS>
-static void VerifyBendingResidualHelpers() {
-  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
-  real constexpr kResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-3_r : 1e-2_r;
-  real constexpr kDResTol = 1e-3_r;
-
-  for (auto const& cfg : MakeHelperConfigs()) {
-    auto const stencilGlobalNodes = BroadcastStencilNodes<kBS>(cfg.globalNodeIndices);
-    auto const refPos = BroadcastNodeValues<kBS>(cfg.refPositions);
-    auto const disp = BroadcastNodeValues<kBS>(cfg.displacements);
-    auto const res = BendingResidual<kBS>(stencilGlobalNodes, refPos, disp);
-
-    ShellBatchVector<kBS> resFd{};
-    for (int dof = 0; dof < kBendingStencilDofs; ++dof) {
-      auto dispP = disp;
-      auto dispM = disp;
-      dispP[dof] += BatchReal<kBS>{kEps};
-      dispM[dof] += BatchReal<kBS>{-kEps};
-      auto const ep = BendingEnergy<kBS>(refPos, dispP);
-      auto const em = BendingEnergy<kBS>(refPos, dispM);
-      for (int b = 0; b < kBS; ++b) {
-        resFd[dof] = Set(
-            resFd[dof], b, static_cast<real>((ep[b] - em[b]) / (2.0 * static_cast<double>(kEps))));
-      }
-    }
-    ExpectNearVectorLanes<kBS>(resFd, res, kResTol);
-
-    ShellBatchVector<kBS> zeroDisp{};
-    auto const dres = BendingDResidual<kBS>(stencilGlobalNodes, refPos, zeroDisp);
-    ShellBatchMatrix<kBS> dresFd{};
-    for (int dof = 0; dof < kBendingStencilDofs; ++dof) {
-      auto dispP = zeroDisp;
-      auto dispM = zeroDisp;
-      dispP[dof] += BatchReal<kBS>{kEps};
-      dispM[dof] += BatchReal<kBS>{-kEps};
-      auto const resP = BendingResidual<kBS>(stencilGlobalNodes, refPos, dispP);
-      auto const resM = BendingResidual<kBS>(stencilGlobalNodes, refPos, dispM);
-      for (int row = 0; row < kBendingStencilDofs; ++row) {
-        dresFd[row * kBendingStencilDofs + dof] =
-            (resP[row] - resM[row]) * BatchReal<kBS>{0.5_r / kEps};
-      }
-    }
-    ExpectNearMatrixLanes<kBS>(dresFd, dres, kDResTol);
-  }
-}
-
 template <int kDim>
 static double QuadraticForm(NdArray<real, kDim * kDim> const& m, NdArray<real, kDim> const& v) {
   double q = 0.0;
@@ -1323,11 +824,13 @@ static double QuadraticForm(NdArray<real, kDim * kDim> const& m, NdArray<real, k
 // Expects m to be symmetric and to have no eigenvalue below −tol·‖m‖, with tolerances relative to
 // the Frobenius norm ‖m‖, since rounding errors scale with it. Without Eigen, it checks only the
 // necessary conditions on coordinate vectors and their pairwise sums and differences.
-static void ExpectSymmetricPsd(NdArray<real, kBendingStencilDofs * kBendingStencilDofs> const& m) {
+static void ExpectSymmetricPsd(NdArray<real, kBendingStencilDofs * kBendingStencilDofs> m) {
   constexpr int kN = kBendingStencilDofs;
   real constexpr kSymRelTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-9_r : 1e-5_r;
   real constexpr kPsdRelTol =
       (MOCHI_USE_DOUBLE_PRECISION ? 300_r : 100_r) * std::numeric_limits<real>::epsilon();
+  // The norm of large entries can overflow.
+  m /= Max(MaxAbs(MakeConstSpan(m)), std::numeric_limits<real>::min());
   real const norm = Norm(m);
   ASSERT_TRUE(IsFinite(norm));
 
@@ -1576,93 +1079,12 @@ static void VerifyShellRest(ShellStencilConfig const& cfg) {
   }
 }
 
-TEST(ShellHelpers, MetricAndStrain) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyMetricAndStrainHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, BendingEdgeGeometry) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyBendingEdgeGeometryHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, BendingPositionGeometry) {
-  RunSupportedFemShellRodBatchSizes(
-      [&]<int kBS>() { VerifyBendingPositionGeometryHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, DSecondFundamentalFormDxMixedLane) {
-  // Lane-independence of the production fused DSecondFundamentalFormDx(db_dv, stencilGlobalNodes):
-  // a mixed batch (a different missing-opposite-node pattern per lane, so anyMissingOppositeNode
-  // forces the slow path) must match the single-lane result computed for each pattern on its own.
-  // The interior lane also checks that the slow path reduces to the fast path. Synthetic distinct
-  // db/dv entries make coefficient/sign mistakes observable while keeping db/dv broadcast so the
-  // per-lane behavior is driven by the stencil pattern, not by db/dv.
-  std::array<ShellStencilConfig, 8> const configs = {
-      MakeInteriorConfig(),
-      MakeBoundaryNode3Missing(),
-      MakeBoundaryNode4Missing(),
-      MakeBoundaryNode5Missing(),
-      MakeBoundary34Missing(),
-      MakeBoundary35Missing(),
-      MakeBoundary45Missing(),
-      MakeBoundaryAllMissing()};
-
-  ShellBatchStencil<8> mixed{};
-  for (int lane = 0; lane < static_cast<int>(configs.size()); ++lane) {
-    for (int n = 0; n < kBendingStencilNodes; ++n) {
-      mixed[n][lane] = configs[lane].globalNodeIndices[n];
-    }
-  }
-
-  NdArray<BatchSymMatrix2x2<8>, kBendingStencilNodes, kSpaceDim3> dbDv8{};
-  NdArray<BatchSymMatrix2x2<1>, kBendingStencilNodes, kSpaceDim3> dbDv1{};
-  for (int edge = 0; edge < kBendingStencilNodes; ++edge) {
-    for (int i = 0; i < kSpaceDim3; ++i) {
-      auto const base = static_cast<real>(10 * edge + i + 1);
-      dbDv8[edge][i] = Sym2x2Components(
-          BatchReal<8>{base}, BatchReal<8>{base + 100_r}, BatchReal<8>{base + 200_r});
-      dbDv1[edge][i] = Sym2x2Components(
-          BatchReal<1>{base}, BatchReal<1>{base + 100_r}, BatchReal<1>{base + 200_r});
-    }
-  }
-
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
-  auto const mixedDbDx = DSecondFundamentalFormDx<8>(dbDv8, mixed);
-  for (int lane = 0; lane < static_cast<int>(configs.size()); ++lane) {
-    auto const homogeneousDbDx = DSecondFundamentalFormDx<1>(
-        dbDv1, BroadcastStencilNodes<1>(configs[lane].globalNodeIndices));
-    for (int n = 0; n < kBendingStencilNodes; ++n) {
-      for (int i = 0; i < kSpaceDim3; ++i) {
-        for (int c = 0; c < 3; ++c) {
-          real const ref = homogeneousDbDx[n][i][c][0];
-          EXPECT_NEAR_TOL(ref, mixedDbDx[n][i][c][lane], Max(kTol, kTol * Abs(ref)));
-        }
-      }
-    }
-  }
-}
-
-TEST(ShellHelpers, SvkDerivatives) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifySvkHelpers<kBS>(); });
-}
-
 TEST(ShellHelpers, PositivePart) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyPositivePartHelper<kBS>(); });
 }
 
 TEST(ShellHelpers, StrainStiffeningDerivatives) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyStrainStiffeningHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, KelvinInversion) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyKelvinInversionHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, MembraneResiduals) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyMembraneResidualHelpers<kBS>(); });
-}
-
-TEST(ShellHelpers, BendingResiduals) {
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() { VerifyBendingResidualHelpers<kBS>(); });
 }
 
 // Anchors the membrane energy magnitude, which finite differences cannot check, and the residual.
@@ -1702,12 +1124,158 @@ TEST(ShellWork, MembraneMatchesClosedForm) {
         residual[d] -= edgeGradient[d];
       }
     }
-    auto const out = RunShell(
-        ShellHarness<1>(BroadcastConfig<1>(cfg), options), {.energy = true, .residual = true});
+    ShellHarness<1> const harness(BroadcastConfig<1>(cfg), options);
+    auto const out = RunShell(harness, {.energy = true, .residual = true});
     ExpectNearEnergy(
         (kMembraneMu * traceOfSquare + 0.5_r * kMembraneLambda * Sqr(trace)) * area, out.energy[0]);
     ExpectNearL2(residual, GetLane(out.res, 0));
+
+    // The PSD projection removes the compression from the stress S of the geometric stiffness
+    // area (∇N_a · S ∇N_b) I.
+    std::array<Matrix2x2r, 1> const mixedStress = {Dot(stress, G)};
+    auto const tension = PositivePart<1>(LoadBatchMatrix2x2<1>(MakeConstSpan(mixedStress))).epsPlus;
+    Matrix2x2r const compression = stress - Dot(GetLane(tension, 0), GInv);
+    std::array<Real2, kTriangleNodes> constexpr kShapeGradients = {
+        Real2{-1_r, -1_r}, Real2{1_r, 0_r}, Real2{0_r, 1_r}};
+    auto projected = GetLane(RunShell(harness, {.dresidual = true}).dres, 0);
+    for (int a = 0; a < kTriangleNodes; ++a) {
+      for (int b = 0; b < kTriangleNodes; ++b) {
+        real const removed =
+            area * Dot(kShapeGradients[a], DotMatVec(compression, kShapeGradients[b]));
+        for (int d = 0; d < kSpaceDim3; ++d) {
+          projected[(a * kSpaceDim3 + d) * kBendingStencilDofs + b * kSpaceDim3 + d] -= removed;
+        }
+      }
+    }
+    ExpectNearL2(
+        projected,
+        GetLane(RunShell(harness, {.dresidual = true}, /*projectPsd*/ true).dres, 0),
+        100_r * std::numeric_limits<real>::epsilon());
   }
+}
+
+// Anchors the bending energy magnitude, which finite differences cannot check. The second
+// fundamental form has the entries 2 (n₁ - n₀) · e₀, -2 n₀ · e₁ and 2 (n₂ - n₀) · e₁, with the
+// triangle edges eᵢ and the mid-edge normals nᵢ = m / |m|². The mean m averages the unit normals on
+// both sides of an edge, or is the normal of the triangle where the other side is missing.
+[[nodiscard]] static double BendingEnergyClosedForm(
+    ShellStencilConfig const& cfg,
+    ShellFdOptions const& options) {
+  auto const secondFundamentalForm = [&](real dispScale) {
+    auto const x = [&](int n) { return cfg.refPositions[n] + dispScale * cfg.displacements[n]; };
+    Real3 const e0 = x(1) - x(0);
+    Real3 const e1 = x(2) - x(0);
+    Real3 const normal = Normalize(Cross(e0, e1));
+    NdArray<Real3, 3> n{};
+    for (int i = 0; i < 3; ++i) {
+      Real3 const hinge = x((i + 2) % 3) - x((i + 1) % 3);
+      Real3 const other = (cfg.globalNodeIndices[i + 3] == kSentinelIndex)
+          ? normal
+          : Normalize(Cross(x(i + 3) - x((i + 1) % 3), hinge));
+      Real3 const mean = 0.5_r * (normal + other);
+      n[i] = mean / NormSqr(mean);
+    }
+    return SymMatrix2x2(
+        2_r * Dot(n[1] - n[0], e0), -2_r * Dot(n[0], e1), 2_r * Dot(n[2] - n[0], e1));
+  };
+  Real3 const E0 = cfg.refPositions[1] - cfg.refPositions[0];
+  Real3 const E1 = cfg.refPositions[2] - cfg.refPositions[0];
+  Matrix2x2r const A = SymMatrix2x2(Dot(E0, E0), Dot(E0, E1), Dot(E1, E1));
+  Matrix2x2r const AInv = Invert(A);
+  Matrix2x2r const B = secondFundamentalForm(0_r);
+  auto const strain = [&](real dispScale) {
+    return Dot(AInv, B - secondFundamentalForm(dispScale));
+  };
+  // Stiffness damping scales the stiffness by 1 + factor and modifies the strain.
+  real const factor = options.stiffnessDampingFactor;
+  Matrix2x2r const s =
+      strain(1_r) - (factor / (1_r + factor)) * strain(options.stageStartDispScale);
+  return 0.5_r * Sqrt(Det(A)) * (1_r + factor) *
+      (0.5_r * options.bendingAlpha * Sqr(Trace(s)) +
+       0.5_r * options.bendingBeta * Trace(Dot(s, s)));
+}
+
+// Each lane has a different configuration.
+TEST(ShellWork, BendingMatchesClosedForm) {
+  ShellFdOptions options;
+  options.membraneLambda = 0_r;
+  options.membraneMu = 0_r;
+  options.stageStartDispScale = 0.5_r;
+  auto const configs = MakeShellWorkFdConfigs();
+  for (real const dampingFactor : {0_r, 3_r}) {
+    options.stiffnessDampingFactor = dampingFactor;
+    RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+      for (int first = 0; first < isize(configs); first += kBS) {
+        std::array<ShellStencilConfig const*, kBS> batch{};
+        for (int b = 0; b < kBS; ++b) {
+          batch[b] = &configs[(first + b) % isize(configs)];
+        }
+        auto const out = RunShell(
+            ShellHarness<kBS>(batch, options),
+            {.energy = true, .residual = false, .dresidual = false});
+        for (int b = 0; b < kBS; ++b) {
+          ExpectNearEnergy(BendingEnergyClosedForm(*batch[b], options), out.energy[b]);
+        }
+      }
+    });
+  }
+}
+
+// Two square triangles folded by 60° and stretched by 5% across the fold. They were folded by 25°
+// at the start of the stage. Finite differences check the bending tangent only at rest, but a
+// single curved hinge also gives it away from there: the tangent K follows from the energy E and
+// the residual r, 2 E K = r rᵀ. All of them scale with the size of the triangles.
+TEST(ShellWork, BendingOfFoldAtSmallSizes) {
+  constexpr int kN = kBendingStencilDofs;
+  constexpr real kTol = 200_r * std::numeric_limits<real>::epsilon();
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    auto const evaluate = [&](real size, real dampingFactor) {
+      auto const positions = [&](real angle, real stretch) {
+        real const height = stretch * size;
+        NdArray<Real3, kBendingStencilNodes> x{};
+        x[1] = {size, 0_r, 0_r};
+        x[2] = {0_r, height, 0_r};
+        x[5] = {size, -height * Cos(angle), height * Sin(angle)};
+        return x;
+      };
+      auto const reference = positions(0_r, 1_r);
+      ShellStencilConfig const cfg{
+          reference,
+          positions(kPI / 3_r, 1.05_r) - reference,
+          {0, 1, 2, kSentinelIndex, kSentinelIndex, 5}};
+      ShellFdOptions options;
+      options.membraneLambda = 0_r;
+      options.membraneMu = 0_r;
+      options.stiffnessDampingFactor = dampingFactor;
+      ShellHarness<kBS> harness(BroadcastConfig<kBS>(cfg), options);
+      harness.stageStartDisp =
+          BroadcastNodeValues<kBS>(positions(25_r * kRadiansPerDegree, 1_r) - reference);
+      // ShellWork adds to its outputs, so a second call doubles them.
+      ShellOutputs<kBS> out;
+      harness.Run(harness.baseDisp, &out.energy, &out.res, &out.dres, /*projectPsd*/ false);
+      double const singleEnergy = out.energy[0];
+      harness.Run(harness.baseDisp, &out.energy, &out.res, &out.dres, /*projectPsd*/ false);
+      EXPECT_EQ(2.0 * singleEnergy, out.energy[0]);
+      return std::tuple{
+          static_cast<real>(0.5 * out.energy[0]),
+          0.5_r * GetLane(out.res, 0),
+          0.5_r * GetLane(out.dres, 0)};
+    };
+    for (real const dampingFactor : {0_r, 3_r}) {
+      auto const [energy, residual, tangent] = evaluate(1_r, dampingFactor);
+      NdArray<real, kN * kN> residualOuter MOCHI_NO_INIT;
+      for (int i = 0; i < kN * kN; ++i) {
+        residualOuter[i] = residual[i / kN] * residual[i % kN];
+      }
+      ExpectNearL2(residualOuter, (2_r * energy) * tangent, kTol);
+      for (real const size : {1e-3_r, 1e-2_r}) {
+        auto const [smallEnergy, smallResidual, smallTangent] = evaluate(size, dampingFactor);
+        EXPECT_NEAR(1_r, smallEnergy / energy, kTol);
+        ExpectNearL2(residual, size * smallResidual, kTol);
+        ExpectNearL2(tangent, Sqr(size) * smallTangent, kTol);
+      }
+    }
+  });
 }
 
 // The bending energy depends only on the stencil's shape. The translation keeps reference positions
@@ -1785,6 +1353,19 @@ TEST(ShellWork, ResidualDResidualFdAtRest) {
   VerifyShellFdMixedLanes(options);
 }
 
+TEST(ShellWork, ResidualDResidualFdAtRestBendingOnly) {
+  ShellFdOptions options;
+  options.checkEnergyResidual = false;
+  options.membraneLambda = 0_r;
+  options.membraneMu = 0_r;
+  options.dispScale = 0_r;
+  for (real const dampingFactor : {0_r, 3_r}) {
+    options.stiffnessDampingFactor = dampingFactor;
+    VerifyShellFdCanonicalConfigs(options);
+    VerifyShellFdMixedLanes(options);
+  }
+}
+
 TEST(ShellWork, ResidualDResidualFdMembraneOnly) {
   ShellFdOptions options;
   options.checkEnergyResidual = false;
@@ -1803,11 +1384,50 @@ TEST(ShellWork, PsdProjection) {
   VerifyShellFdMixedLanes(options);
 }
 
+// The projected tangent stays PSD for a triangle with an aspect ratio of 100, whichever node comes
+// first.
+TEST(ShellWork, PsdProjectionOfNeedle) {
+  ShellFdOptions options;
+  options.checkEnergyResidual = false;
+  options.checkResidualDResidual = false;
+  options.checkPsdProjection = true;
+  Real3 constexpr kNodes[] = {{0_r, 0_r, 0_r}, {1_r, 0_r, 0_r}, {1.01_r, 0.01_r, 0_r}};
+  for (int first = 0; first < kTriangleNodes; ++first) {
+    ShellStencilConfig cfg = MakeBoundaryAllMissing();
+    for (int n = 0; n < kTriangleNodes; ++n) {
+      Real3 const& X = kNodes[(first + n) % kTriangleNodes];
+      cfg.refPositions[n] = X;
+      cfg.displacements[n] = {
+          0.1_r * X[0] + 0.3_r * X[1], 0.05_r * X[0] - 0.1_r * X[1], 0.2_r * X[0]};
+    }
+    RunSupportedFemShellRodBatchSizes(
+        [&]<int kBS>() { VerifyShellFdBroadcast<kBS>(cfg, options); });
+  }
+}
+
 TEST(ShellWork, RestState) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
     VerifyShellRest<kBS>(MakeInteriorConfig());
     VerifyShellRest<kBS>(MakeEquilateralConfig());
     VerifyShellRest<kBS>(MakeBoundaryNode3Missing());
+  });
+}
+
+// A neighbor that collapsed onto the hinge has no normal, so it doesn't bend the hinge. The large
+// triangle must not make the products with its zero normal overflow.
+TEST(ShellWork, CollapsedNeighborCausesNoForces) {
+  auto cfg = MakeInteriorConfig();
+  cfg.refPositions *= 4_r;
+  cfg.displacements = {};
+  cfg.displacements[5] = cfg.refPositions[0] - cfg.refPositions[5];
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    ShellHarness<kBS> const harness(BroadcastConfig<kBS>(cfg), ShellFdOptions{});
+    auto const out = RunShell(harness, {.energy = true, .residual = true, .dresidual = true});
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_EQ(0.0, out.energy[b]);
+      EXPECT_EQ((NdArray<real, kBendingStencilDofs>{}), GetLane(out.res, b));
+      EXPECT_TRUE(IsFinite(Norm(GetLane(out.dres, b))));
+    }
   });
 }
 
@@ -1884,10 +1504,6 @@ TEST(ShellWork, EnergyResidualFdWithStiffnessDampingBendingOnly) {
   options.stageStartDispScale = 0.5_r;
   VerifyShellFdCanonicalConfigs(options);
 }
-
-// NOTE: Bending-only DRes with stiffness damping is not tested separately because the
-// approximate bending tangent (which omits geometric stiffness) has larger error when damping
-// amplifies the stress. This is tested indirectly through the combined membrane+bending DRes test.
 
 // ---------------------------------------------------------------------------
 // Membrane collapse barrier k·⟨tr(C⁻¹) − 2⟩³
@@ -2167,6 +1783,23 @@ TEST(ShellWork, CollapseBarrierNearCollapse) {
   });
 }
 
+// The edges of a triangle that is almost collapsed onto a line are almost parallel, so their
+// contributions to the stiffness nearly cancel. It has to stay PSD.
+TEST(ShellWork, CollapseBarrierPsdNearCollapse) {
+  auto cfg = MakeInteriorConfig();
+  Real3 const direction{0.6_r, -0.8_r, 0_r};
+  for (int n = 0; n < kBendingStencilNodes; ++n) {
+    cfg.displacements[n] = (1e-3_r - 1_r) * Dot(direction, cfg.refPositions[n]) * direction;
+  }
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    auto const barrier = CollapseBarrierContribution<kBS>(BroadcastConfig<kBS>(cfg));
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_GT(barrier.energy[b], 0.0);
+      ExpectSymmetricPsd(GetLane(barrier.dres, b));
+    }
+  });
+}
+
 TEST(ShellWork, CollapseBarrierIndependentOfStiffnessDamping) {
   ExpectMembraneTermIndependentOfStiffnessDamping(
       &ShellFdOptions::membraneCollapseBarrierStiffness,
@@ -2399,21 +2032,73 @@ TEST(ShellWork, StrainStiffeningDResidualPsd) {
 // Shell plasticity
 // ---------------------------------------------------------------------------
 
-// Scalar oracle in one mode: with A = I, α = 0 and β = 1, the elastic bending energy is ½ K:K, so
-// κ = diag(k, 0) has unit stiffness and |K|_𝔻 = |k − κₚ|. With W_y = ½, the initial yield radius is
-// 1. From κₚ = 0, loading to k = 1.5 flows by Δγ = 0.5/(1 + H); unloading to k = 0 is elastic;
-// reverse loading to k = -1.5 yields again only beyond the hardened radius 1 + H·κ̄ₚ. Without
-// hardening, W = ½(r − Δγ)² + Δγ is 1.5 at r = 2, Δγ = 1. With φ = ½ (H = 1), the reverse load
-// reaches the hardened radius 1.25 at k = -1, flows by Δγ = 0.25 back to κₚ = 0, and its moment
-// -1.5 exceeds that of the forward load.
+namespace {
+// Stiffness of the plasticity tests.
+struct TestStiffness {
+  Matrix3x3r K;
+
+  template <class V>
+  NdArray<V, 3> operator*(NdArray<V, 3> const& z) const {
+    NdArray<V, 3> out{};
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        out[i] += V{K[i][j]} * z[j];
+      }
+    }
+    return out;
+  }
+
+  template <class V>
+  V NormSqr(NdArray<V, 3> const& z) const {
+    return Dot(z, *this * z);
+  }
+};
+
+// Energy, resultant and tangent of a mode.
+template <int kBS>
+struct LocalResponse {
+  BatchReal<kBS> energy;
+  BatchReal3<kBS> resultant;
+  BatchReal3x3<kBS> tangent;
+};
+} // namespace
+
+template <int kBS>
+[[nodiscard]] static LocalResponse<kBS> ComputeLocalResponse(
+    BatchReal3<kBS> const& strain,
+    TestStiffness const& stiffness,
+    BatchShellPlasticity<kBS> const* plasticity,
+    BatchReal3<kBS> const* stageStartStrain = nullptr,
+    real dampingFactor = 0_r) {
+  using V = BatchReal<kBS>;
+  auto const response = ComputeModeResponse<kBS, 3>(
+      strain, stageStartStrain, dampingFactor, stiffness, plasticity, /*evalEnergy*/ true);
+  auto const n = stiffness * response.direction;
+  LocalResponse<kBS> out{
+      .energy = response.energy, .resultant = stiffness * response.elasticStrain, .tangent = {}};
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      V const k{stiffness.K[i][j]};
+      out.tangent[i][j] = response.isotropic * k + response.radial * (k - n[i] * n[j]);
+    }
+  }
+  return out;
+}
+
+// Scalar oracle in one mode with a unit stiffness. With W_y = ½, the initial yield radius is 1.
+// From pₙ = 0, loading to k = 1.5 flows by d = 0.5/(1 + H); unloading to k = 0 is elastic; reverse
+// loading to k = -1.5 yields again only beyond the hardened radius 1 + H·a. Without hardening,
+// W = ½(r − d)² + d is 1.5 at r = 2, d = 1. With φ = ½ (H = 1), the reverse load reaches the
+// hardened radius 1.25 at k = -1, flows by d = 0.25 back to p = 0, and its moment -1.5 exceeds that
+// of the forward load.
 TEST(ShellPlasticResponse, ScalarOracle) {
   using V = BatchReal<1>;
-  BatchReal2x2<1> const identity = SymMatrix2x2(V{1_r}, V{0_r}, V{1_r});
+  TestStiffness const identity{Eye<3, real>()};
   real const kTol = 1e-5_r;
   struct Step {
     real k;
     real moment;
-    real plasticCurvatureStrain;
+    real plasticStrain;
     double energy;
   };
   struct Case {
@@ -2431,48 +2116,44 @@ TEST(ShellPlasticResponse, ScalarOracle) {
              {-1.5_r, -1.5_r, 0_r, 1.46875}}}},
   };
   for (auto const& [phi, steps] : cases) {
-    SCOPED_TRACE(phi);
-    real kappaP = 0_r;
-    real accumulated = 0_r;
+    auto plasticity = BroadcastPlasticity<1>(0.5_r, phi, {});
     for (auto const& step : steps) {
-      SCOPED_TRACE(step.k);
-      auto const plasticity =
-          BroadcastPlasticity<1>(0.5_r, phi, Real3{kappaP, 0_r, 0_r}, accumulated);
-      auto const kappa = SymMatrix2x2(V{step.k}, V{0_r}, V{0_r});
-      auto const response = ShellPlasticResponse<1>(
-          kappa, identity, V{0_r}, V{0.5_r}, plasticity, /*evalTangent*/ false);
-      auto const trial = ComputeShellPlasticTrial<1>(kappa, identity, V{0_r}, V{0.5_r}, plasticity);
-      kappaP += trial.flowFraction[0] * trial.trialStrain[0][0][0];
-      accumulated += trial.increment[0];
-      EXPECT_NEAR(step.moment, response.stress[0][0][0], kTol);
-      EXPECT_NEAR(0_r, response.stress[1][1][0], kTol);
+      BatchReal3<1> const strain{V{step.k}, V{0_r}, V{0_r}};
+      auto const response = ComputeLocalResponse<1>(strain, identity, &plasticity);
+      plasticity = ReturnPlasticState<1, 3>(strain, identity, plasticity);
+      EXPECT_NEAR(step.moment, response.resultant[0][0], kTol);
+      EXPECT_NEAR(0_r, response.resultant[2][0], kTol);
       EXPECT_NEAR(step.energy, response.energy[0], kTol);
-      EXPECT_NEAR(step.plasticCurvatureStrain, kappaP, kTol);
+      EXPECT_NEAR(step.plasticStrain, plasticity.plasticStrain[0][0], kTol);
     }
   }
 }
 
-// Trial elastic curvature strains K = t·d from a sheared, hardened plastic state, on both sides of
-// the yield surface |t| = 1, away from it, with and without hardening. A non-orthonormal reference
-// metric and a negative α exercise the metric contractions.
+// Trial elastic strains q = t·d from a hardened plastic state, on both sides of the yield surface
+// |t| = 1, away from it, with and without hardening. The stiffness couples the strains.
 static constexpr real kPlasticTrialScales[] = {0.3_r, 0.9_r, -0.7_r, 1.2_r, 3_r, -2_r};
 static constexpr int kNumPlasticTrialScales = isize(kPlasticTrialScales);
-static constexpr Real3 kPlasticCurvatureStrain{0.1_r, -0.3_r, 0.2_r};
-static constexpr real kPlasticAlpha = -0.2_r;
-static constexpr real kPlasticBeta = 1_r;
+static constexpr Real3 kPlasticCurvatureStrain{-0.3_r, 0.4_r, 0.5_r};
+static constexpr TestStiffness kPlasticStiffness{
+    {Real3{2_r, 0.5_r, -0.3_r}, Real3{0.5_r, 1_r, 0.2_r}, Real3{-0.3_r, 0.2_r, 1.5_r}}};
 static constexpr real kPostYieldStiffnessFractions[] = {0_r, 0.3_r};
 
 TEST(ShellPlasticity, GatherZeroPadsPartialBatch) {
   std::array const strains = {Real3{1_r, 2_r, 3_r}, Real3{4_r, 5_r, 6_r}};
   std::array const accumulated = {7_r, 8_r};
-  NdArray<int, 3> const indices{1, 0, 1};
-  auto const batch = GatherShellPlasticity<3>(
-      0.5_r, 0.3_r, MakeConstSpan(strains), MakeConstSpan(accumulated), indices);
-  for (int b = 0; b < BatchReal<3>::kSize; ++b) {
-    bool const active = b < isize(indices);
-    EXPECT_EQ(active ? strains[indices[b]] : Real3{}, GetLane(batch.plasticStrain, b));
-    EXPECT_EQ(active ? accumulated[indices[b]] : 0_r, batch.accumulatedPlasticStrain[b]);
-  }
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<int, kBS> indices;
+    for (int b = 0; b < kBS; ++b) {
+      indices[b] = (b + 1) % 2;
+    }
+    auto const batch = GatherPlasticity<kBS, 3>(
+        0.5_r, 0.3_r, Flatten(MakeConstSpan(strains)), MakeConstSpan(accumulated), indices);
+    for (int b = 0; b < BatchReal<kBS>::kSize; ++b) {
+      bool const active = b < kBS;
+      EXPECT_EQ(active ? strains[indices[b]] : Real3{}, GetLane(batch.plasticStrain, b));
+      EXPECT_EQ(active ? accumulated[indices[b]] : 0_r, batch.accumulatedPlasticStrain[b]);
+    }
+  });
 }
 
 // The scalar oracle's unit-stiffness mode, just beyond the initial yield radius of one.
@@ -2480,18 +2161,15 @@ TEST(ShellPlasticResponse, YieldLimits) {
   using V = BatchReal<1>;
   real constexpr kStrain = 1_r + 2e-4_r;
   real constexpr kTol = 32_r * std::numeric_limits<real>::epsilon();
-  auto const strain = SymMatrix2x2(V{kStrain}, V{0_r}, V{0_r});
-  auto const identity = SymMatrix2x2(V{1_r}, V{0_r}, V{1_r});
+  BatchReal3<1> const strain{V{kStrain}, V{0_r}, V{0_r}};
+  TestStiffness const identity{Eye<3, real>()};
   for (real const phi : kPostYieldStiffnessFractions) {
-    SCOPED_TRACE(phi);
     auto const response = [&](real yieldEnergy) {
-      return ShellPlasticResponse<1>(
-          strain, identity, V{0_r}, V{0.5_r}, BroadcastPlasticity<1>(yieldEnergy, phi, {}), true);
+      auto const plasticity = BroadcastPlasticity<1>(yieldEnergy, phi, {});
+      return ComputeLocalResponse<1>(strain, identity, &plasticity);
     };
-    auto const elastic = response(std::numeric_limits<real>::max());
-    EXPECT_NEAR(0.5_r * Sqr(kStrain), elastic.energy[0], kTol);
-    auto const yielded = response(0.5_r);
-    EXPECT_NEAR(phi, yielded.tangent[0][0], kTol);
+    EXPECT_NEAR(0.5_r * Sqr(kStrain), response(std::numeric_limits<real>::max()).energy[0], kTol);
+    EXPECT_NEAR(phi, response(0.5_r).tangent[0][0][0], kTol);
   }
 }
 
@@ -2515,25 +2193,20 @@ static double MinimizeIncrementalPotential(double r, double R, double H) {
 }
 
 template <int kBS>
-static void VerifyShellPlasticResponse(int scaleOffset, real postYieldStiffnessFraction) {
+static void VerifyPlasticResponse(int scaleOffset, real postYieldStiffnessFraction) {
   using V = BatchReal<kBS>;
-  using V2x2 = BatchReal2x2<kBS>;
+  using V3 = BatchReal3<kBS>;
   real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
   real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 2e-3_r;
-  V2x2 const AInv = SymMatrix2x2(V{2_r}, V{-0.5_r}, V{1.5_r});
-  V const alpha{kPlasticAlpha};
-  V const mu{0.5_r * kPlasticBeta};
-  V2x2 const kappaP = SymMatrix2x2(
-      V{kPlasticCurvatureStrain[0]}, V{kPlasticCurvatureStrain[1]}, V{kPlasticCurvatureStrain[2]});
-  V2x2 const direction = SymMatrix2x2(V{0.4_r}, V{0.25_r}, V{-0.3_r});
+  real constexpr kDampingFactor = 3_r;
+  TestStiffness const& stiffness = kPlasticStiffness;
+  Real3 constexpr kDirection{0.4_r, 0.25_r, -0.3_r};
   real const phi = postYieldStiffnessFraction;
-  real const H = PlasticHardeningModulus(phi);
+  real const H = plasticity::HardeningModulus(phi);
 
-  // The committed yield radius Rₙ = √(2W_y) + H·κ̄ₚ,ₙ is the norm of the direction, half of it from
+  // The committed yield radius Rₙ = √(2W_y) + H·aₙ is the norm of the direction, half of it from
   // hardening.
-  real const radius = ComputeShellPlasticTrial<kBS>(
-                          direction, AInv, alpha, mu, BroadcastPlasticity<kBS>(1_r, phi, {}))
-                          .norm[0];
+  real const radius = Sqrt(stiffness.NormSqr(kDirection));
   real const accumulated = 0.5_r * radius;
   real const yieldEnergy = 0.5_r * Sqr(radius - H * accumulated);
   auto const plasticity =
@@ -2543,77 +2216,92 @@ static void VerifyShellPlasticResponse(int scaleOffset, real postYieldStiffnessF
     staging[b] = kPlasticTrialScales[(b + scaleOffset) % kNumPlasticTrialScales];
   }
   V const t = Load<V>(staging);
-  V2x2 const kappa = kappaP + t * direction;
+  V3 direction;
+  for (int c = 0; c < 3; ++c) {
+    direction[c] = V{kDirection[c]};
+  }
+  V3 const strain = plasticity.plasticStrain + t * direction;
 
-  auto const response = [&](V2x2 const& k) {
-    return ShellPlasticResponse<kBS>(k, AInv, alpha, mu, plasticity, /*evalTangent*/ true);
+  auto const response = [&](V3 const& z) {
+    return ComputeLocalResponse<kBS>(z, stiffness, &plasticity);
   };
-  auto const base = response(kappa);
-  auto const trial = ComputeShellPlasticTrial<kBS>(kappa, AInv, alpha, mu, plasticity);
-  V2x2 const nextKappaP = kappaP + trial.flowFraction * (kappa - kappaP);
-  BatchShellPlasticity<kBS> returnedPlasticity = plasticity;
-  returnedPlasticity.plasticStrain = Sym2x2Components(nextKappaP);
-  returnedPlasticity.accumulatedPlasticStrain =
-      plasticity.accumulatedPlasticStrain + trial.increment;
-  auto const returned = ComputeShellPlasticTrial<kBS>(kappa, AInv, alpha, mu, returnedPlasticity);
-
-  // Moment, tangent applied to each unit direction (whose raw shear coordinate is doubled), and
-  // energy at kappa ± ε·unit.
-  std::array<V2x2, 3> const units{
-      SymMatrix2x2(V{1_r}, V{0_r}, V{0_r}),
-      SymMatrix2x2(V{0_r}, V{0.5_r}, V{0_r}),
-      SymMatrix2x2(V{0_r}, V{0_r}, V{1_r})};
+  auto const base = response(strain);
+  auto const returned = ReturnPlasticState<kBS, 3>(strain, stiffness, plasticity);
+  auto const flow = returned.plasticStrain - plasticity.plasticStrain;
+  V const work = Dot(base.resultant, flow);
+  V const returnedNorm = Sqrt(stiffness.NormSqr(strain - returned.plasticStrain));
   for (int b = 0; b < kBS; ++b) {
-    real const tb = t[b];
-    bool const yielded = Abs(tb) > 1_r;
-    SCOPED_TRACE(tb);
-    double const expectedEnergy = MinimizeIncrementalPotential(Abs(tb) * radius, radius, H);
+    real const trialNorm = Abs(t[b]) * radius;
+    double const expectedEnergy = MinimizeIncrementalPotential(trialNorm, radius, H);
     EXPECT_NEAR(expectedEnergy, base.energy[b], kTol * Max(expectedEnergy, double{Sqr(radius)}));
 
     // The return reaches the hardened yield surface, or stays within it, and dissipates.
-    EXPECT_NEAR(yielded ? returned.yieldRadius[b] : trial.norm[b], returned.norm[b], kTol * radius);
-    EXPECT_GE(Colon(base.stress, nextKappaP - kappaP)[b], 0_r);
-    EXPECT_GE(returned.yieldRadius[b], trial.yieldRadius[b]);
+    real const returnedRadius = Sqrt(2_r * yieldEnergy) + H * returned.accumulatedPlasticStrain[b];
+    EXPECT_NEAR(Abs(t[b]) > 1_r ? returnedRadius : trialNorm, returnedNorm[b], kTol * radius);
+    EXPECT_GE(work[b], 0_r);
+    EXPECT_GE(returned.accumulatedPlasticStrain[b], accumulated);
   }
 
-  for (auto const& unit : units) {
-    auto const plus = response(kappa + V{kEps} * unit);
-    auto const minus = response(kappa - V{kEps} * unit);
-    auto const momentFd = V{0.5_r / kEps} * (plus.stress - minus.stress);
-    auto const applied =
-        ToMatrix(fem::details::ApplySym2x2Tangent<kBS>(base.tangent, Sym2x2Components(unit)));
-    V const directional = Colon(base.stress, unit);
+  // Resultant and tangent, against finite differences of the energy and the resultant.
+  for (int c = 0; c < 3; ++c) {
+    V3 plus = strain;
+    V3 minus = strain;
+    plus[c] += V{kEps};
+    minus[c] -= V{kEps};
+    auto const responsePlus = response(plus);
+    auto const responseMinus = response(minus);
     for (int b = 0; b < kBS; ++b) {
-      real const energyFd =
-          static_cast<real>((plus.energy[b] - minus.energy[b]) / (2.0 * static_cast<double>(kEps)));
-      EXPECT_NEAR_TOL(energyFd, directional[b], kTol * Max(Abs(energyFd), 1_r));
+      real const energyFd = (responsePlus.energy[b] - responseMinus.energy[b]) / (2_r * kEps);
+      EXPECT_NEAR_TOL(energyFd, base.resultant[c][b], kTol * Max(Abs(energyFd), 1_r));
+      for (int i = 0; i < 3; ++i) {
+        real const resultantFd =
+            (responsePlus.resultant[i][b] - responseMinus.resultant[i][b]) / (2_r * kEps);
+        EXPECT_NEAR_TOL(resultantFd, base.tangent[i][c][b], kTol * Max(Abs(resultantFd), 1_r));
+      }
     }
-    ExpectNear2x2Lanes<kBS>(momentFd, applied, kTol, kTol);
   }
 
   // At the returned state, whose trial norm is on the hardened yield surface up to rounding, the
   // tangent is elastic, to predict the elastic unloading that follows.
-  auto const atReturned =
-      ShellPlasticResponse<kBS>(kappa, AInv, alpha, mu, returnedPlasticity, /*evalTangent*/ true);
-  auto const elasticTangent = D2PsiSVKSym2x2<kBS>(AInv, alpha, mu);
+  auto const atReturned = ComputeLocalResponse<kBS>(strain, stiffness, &returned);
   for (int b = 0; b < kBS; ++b) {
-    ExpectNearL2(GetLane(elasticTangent, b), GetLane(atReturned.tangent, b), kTol);
+    for (int i = 0; i < 3; ++i) {
+      ExpectNearL2(stiffness.K[i], GetLane(atReturned.tangent[i], b), kTol);
+    }
   }
 
-  // The tangent is symmetric PSD, with the fraction φ of the elastic stiffness along continued
-  // radial loading.
-  auto const quadraticForm = [&](V2x2 const& x) {
-    BatchSymMatrix2x2<kBS> const xSym = Sym2x2Components(x);
-    return ColonSym2x2(xSym, fem::details::ApplySym2x2Tangent<kBS>(base.tangent, xSym));
-  };
-  V const radial = quadraticForm(kappa - kappaP);
-  V const transverse = quadraticForm(SymMatrix2x2(V{-0.2_r}, V{0.7_r}, V{0.1_r}));
+  // The tangent is PSD, with the fraction φ of the elastic stiffness along continued radial
+  // loading.
+  auto const quadraticForm = [&](V3 const& x) { return Dot(x, DotMatVec(base.tangent, x)); };
+  V const radial = quadraticForm(strain - plasticity.plasticStrain);
+  V const transverse = quadraticForm(V3{V{-0.2_r}, V{0.7_r}, V{0.1_r}});
   for (int b = 0; b < kBS; ++b) {
     EXPECT_GE(transverse[b], 0_r);
-    if (Abs(t[b]) > 1_r) {
-      EXPECT_NEAR(phi * Sqr(trial.norm[b]), radial[b], kTol * Sqr(radius * t[b]));
-    } else {
-      EXPECT_NEAR(Sqr(trial.norm[b]), radial[b], kTol * Sqr(radius));
+    EXPECT_NEAR(
+        (Abs(t[b]) > 1_r ? phi : 1_r) * Sqr(radius * t[b]),
+        radial[b],
+        kTol * Sqr(radius) * Max(Sqr(t[b]), 1_r));
+  }
+
+  // Stiffness damping acts on the elastic strain. With M₀ the resultant at the stage start,
+  // returned from the same committed state, it adds f·(M − M₀) to the resultant.
+  V3 const stageStartStrain = plasticity.plasticStrain - V{0.6_r} * t * direction;
+  auto const stageStart = response(stageStartStrain);
+  auto const damped =
+      ComputeLocalResponse<kBS>(strain, stiffness, &plasticity, &stageStartStrain, kDampingFactor);
+  auto const expectedResultant =
+      base.resultant + V{kDampingFactor} * (base.resultant - stageStart.resultant);
+  V const expectedEnergy = base.energy +
+      V{kDampingFactor} *
+          (base.energy - stageStart.energy - Dot(stageStart.resultant, strain - stageStartStrain));
+  for (int b = 0; b < kBS; ++b) {
+    ExpectNearL2(GetLane(expectedResultant, b), GetLane(damped.resultant, b), kTol);
+    EXPECT_NEAR(expectedEnergy[b], damped.energy[b], kTol * expectedEnergy[b]);
+    for (int i = 0; i < 3; ++i) {
+      ExpectNearL2(
+          (1_r + kDampingFactor) * GetLane(base.tangent[i], b),
+          GetLane(damped.tangent[i], b),
+          kTol);
     }
   }
 }
@@ -2621,9 +2309,8 @@ static void VerifyShellPlasticResponse(int scaleOffset, real postYieldStiffnessF
 TEST(ShellPlasticResponse, Fd) {
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
     for (real const phi : kPostYieldStiffnessFractions) {
-      SCOPED_TRACE(phi);
       for (int offset = 0; offset < kNumPlasticTrialScales; ++offset) {
-        VerifyShellPlasticResponse<kBS>(offset, phi);
+        VerifyPlasticResponse<kBS>(offset, phi);
       }
     }
   });
@@ -2652,7 +2339,7 @@ static constexpr real kSmallBendingYieldEnergy = 1e-4_r;
 // Finite differences resolve the energy of a stiffness-damped plastic mode only in double
 // precision. While it yields, its elastic strain changes little over the stage, so damping
 // multiplies the truncation error by 1 + factor but hardly the force.
-// ShellPlasticity.DampedPullback checks the damped force and tangent without finite differences, in
+// ShellPlasticResponse.Fd checks the damped resultant and tangent without finite differences, in
 // both precisions.
 static constexpr bool CanDifferentiateEnergy(real dampingFactor) {
   return MOCHI_USE_DOUBLE_PRECISION || dampingFactor == 0_r;
@@ -2681,31 +2368,39 @@ TEST(ShellPlasticity, BendingEnergyResidualFd) {
 // the elastic residual, so its radial correction is a rank-one update in nodal coordinates.
 TEST(ShellPlasticity, YieldedBendingMaterialTangent) {
   constexpr int kN = kBendingStencilDofs;
-  real constexpr kArea = 0.5_r * kSqrt3Over2;
   OutputConfig constexpr kAll{.energy = true, .residual = true, .dresidual = true};
-  auto const cfg = MakeEquilateralConfig();
   ShellFdOptions options;
   options.membraneLambda = 0_r;
   options.membraneMu = 0_r;
-  ShellHarness<1> h(BroadcastConfig<1>(cfg), options);
-  auto const elastic = RunShell(h, kAll);
-  real const r2 = 2_r * static_cast<real>(elastic.energy[0]) / kArea;
-  ASSERT_GT(r2, 2_r * kSmallBendingYieldEnergy);
-  real const radiusOverNorm = Sqrt(2_r * kSmallBendingYieldEnergy / r2);
-  auto const force = GetLane(elastic.res, 0);
-  for (real const phi : kPostYieldStiffnessFractions) {
-    SCOPED_TRACE(phi);
-    h.bendingPlasticity = BroadcastPlasticity<1>(kSmallBendingYieldEnergy, phi, {});
-    auto const yielded = RunShell(h, kAll);
-    real const radial = (1_r - phi) * radiusOverNorm;
-    auto expected = (phi + radial) * GetLane(elastic.dres, 0);
-    real const correction = radial / (kArea * r2);
-    for (int i = 0; i < kN; ++i) {
-      for (int j = 0; j < kN; ++j) {
-        expected[i * kN + j] -= correction * force[i] * force[j];
+  for (auto const& cfg : MakeHelperConfigs()) {
+    auto const& X = cfg.refPositions;
+    real const area = 0.5_r * Norm(Cross(X[1] - X[0], X[2] - X[0]));
+    ShellHarness<1> h(BroadcastConfig<1>(cfg), options);
+    auto const elastic = RunShell(h, kAll);
+    real const energy = static_cast<real>(elastic.energy[0]);
+    ASSERT_GT(energy, 0_r);
+    auto const force = GetLane(elastic.res, 0);
+    // Damping from the current state scales the tangent.
+    h.stageStartDisp = h.baseDisp;
+    for (real const dampingFactor : {0_r, 3_r}) {
+      h.fdOptions.stiffnessDampingFactor = dampingFactor;
+      for (real const phi : kPostYieldStiffnessFractions) {
+        // Yields at 1/√2 of the elastic strain.
+        h.bendingPlasticity = BroadcastPlasticity<1>(0.5_r * energy / area, phi, {});
+        auto const yielded = RunShell(h, kAll);
+        real const radial = (1_r - phi) / kSqrt2;
+        auto expected = (phi + radial) * GetLane(elastic.dres, 0);
+        real const correction = radial / (2_r * energy);
+        for (int i = 0; i < kN; ++i) {
+          for (int j = 0; j < kN; ++j) {
+            expected[i * kN + j] -= correction * force[i] * force[j];
+          }
+        }
+        expected *= 1_r + dampingFactor;
+        ExpectNearL2(
+            expected, GetLane(yielded.dres, 0), 100_r * std::numeric_limits<real>::epsilon());
       }
     }
-    ExpectNearL2(expected, GetLane(yielded.dres, 0), 100_r * std::numeric_limits<real>::epsilon());
   }
 }
 
@@ -2733,7 +2428,7 @@ static constexpr real kAccumulatedPlasticCurvatureStrain = 3e-3_r;
 
 // Small enough for the membrane of every config to yield, from kPlasticMembraneStrain.
 static constexpr real kSmallMembraneYieldEnergy = 1e-6_r;
-static constexpr Real3 kPlasticMembraneStrain{0.01_r, -0.005_r, 0.02_r};
+static constexpr Real3 kPlasticMembraneStrain{-0.005_r, 0.015_r, 0.025_r};
 // Hardens the membrane by half the yield radius of kSmallMembraneYieldEnergy, times H.
 static real const kAccumulatedPlasticMembraneStrain = 0.5_r * Sqrt(2_r * kSmallMembraneYieldEnergy);
 
@@ -2810,95 +2505,6 @@ TEST(ShellPlasticity, MatchesElasticWithinYieldSurface) {
       });
     }
   }
-}
-
-// Stiffness damping of plastic modes, against the pullback of their local laws. With N₀ the stress
-// at the stage start, returned from the same committed state as the stress N, the damped stress is
-// N + f·(N − N₀) and the material tangent (1 + f)·∂N/∂E. Total-strain damping would instead add
-// f·C:(E − E₀).
-template <int kBS>
-static void VerifyDampedPullback(ShellStencilConfig const& cfg, real postYieldStiffnessFraction) {
-  using V = BatchReal<kBS>;
-  using V2x2 = BatchReal2x2<kBS>;
-  real constexpr kFactor = 3_r;
-  auto options = MakePlasticFdOptions(
-      PlasticModes::Both, /*yieldEnergyScale*/ 1_r, postYieldStiffnessFraction);
-  options.stiffnessDampingFactor = kFactor;
-  options.stageStartDispScale = 0.5_r;
-  ShellHarness<kBS> const h(BroadcastConfig<kBS>(cfg), options);
-  auto const actual = RunShell(h, {.energy = false, .residual = true, .dresidual = true});
-
-  auto const nodes = BroadcastStencilNodes<kBS>(cfg.globalNodeIndices);
-  auto const refPos = BroadcastNodeValues<kBS>(cfg.refPositions);
-  auto const edgesAt = [&](ShellBatchVector<kBS> const& pos) {
-    auto edges = EdgeVectors<kBS>(pos);
-    ExtrapolateStencilEdges<kBS>(nodes, edges);
-    return edges;
-  };
-  auto const refEdges = edgesAt(refPos);
-  auto const edges = edgesAt(refPos + h.baseDisp);
-  V2x2 const A = Metric<kBS>(refEdges);
-  V const detA = Det(A);
-  V2x2 const AInv = Invert(A, detA);
-  V const area = V{0.5_r} * Sqrt(detA);
-  auto const curvatureStrain = [&](ShellBatchVector<kBS> const& disp) {
-    return SecondFundamentalForm<kBS>(refEdges) -
-        SecondFundamentalForm<kBS>(edgesAt(refPos + disp));
-  };
-
-  // Damped stress and material tangent of a mode at the strains of the end and start of the stage.
-  auto const damped = [&](V2x2 const& strain,
-                          V2x2 const& stageStartStrain,
-                          real lambda,
-                          real mu,
-                          BatchShellPlasticity<kBS> const& plasticity) {
-    auto const respond = [&](V2x2 const& E) {
-      return ShellPlasticResponse<kBS>(E, AInv, V{lambda}, V{mu}, plasticity, /*evalTangent*/ true);
-    };
-    auto response = respond(strain);
-    response.stress =
-        response.stress + V{kFactor} * (response.stress - respond(stageStartStrain).stress);
-    response.tangent *= V{1_r + kFactor};
-    return response;
-  };
-  auto const membrane = damped(
-      MembraneStrain<kBS>(refPos, h.baseDisp),
-      MembraneStrain<kBS>(refPos, *h.stageStartDisp),
-      options.membraneLambda,
-      options.membraneMu,
-      *h.membranePlasticity);
-  auto const bending = damped(
-      curvatureStrain(h.baseDisp),
-      curvatureStrain(*h.stageStartDisp),
-      options.bendingAlpha,
-      0.5_r * options.bendingBeta,
-      *h.bendingPlasticity);
-
-  auto const da_dx = DMetricDx<kBS>(edges);
-  auto const db_dx = DSecondFundamentalFormDx<kBS>(DSecondFundamentalFormDEdges<kBS>(edges), nodes);
-  V2x2 const dpsi_da = V{0.5_r} * membrane.stress;
-  ShellOutputs<kBS> expected;
-  AddMembraneResidual<kBS>(da_dx, dpsi_da, area, expected.res);
-  AddBendingResidual<kBS>(db_dx, bending.stress, area, expected.res);
-  AddMembraneDResidual<kBS>(
-      da_dx, dpsi_da, membrane.tangent, AInv, area, /*projectPsd*/ false, expected.dres);
-  AddBendingDResidual<kBS>(db_dx, bending.tangent, area, expected.dres);
-  MirrorNodePairBlocks<kBS>(expected.dres);
-  real constexpr kTol = 100_r * std::numeric_limits<real>::epsilon();
-  ExpectNearVectorLanes<kBS>(expected.res, actual.res, kTol);
-  ExpectNearMatrixLanes<kBS>(expected.dres, actual.dres, kTol);
-}
-
-TEST(ShellPlasticity, DampedPullback) {
-  auto const configs = MakeShellWorkFdConfigs();
-  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
-    for (real const phi : kPostYieldStiffnessFractions) {
-      SCOPED_TRACE(phi);
-      for (auto const& cfg : configs) {
-        VerifyDampedPullback<kBS>(cfg, phi);
-      }
-    }
-  });
 }
 
 // The harness with the plastic state that the step from its committed state reaches at its

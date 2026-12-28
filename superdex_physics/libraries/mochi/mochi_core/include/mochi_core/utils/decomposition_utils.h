@@ -224,14 +224,6 @@ inline void BatchedProjectSymPsd(
     BatchReal3x3<kBatchSize>& A,
     real eps = std::numeric_limits<real>::epsilon());
 
-/// @brief Batched PSD projection of a symmetric 2x2 tensor with respect to a metric.
-template <int kBatchSize>
-[[nodiscard]] inline BatchReal2x2<kBatchSize> BatchedProjectPsdWithMetric(
-    BatchReal2x2<kBatchSize> const& S,
-    BatchReal2x2<kBatchSize> const& M,
-    real epsCholesky = std::numeric_limits<real>::epsilon(),
-    real epsEigenvalue = std::numeric_limits<real>::epsilon());
-
 } // namespace mochi
 
 #include "decomposition_utils_inl.h"
