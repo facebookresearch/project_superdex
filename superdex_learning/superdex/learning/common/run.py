@@ -91,6 +91,10 @@ from superdex.learning.common.evaluation import (
 )
 from superdex.learning.common.hang import call_bounded, dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
+from superdex.learning.common.policy_contract import (
+    PolicyContract,
+    ProvidesPolicyContract,
+)
 from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.records import Window, WindowBuilder
 from superdex.learning.common.timings import close_left_open, shared, Span, trace_stem
@@ -1481,7 +1485,8 @@ class Runner:
         """A checkpoint: the algorithm's state (RSL-RL's layout for PPO) with ``iter`` and
         ``infos``, whose env state carries the common step counter and the curriculum as
         mjlab's RSL-RL runner does, plus the training episode IDs used so far per rank
-        (`episode_offset`: global high-water in stable mode) and the recipe's state. Beside it go its env state
+        (`episode_offset`: global high-water in stable mode), the recipe's state and, for a
+        `ProvidesPolicyContract` algorithm, its ``policy_contract``. Beside it go its env state
         as JSON (``.json``), the deterministic policy (``.superdex_policy``) and, for an algorithm
         that keeps its replay apart, the replay (``checkpoints.REPLAY``). Each file is replaced
         atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint. Pass a
@@ -1507,13 +1512,15 @@ class Runner:
             self._curriculum_tracker.state_dict(),
         )
         offset = self.allocated_episodes if episode_offset is None else episode_offset
-        infos = {
+        infos: dict[str, Any] = {
             "env_state": env_state,
             "episode_offset": offset,
             "logical_training_streams": self.cfg.logical_training_streams,
             "env_steps": self.env_steps,
             "recipe": recipe_state,
         }
+        if isinstance(self.algorithm, ProvidesPolicyContract):
+            infos["policy_contract"] = self.algorithm.policy_contract().to_dict()
         stem = os.path.splitext(path)[0]
         if isinstance(self.algorithm, KeepsReplay):
             replay = os.path.join(os.path.dirname(path), REPLAY)
@@ -1536,6 +1543,15 @@ class Runner:
         torch.save(state, f"{path}.tmp")
         os.replace(f"{path}.tmp", path)
 
+    def _validate_policy_contract(self, infos: Mapping[str, Any]) -> None:
+        if "policy_contract" not in infos:
+            return
+        if (raw := infos["policy_contract"]) is None:
+            raise ValueError("checkpoint policy_contract is explicitly null")
+        saved_contract = PolicyContract.from_dict(raw)
+        if isinstance(self.algorithm, ProvidesPolicyContract):
+            saved_contract.validate_compatible(self.algorithm.policy_contract())
+
     def load_saved(
         self,
         saved: Mapping[str, Any],
@@ -1546,6 +1562,7 @@ class Runner:
         """Restore the checkpoint and return its iteration. Evaluation restores the algorithm
         and environment state, but does not restore training streams, replay or recipe state."""
         infos = saved.get("infos") or {}
+        self._validate_policy_contract(infos)
         if not eval_only and (
             int(infos.get("logical_training_streams", 0))
             != self.cfg.logical_training_streams
