@@ -127,7 +127,9 @@ static auto const& GetSharedData() {
 // Rod work benchmark
 // -------------------------------------------------------------------------------------
 
-static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode) {
+// With plasticity, bending and torsion are both plastic with a negligible yield energy density, so
+// every stencil yields.
+static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode, bool plastic) {
   using V = BatchReal<kBatchSize>;
   using Vd = BatchDouble<kBatchSize>;
 
@@ -150,6 +152,12 @@ static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode) {
     batchedDisp[d] = Load<V>(staging);
   }
   NdArray<V, kDofs> const batchedStageStartDisp{};
+
+  BatchRodBendingPlasticity<kBatchSize> bendingPlasticity{};
+  BatchRodTorsionPlasticity<kBatchSize> torsionPlasticity{};
+  bendingPlasticity.yieldEnergyDensity = torsionPlasticity.yieldEnergyDensity = 1e-12_r;
+  bendingPlasticity.postYieldStiffnessFraction = torsionPlasticity.postYieldStiffnessFraction =
+      0.1_r;
 
   Vd energy{};
   NdArray<V, kDofs> batchRes{};
@@ -192,7 +200,12 @@ static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode) {
         evalRes ? &batchRes : nullptr,
         evalDRes ? &batchDRes : nullptr,
         RodWorkBenchmarkData::kFlexuralStiffness,
-        RodWorkBenchmarkData::kTorsionalStiffness);
+        RodWorkBenchmarkData::kTorsionalStiffness,
+        /*stiffnessDampingFactor*/ 0_r,
+        /*stageStartDisp*/ nullptr,
+        /*stageStartFrameAxes*/ {},
+        plastic ? &bendingPlasticity : nullptr,
+        plastic ? &torsionPlasticity : nullptr);
   };
 
   for (auto _ : state) {
@@ -206,13 +219,15 @@ static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode) {
 // Benchmark registration
 // -------------------------------------------------------------------------------------
 
-#define MOCHI_ROD_WORK_MODES(Prefix, Func)                                                   \
-  BENCHMARK_CAPTURE(Func, Prefix##_Objective, BenchmarkMode::Objective);                     \
-  BENCHMARK_CAPTURE(Func, Prefix##_Residual, BenchmarkMode::Residual);                       \
-  BENCHMARK_CAPTURE(Func, Prefix##_DresidualWithoutPsd, BenchmarkMode::DresidualWithoutPsd); \
-  BENCHMARK_CAPTURE(Func, Prefix##_DresidualWithPsd, BenchmarkMode::DresidualWithPsd);       \
-  BENCHMARK_CAPTURE(Func, Prefix##_All, BenchmarkMode::All);
+#define MOCHI_ROD_WORK_MODES(Prefix, Func, Plastic)                                             \
+  BENCHMARK_CAPTURE(Func, Prefix##_Objective, BenchmarkMode::Objective, Plastic);               \
+  BENCHMARK_CAPTURE(Func, Prefix##_Residual, BenchmarkMode::Residual, Plastic);                 \
+  BENCHMARK_CAPTURE(                                                                            \
+      Func, Prefix##_DresidualWithoutPsd, BenchmarkMode::DresidualWithoutPsd, Plastic);         \
+  BENCHMARK_CAPTURE(Func, Prefix##_DresidualWithPsd, BenchmarkMode::DresidualWithPsd, Plastic); \
+  BENCHMARK_CAPTURE(Func, Prefix##_All, BenchmarkMode::All, Plastic);
 
-MOCHI_ROD_WORK_MODES(RodWork, BenchmarkRodWork)
+MOCHI_ROD_WORK_MODES(RodWork, BenchmarkRodWork, false)
+MOCHI_ROD_WORK_MODES(RodWorkPlastic, BenchmarkRodWork, true)
 
 } // namespace mochi_benchmark

@@ -28,6 +28,7 @@
 #include <mochi_core/utils/quaternion.h>
 
 #include <limits>
+#include <optional>
 #include <string>
 
 using namespace mochi;
@@ -526,6 +527,9 @@ struct BatchLayout {
   real stiffnessDampingFactor = 0_r;
   BatchRodVector<kBS> stageStartDisp = {};
   DynamicArray<Real3> stageStartFrameAxes;
+  // Bend/twist plasticity, elastic if unset.
+  std::optional<BatchRodBendingPlasticity<kBS>> bendingPlasticity;
+  std::optional<BatchRodTorsionPlasticity<kBS>> torsionPlasticity;
 
   NdArray<int, kBS> FirstNodeIndices() const {
     NdArray<int, kBS> nodes MOCHI_NO_INIT;
@@ -949,7 +953,9 @@ static NdArray<RodResult, kBS> RunRodBendTwistStress(
             layout.stiffnessDampingFactor,
             layout.stiffnessDampingFactor > 0_r ? &layout.stageStartDisp : nullptr,
             layout.stiffnessDampingFactor > 0_r ? MakeConstSpan(layout.stageStartFrameAxes)
-                                                : Span<Real3 const>{});
+                                                : Span<Real3 const>{},
+            layout.bendingPlasticity ? &*layout.bendingPlasticity : nullptr,
+            layout.torsionPlasticity ? &*layout.torsionPlasticity : nullptr);
         bool const hasOutput = (e != nullptr) || (r != nullptr) || (d != nullptr);
         EXPECT_EQ(hasOutput && HasAnyActiveBendTwistLane(layout), wrote);
       });
@@ -1065,10 +1071,14 @@ static void PerturbFrames(
   }
 }
 
+// Verifies the residual against finite differences of the energy and, if @p checkRestTangent, the
+// tangent against finite differences of the residual at the rest state, where the elastic
+// bend/twist tangent is exact.
 template <int kBS>
 static void VerifyBendTwistFd(
     NdArray<RodStencil, kBS> const& stencils,
-    BatchLayout<kBS> const& base) {
+    BatchLayout<kBS> const& base,
+    bool checkRestTangent = true) {
   using V = BatchReal<kBS>;
   constexpr int kN = kNumRodStencilDofs;
 
@@ -1094,6 +1104,9 @@ static void VerifyBendTwistFd(
   }
   for (int b = 0; b < kBS; ++b) {
     ExpectNearL2(resFd[b], baseR[b].residual, kResRelTol, kResAbsTol);
+  }
+  if (!checkRestTangent) {
+    return;
   }
 
   // Dresidual == d(residual)/d(disp) at the rest state, where the bend/twist tangent is exact.
@@ -1545,4 +1558,849 @@ TEST(Rod, AxialCollapseBarrierNearCollapse) {
       previousEnergy = out[0].energy;
     }
   });
+}
+
+// ===== Bend/twist plasticity =====
+
+// Single-lane local law of a rod plasticity mode, with zero committed state unless set.
+template <int kDim>
+static BatchRodPlasticity<1, kDim> MakeLocalPlasticity(
+    real yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    NdArray<real, kDim> const& plasticStrain = {},
+    real accumulatedPlasticStrain = 0_r) {
+  BatchRodPlasticity<1, kDim> out{};
+  out.yieldEnergyDensity = yieldEnergyDensity;
+  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
+  for (int c = 0; c < kDim; ++c) {
+    out.plasticStrain[c] = BatchReal<1>{plasticStrain[c]};
+  }
+  out.accumulatedPlasticStrain = BatchReal<1>{accumulatedPlasticStrain};
+  return out;
+}
+
+template <int kDim>
+static NdArray<BatchReal<1>, kDim> ToLane(NdArray<real, kDim> const& values) {
+  NdArray<BatchReal<1>, kDim> out;
+  for (int c = 0; c < kDim; ++c) {
+    out[c] = BatchReal<1>{values[c]};
+  }
+  return out;
+}
+
+template <int kDim>
+static RodPlasticResponseResult<1, kDim> LocalResponse(
+    NdArray<real, kDim> const& strain,
+    NdArray<real, kDim> const& stiffness,
+    BatchRodPlasticity<1, kDim> const& plasticity) {
+  return RodPlasticResponse<1, kDim>(ToLane<kDim>(strain), stiffness, plasticity, true);
+}
+
+template <int kDim>
+static BatchRodPlasticity<1, kDim> LocalReturn(
+    NdArray<real, kDim> const& strain,
+    NdArray<real, kDim> const& stiffness,
+    BatchRodPlasticity<1, kDim> const& plasticity) {
+  return ReturnRodPlasticState<1, kDim>(ToLane<kDim>(strain), stiffness, plasticity);
+}
+
+static constexpr real kLocalTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
+
+// Load beyond yield, unload to zero moment, and reverse load to the grown yield radius, for a unit
+// torsional stiffness with yield radius 1.
+TEST(RodPlasticity, TorsionScalarOracle) {
+  NdArray<real, 1> const K{1_r};
+  for (real const phi : {0_r, 0.1_r}) {
+    SCOPED_TRACE(phi);
+    auto const initial = MakeLocalPlasticity<1>(0.5_r, phi);
+
+    // Elastic below yield, and at the yield surface, with the elastic tangent.
+    for (real const tau : {0.5_r, 1_r}) {
+      auto const r = LocalResponse<1>({tau}, K, initial);
+      EXPECT_NEAR(0.5_r * tau * tau, r.energy[0], kLocalTol);
+      EXPECT_NEAR(tau, r.moment[0][0], kLocalTol);
+      EXPECT_EQ(1_r, r.tangent[0][0]);
+      EXPECT_EQ(0_r, LocalReturn<1>({tau}, K, initial).accumulatedPlasticStrain[0]);
+    }
+
+    // Beyond yield: p = a = 0.45, M = 1.05 and C = 0.1 with hardening, and p = a = 0.5, M = 1 and
+    // C = 0 without. The energy is ½M² + Rₙ·d + ½H·d².
+    real const expectedFlow = phi > 0_r ? 0.45_r : 0.5_r;
+    real const expectedMoment = phi > 0_r ? 1.05_r : 1_r;
+    real const H = phi / (1_r - phi);
+    auto const loaded = LocalResponse<1>({1.5_r}, K, initial);
+    EXPECT_NEAR(expectedMoment, loaded.moment[0][0], kLocalTol);
+    EXPECT_NEAR(phi, loaded.tangent[0][0], kLocalTol);
+    EXPECT_NEAR(
+        0.5_r * Sqr(expectedMoment) + expectedFlow + 0.5_r * H * Sqr(expectedFlow),
+        loaded.energy[0],
+        kLocalTol);
+    auto const yielded = LocalReturn<1>({1.5_r}, K, initial);
+    real const p = yielded.plasticStrain[0][0];
+    EXPECT_NEAR(expectedFlow, p, kLocalTol);
+    EXPECT_NEAR(expectedFlow, yielded.accumulatedPlasticStrain[0], kLocalTol);
+
+    // Unloading to zero moment leaves the permanent set.
+    auto const unloaded = LocalResponse<1>({p}, K, yielded);
+    EXPECT_EQ(0_r, unloaded.moment[0][0]);
+    EXPECT_EQ(p, LocalReturn<1>({p}, K, yielded).plasticStrain[0][0]);
+
+    // The grown yield radius 1 + H·a bounds the reverse moment: elastic just within it, and
+    // yielding beyond it, with the post-yield stiffness φ.
+    real const grownRadius = 1_r + H * expectedFlow;
+    auto const within = LocalReturn<1>({p - 0.999_r * grownRadius}, K, yielded);
+    EXPECT_EQ(p, within.plasticStrain[0][0]);
+    real const reverseStrain = p - 1.3_r;
+    auto const reverse = LocalResponse<1>({reverseStrain}, K, yielded);
+    EXPECT_NEAR(-(grownRadius + phi * (1.3_r - grownRadius)), reverse.moment[0][0], kLocalTol);
+    auto const reversed = LocalReturn<1>({reverseStrain}, K, yielded);
+    real const reverseFlow = (1_r - phi) * (1.3_r - grownRadius);
+    EXPECT_NEAR(p - reverseFlow, reversed.plasticStrain[0][0], kLocalTol);
+    EXPECT_NEAR(expectedFlow + reverseFlow, reversed.accumulatedPlasticStrain[0], kLocalTol);
+  }
+}
+
+// Anisotropic bending K = diag(4, 1) at z = (0.5, 1), with yield radius 1 and no hardening: the
+// trial norm is √2, so the return scales the trial moment (2, 1) onto the ellipse.
+TEST(RodPlasticity, BendingAnisotropicOracle) {
+  NdArray<real, 2> const K{4_r, 1_r};
+  NdArray<real, 2> const z{0.5_r, 1_r};
+  real const invSqrt2 = 1_r / Sqrt(2_r);
+  auto const r = LocalResponse<2>(z, K, MakeLocalPlasticity<2>(0.5_r, 0_r));
+  EXPECT_NEAR(2_r * invSqrt2, r.moment[0][0], kLocalTol);
+  EXPECT_NEAR(invSqrt2, r.moment[1][0], kLocalTol);
+  EXPECT_NEAR(Sqrt(2_r) - 0.5_r, r.energy[0], kLocalTol);
+  // On the yield ellipse MᵀK⁻¹M = 1.
+  EXPECT_NEAR(1_r, Sqr(r.moment[0][0]) / K[0] + Sqr(r.moment[1][0]) / K[1], kLocalTol);
+  // No stiffness along continued radial loading, and C = s·K across it in the energy metric.
+  EXPECT_NEAR(0_r, r.tangent[0][0] * z[0] + r.tangent[1][0] * z[1], kLocalTol);
+  EXPECT_NEAR(0_r, r.tangent[1][0] * z[0] + r.tangent[2][0] * z[1], kLocalTol);
+  NdArray<real, 2> const across{z[1] / K[0], -z[0] / K[1]}; // K-orthogonal to z.
+  real const acrossC = across[0] * (r.tangent[0][0] * across[0] + r.tangent[1][0] * across[1]) +
+      across[1] * (r.tangent[1][0] * across[0] + r.tangent[2][0] * across[1]);
+  real const acrossK = K[0] * Sqr(across[0]) + K[1] * Sqr(across[1]);
+  EXPECT_NEAR(invSqrt2 * acrossK, acrossC, kLocalTol);
+  auto const yielded = LocalReturn<2>(z, K, MakeLocalPlasticity<2>(0.5_r, 0_r));
+  EXPECT_NEAR((1_r - invSqrt2) * z[0], yielded.plasticStrain[0][0], kLocalTol);
+  EXPECT_NEAR((1_r - invSqrt2) * z[1], yielded.plasticStrain[1][0], kLocalTol);
+  EXPECT_NEAR(Sqrt(2_r) - 1_r, yielded.accumulatedPlasticStrain[0], kLocalTol);
+}
+
+// Incremental potential f(Δp) = ½|q − Δp|²_K + Rₙ·|Δp|_K + ½H·|Δp|²_K of a step from @p plasticity.
+static double LocalIncrementalPotential(
+    NdArray<real, 2> const& strain,
+    NdArray<real, 2> const& stiffness,
+    BatchRodPlasticity<1, 2> const& plasticity,
+    NdArray<double, 2> const& increment) {
+  double const H = plasticity::HardeningModulus(plasticity.postYieldStiffnessFraction);
+  double const R = Sqrt(2.0 * plasticity.yieldEnergyDensity) +
+      H * static_cast<double>(plasticity.accumulatedPlasticStrain[0]);
+  double elastic = 0.0;
+  double flowSq = 0.0;
+  for (int c = 0; c < 2; ++c) {
+    double const q = static_cast<double>(strain[c]) - plasticity.plasticStrain[c][0];
+    elastic += stiffness[c] * Sqr(q - increment[c]);
+    flowSq += stiffness[c] * Sqr(increment[c]);
+  }
+  return 0.5 * elastic + R * Sqrt(flowSq) + 0.5 * H * flowSq;
+}
+
+// Nonproportional loading after yield, checked against the incremental potential, and invariance
+// under rotation of the strain and plastic strain for an isotropic stiffness.
+TEST(RodPlasticity, NonproportionalLoadingAndIsotropicRotation) {
+  NdArray<real, 2> const K{2_r, 2_r};
+  real constexpr kWy = 0.5_r;
+  real constexpr kPhi = 0.1_r;
+  auto const yielded = LocalReturn<2>({1_r, 0_r}, K, MakeLocalPlasticity<2>(kWy, kPhi));
+  ASSERT_GT(yielded.accumulatedPlasticStrain[0], 0_r);
+
+  NdArray<real, 2> const z{1_r, 0.8_r};
+  auto const r = LocalResponse<2>(z, K, yielded);
+  auto const next = LocalReturn<2>(z, K, yielded);
+  NdArray<double, 2> const increment{
+      next.plasticStrain[0][0] - yielded.plasticStrain[0][0],
+      next.plasticStrain[1][0] - yielded.plasticStrain[1][0]};
+  double const minimum = LocalIncrementalPotential(z, K, yielded, increment);
+  double constexpr kEnergyTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12 : 1e-5;
+  EXPECT_NEAR(minimum, r.energy[0], kEnergyTol);
+  // The potential is convex, so the return is its minimizer if no nearby increment is lower.
+  for (int t = 0; t < 16; ++t) {
+    real const angle = 2_r * kPI * StaticCast<real>(t) / 16_r;
+    NdArray<double, 2> const nearby{
+        increment[0] + 1e-3 * Cos(angle), increment[1] + 1e-3 * Sin(angle)};
+    EXPECT_GE(LocalIncrementalPotential(z, K, yielded, nearby), minimum - kEnergyTol);
+  }
+
+  real const angle = 0.7_r;
+  auto const rotate = [&](NdArray<real, 2> const& v) {
+    return NdArray<real, 2>{
+        Cos(angle) * v[0] - Sin(angle) * v[1], Sin(angle) * v[0] + Cos(angle) * v[1]};
+  };
+  auto const rotatedState = MakeLocalPlasticity<2>(
+      kWy,
+      kPhi,
+      rotate({yielded.plasticStrain[0][0], yielded.plasticStrain[1][0]}),
+      yielded.accumulatedPlasticStrain[0]);
+  auto const rotated = LocalResponse<2>(rotate(z), K, rotatedState);
+  NdArray<real, 2> const expectedMoment = rotate({r.moment[0][0], r.moment[1][0]});
+  EXPECT_NEAR(r.energy[0], rotated.energy[0], kLocalTol);
+  EXPECT_NEAR(expectedMoment[0], rotated.moment[0][0], kLocalTol);
+  EXPECT_NEAR(expectedMoment[1], rotated.moment[1][0], kLocalTol);
+  EXPECT_NEAR(
+      next.accumulatedPlasticStrain[0],
+      LocalReturn<2>(rotate(z), K, rotatedState).accumulatedPlasticStrain[0],
+      kLocalTol);
+}
+
+// Trial norm factors r/Rₙ of the test lanes: yielded and elastic lanes away from the yield surface
+// and from the tangent tolerance band beyond it.
+static constexpr real kLaneTrialNormFactors[] = {2.5_r, 0.5_r, 1.5_r, 0.2_r, 4_r, 1.2_r, 0.8_r};
+
+static real LaneTrialNormFactor(int lane, unsigned int seed) {
+  return kLaneTrialNormFactors[(lane + static_cast<int>(seed)) % std::size(kLaneTrialNormFactors)];
+}
+
+// A plasticity whose trial elastic strains at @p strain have, in each lane, the norm
+// LaneTrialNormFactor(lane, seed)·Rₙ in a random direction, with random accumulated plastic
+// strains.
+template <int kBS, int kDim>
+static BatchRodPlasticity<kBS, kDim> MakeLanePlasticity(
+    NdArray<BatchReal<kBS>, kDim> const& strain,
+    NdArray<real, kDim> const& stiffness,
+    real yieldEnergyDensity,
+    real postYieldStiffnessFraction,
+    unsigned int seed) {
+  using V = BatchReal<kBS>;
+  real const H = plasticity::HardeningModulus(postYieldStiffnessFraction);
+  real const R0 = Sqrt(2_r * yieldEnergyDensity);
+  auto const accumulated = MakeRandomArray<kBS>(seed, 0_r, R0);
+  auto const directions = MakeRandomArray<kBS * kDim>(seed + 1u, -1_r, 1_r);
+  alignas(alignof(V)) real plasticStaging[kDim][V::kSize]{};
+  alignas(alignof(V)) real accumulatedStaging[V::kSize]{};
+  for (int b = 0; b < kBS; ++b) {
+    real normSq = 0_r;
+    for (int c = 0; c < kDim; ++c) {
+      normSq += stiffness[c] * Sqr(directions[kDim * b + c]);
+    }
+    real const trialNorm = LaneTrialNormFactor(b, seed) * (R0 + H * accumulated[b]);
+    for (int c = 0; c < kDim; ++c) {
+      plasticStaging[c][b] = strain[c][b] - trialNorm * directions[kDim * b + c] / Sqrt(normSq);
+    }
+    accumulatedStaging[b] = accumulated[b];
+  }
+  BatchRodPlasticity<kBS, kDim> out{};
+  out.yieldEnergyDensity = yieldEnergyDensity;
+  out.postYieldStiffnessFraction = postYieldStiffnessFraction;
+  for (int c = 0; c < kDim; ++c) {
+    out.plasticStrain[c] = Load<V>(plasticStaging[c]);
+  }
+  out.accumulatedPlasticStrain = Load<V>(accumulatedStaging);
+  return out;
+}
+
+// Energy → moment → tangent by finite differences in mixed elastic/yielded lanes, PSD tangents with
+// the radial stiffness φ·K beyond yield, the dissipation √(2W_y)·d, the moment kept by the return,
+// and its idempotence.
+template <int kBS, int kDim>
+static void VerifyLocalLaw(NdArray<real, kDim> const& stiffness, real phi, unsigned int seed) {
+  using V = BatchReal<kBS>;
+  real constexpr kWy = 0.125_r; // Rₙ ≥ 0.5
+  real constexpr kFdStep = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
+  real constexpr kFdTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-7_r : 2e-3_r;
+  NdArray<V, kDim> strain;
+  auto const values = MakeRandomArray<kBS * kDim>(seed, -1_r, 1_r);
+  for (int c = 0; c < kDim; ++c) {
+    alignas(alignof(V)) real staging[V::kSize]{};
+    for (int b = 0; b < kBS; ++b) {
+      staging[b] = values[kDim * b + c];
+    }
+    strain[c] = Load<V>(staging);
+  }
+  auto const pl = MakeLanePlasticity<kBS, kDim>(strain, stiffness, kWy, phi, seed);
+  auto const r = RodPlasticResponse<kBS, kDim>(strain, stiffness, pl, true);
+  auto const tangentAt = [&](RodPlasticResponseResult<kBS, kDim> const& res, int c, int d, int b) {
+    int const i = Min(c, d);
+    int const j = Max(c, d);
+    return res.tangent[i == 0 ? j : 2][b];
+  };
+
+  for (int d = 0; d < kDim; ++d) {
+    NdArray<V, kDim> plus = strain;
+    NdArray<V, kDim> minus = strain;
+    plus[d] += V{kFdStep};
+    minus[d] -= V{kFdStep};
+    auto const rp = RodPlasticResponse<kBS, kDim>(plus, stiffness, pl, true);
+    auto const rm = RodPlasticResponse<kBS, kDim>(minus, stiffness, pl, true);
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_NEAR(
+          (static_cast<double>(rp.energy[b]) - rm.energy[b]) / (2.0 * kFdStep),
+          r.moment[d][b],
+          kFdTol);
+      for (int c = 0; c < kDim; ++c) {
+        EXPECT_NEAR(
+            (rp.moment[c][b] - rm.moment[c][b]) / (2_r * kFdStep), tangentAt(r, c, d, b), kFdTol);
+      }
+    }
+  }
+
+  auto const returned = ReturnRodPlasticState<kBS, kDim>(strain, stiffness, pl);
+  auto const atReturned = RodPlasticResponse<kBS, kDim>(strain, stiffness, returned, true);
+  auto const returnedAgain = ReturnRodPlasticState<kBS, kDim>(strain, stiffness, returned);
+  real const H = plasticity::HardeningModulus(phi);
+  for (int b = 0; b < kBS; ++b) {
+    real const R = Sqrt(2_r * kWy) + H * pl.accumulatedPlasticStrain[b];
+    real trialNormSq = 0_r;
+    real radialStiffness = 0_r; // qᵀCq
+    for (int c = 0; c < kDim; ++c) {
+      real const q = strain[c][b] - pl.plasticStrain[c][b];
+      trialNormSq += stiffness[c] * Sqr(q);
+      for (int d = 0; d < kDim; ++d) {
+        radialStiffness += q * tangentAt(r, c, d, b) * (strain[d][b] - pl.plasticStrain[d][b]);
+      }
+    }
+    bool const isYielded = trialNormSq > Sqr(R);
+    // PSD.
+    EXPECT_GE(tangentAt(r, 0, 0, b), 0_r);
+    if constexpr (kDim == 2) {
+      EXPECT_GE(
+          tangentAt(r, 0, 0, b) * tangentAt(r, 1, 1, b) - Sqr(tangentAt(r, 0, 1, b)),
+          -kLocalTol * stiffness[0] * stiffness[1]);
+    }
+    // Radial stiffness φ·K beyond yield, and K within the yield surface.
+    EXPECT_NEAR((isYielded ? phi : 1_r) * trialNormSq, radialStiffness, kLocalTol * trialNormSq);
+    // The increment is nonnegative and dissipates √(2W_y)·d: W equals the stored elastic and
+    // hardening energies after the return, plus the dissipation.
+    real const d = returned.accumulatedPlasticStrain[b] - pl.accumulatedPlasticStrain[b];
+    EXPECT_EQ(isYielded, d > 0_r);
+    EXPECT_GE(d, 0_r);
+    real elasticEnergy = 0_r;
+    for (int c = 0; c < kDim; ++c) {
+      elasticEnergy += 0.5_r * stiffness[c] * Sqr(strain[c][b] - returned.plasticStrain[c][b]);
+    }
+    real const hardeningEnergy = 0.5_r * H *
+        (Sqr(returned.accumulatedPlasticStrain[b]) - Sqr(pl.accumulatedPlasticStrain[b]));
+    EXPECT_NEAR(
+        elasticEnergy + hardeningEnergy + Sqrt(2_r * kWy) * d, r.energy[b], kLocalTol * 10_r);
+    // Advancing the history keeps the moment, and returning again is a no-op up to rounding.
+    for (int c = 0; c < kDim; ++c) {
+      EXPECT_NEAR(r.moment[c][b], atReturned.moment[c][b], kLocalTol * R);
+    }
+    EXPECT_NEAR(
+        returned.accumulatedPlasticStrain[b],
+        returnedAgain.accumulatedPlasticStrain[b],
+        kLocalTol * R);
+  }
+}
+
+TEST(RodPlasticity, LocalLaw) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const phi : {0_r, 0.1_r, 0.5_r}) {
+      for (unsigned int seed = 1; seed < 8; ++seed) {
+        VerifyLocalLaw<kBS, 2>({4_r, 0.25_r}, phi, seed);
+        VerifyLocalLaw<kBS, 1>({2_r}, phi, 100u + seed);
+      }
+    }
+  });
+}
+
+// Only the tangent drops radial softening within the roundoff band, even when history widens it
+// to the relative cap. The return, energy and moment still use the actual excess over yield.
+TEST(RodPlasticity, TangentToleranceBand) {
+  NdArray<real, 2> const K{3_r, 1_r};
+  NdArray<real, 2> const direction{1_r / Sqrt(2_r * K[0]), 1_r / Sqrt(2_r * K[1])}; // Unit K-norm.
+  constexpr real kEpsilon = std::numeric_limits<real>::epsilon();
+  for (real const a : {0_r, 8_r, 1_r / kEpsilon}) {
+    real const phi = a > 8_r ? kEpsilon : 0.1_r;
+    auto const initial = MakeLocalPlasticity<2>(0.5_r, phi, {}, a);
+    real const H = phi / (1_r - phi);
+    real const R = 1_r + H * a;
+    real const tol = Min(16_r * kEpsilon * (R + a), 5e-4_r * R);
+    for (real const excess : {0.5_r * tol, 1.5_r * tol}) {
+      real const r = R + excess;
+      NdArray<real, 2> const z = r * direction;
+      auto const out = LocalResponse<2>(z, K, initial);
+      real const s = phi + (1_r - phi) * R / r;
+      real const d = (1_r - phi) * excess;
+      EXPECT_GT(LocalReturn<2>(z, K, initial).plasticStrain[0][0], 0_r);
+      EXPECT_NEAR(0.5_r * Sqr(s * r) + R * d + 0.5_r * H * Sqr(d), out.energy[0], kLocalTol);
+      for (int c = 0; c < 2; ++c) {
+        EXPECT_NEAR(s * K[c] * z[c], out.moment[c][0], kLocalTol);
+      }
+      if (excess < tol) {
+        EXPECT_NEAR(s * K[0], out.tangent[0][0], kLocalTol);
+        EXPECT_EQ(0_r, out.tangent[1][0]);
+        EXPECT_NEAR(s * K[1], out.tangent[2][0], kLocalTol);
+      } else {
+        real const radial = z[0] * (out.tangent[0][0] * z[0] + out.tangent[1][0] * z[1]) +
+            z[1] * (out.tangent[1][0] * z[0] + out.tangent[2][0] * z[1]);
+        EXPECT_NEAR(phi * Sqr(r), radial, kLocalTol);
+      }
+    }
+  }
+}
+
+TEST(RodPlasticity, MaxFiniteYieldEnergyDensity) {
+  auto const initial = MakeLocalPlasticity<1>(std::numeric_limits<real>::max(), 0.25_r);
+  auto const out = LocalResponse<1>({2_r}, {3_r}, initial);
+  EXPECT_NEAR(6_r, out.energy[0], kLocalTol);
+  EXPECT_EQ(6_r, out.moment[0][0]);
+  EXPECT_EQ(3_r, out.tangent[0][0]);
+  EXPECT_EQ(0_r, LocalReturn<1>({2_r}, {3_r}, initial).accumulatedPlasticStrain[0]);
+}
+
+TEST(RodPlasticity, BendingTangentExtremeStiffness) {
+  // Scaling K and W_y together preserves R/r = 1/2 and scales C linearly, even when k₀k₁
+  // overflows or underflows. At unit scale C = φ·K + (1 − φ)/2 · (K − n⊗n).
+  real const large = Sqrt(std::numeric_limits<real>::max()) / std::numeric_limits<real>::epsilon();
+  for (real const k : {large, 1_r / large}) {
+    auto const out = LocalResponse<2>({1_r, 2_r}, {4_r * k, k}, MakeLocalPlasticity<2>(k, 0.25_r));
+    EXPECT_NEAR(1.75_r, out.tangent[0][0] / k, kLocalTol);
+    EXPECT_NEAR(-0.375_r, out.tangent[1][0] / k, kLocalTol);
+    EXPECT_NEAR(0.4375_r, out.tangent[2][0] / k, kLocalTol);
+  }
+}
+
+TEST(RodPlasticity, NonfiniteTrialKeepsOnlyAffectedLanes) {
+  using V = BatchReal<4>;
+  BatchRodBendingPlasticity<4> const initial{0.5_r, 0.5_r, {V{0.25_r}, V{-0.5_r}}, V{1_r}};
+  using Limits = std::numeric_limits<real>;
+  V const x{Limits::max(), Limits::quiet_NaN(), 0.25_r, 3.25_r};
+  V const y{3.5_r, 3.5_r, -0.5_r, 3.5_r};
+  auto const out = ReturnRodPlasticState<4, 2>({x, y}, {1_r, 1_r}, initial);
+  // Overflow, NaN and elastic lanes keep both components and their accumulated strain.
+  for (int b = 0; b < 3; ++b) {
+    EXPECT_EQ(initial.plasticStrain[0][b], out.plasticStrain[0][b]);
+    EXPECT_EQ(initial.plasticStrain[1][b], out.plasticStrain[1][b]);
+    EXPECT_EQ(initial.accumulatedPlasticStrain[b], out.accumulatedPlasticStrain[b]);
+  }
+  // q = (3, 4), R = 2, d = (5 − 2)/2.
+  EXPECT_NEAR(1.15_r, out.plasticStrain[0][3], kLocalTol);
+  EXPECT_NEAR(0.7_r, out.plasticStrain[1][3], kLocalTol);
+  EXPECT_NEAR(2.5_r, out.accumulatedPlasticStrain[3], kLocalTol);
+}
+
+TEST(RodPlasticity, GatherCenterNodesAndPadding) {
+  using V = BatchReal<3>;
+  auto const layout = BuildShuffledIndependent<3>({});
+  auto const p = MakeRandomArray<30>(17u, -1_r, 1_r);
+  auto const a = MakeRandomArray<15>(19u, 1_r, 2_r);
+  // The shuffled stencils have center nodes 0, 5 and 10. Gather them out of order.
+  auto const out = GatherRodPlasticity<3, 2>(
+      0.5_r, 0.25_r, MakeConstSpan(p), MakeConstSpan(a), {2, 0, 1}, MakeConstSpan(layout.l2gFlat));
+  EXPECT_EQ(0.5_r, out.yieldEnergyDensity);
+  EXPECT_EQ(0.25_r, out.postYieldStiffnessFraction);
+  EXPECT_EQ((V{p[20], p[0], p[10], 0_r}), out.plasticStrain[0]);
+  EXPECT_EQ((V{p[21], p[1], p[11], 0_r}), out.plasticStrain[1]);
+  EXPECT_EQ((V{a[10], a[0], a[5], 0_r}), out.accumulatedPlasticStrain);
+}
+
+// Lays out a stage-start state for stiffness damping, or none.
+template <int kBS>
+static void MaybeAttachStageStart(
+    BatchLayout<kBS>& layout,
+    NdArray<RodStencil, kBS> const& stencils,
+    real dampingFactor,
+    unsigned int seed) {
+  if (dampingFactor == 0_r) {
+    return;
+  }
+  NdArray<RodStencil, kBS> stageStart;
+  for (int b = 0; b < kBS; ++b) {
+    stageStart[b] = MakeStageStartFor(
+        stencils[b],
+        seed + static_cast<unsigned int>(31 * b),
+        kDeformations[(b + 2) % kNumDeformations]);
+  }
+  AttachStageStart<kBS>(layout, stageStart, dampingFactor);
+}
+
+template <int kBS>
+static RodBendTwistStrains<kBS> ComputeLayoutStrains(BatchLayout<kBS> const& layout) {
+  return ComputeRodBendTwistStrains<kBS>(
+      MakeConstSpan(layout.meshNodes),
+      MakeConstSpan(layout.frameAxes),
+      MakeConstSpan(layout.referenceAxes),
+      layout.disp,
+      layout.elementIndices,
+      MakeConstSpan(layout.l2gFlat));
+}
+
+template <int kBS>
+static void ReturnLayoutPlasticity(
+    BatchLayout<kBS> const& layout,
+    BatchRodBendingPlasticity<kBS>* bending,
+    BatchRodTorsionPlasticity<kBS>* torsion) {
+  ReturnRodPlasticity<kBS>(
+      MakeConstSpan(layout.meshNodes),
+      MakeConstSpan(layout.frameAxes),
+      MakeConstSpan(layout.referenceAxes),
+      layout.disp,
+      layout.elementIndices,
+      MakeConstSpan(layout.l2gFlat),
+      kFlexuralStiffness,
+      kTorsionalStiffness,
+      bending,
+      torsion);
+}
+
+// Yield energy densities whose yield radii are comparable to the trial norms of the test stencils.
+static constexpr real kBendingYieldEnergyDensity = 1e-3_r;
+static constexpr real kTorsionYieldEnergyDensity = 2e-4_r;
+
+// Sets the bending and/or torsion plasticity of a layout, in mixed elastic and yielded lanes.
+template <int kBS>
+static void SetLanePlasticity(
+    BatchLayout<kBS>& layout,
+    bool bending,
+    bool torsion,
+    real phi,
+    unsigned int seed) {
+  auto const strains = ComputeLayoutStrains<kBS>(layout);
+  if (bending) {
+    layout.bendingPlasticity = MakeLanePlasticity<kBS, 2>(
+        strains.bending, kFlexuralStiffness, kBendingYieldEnergyDensity, phi, seed);
+  }
+  if (torsion) {
+    layout.torsionPlasticity = MakeLanePlasticity<kBS, 1>(
+        strains.torsion, {kTorsionalStiffness}, kTorsionYieldEnergyDensity, phi, seed + 7u);
+  }
+}
+
+// Moment M and material tangent C of the strain densities (κ₁, κ₂, τ) of each lane, from the local
+// law of each plastic mode, without damping.
+template <int kBS>
+struct BendTwistMaterialResponse {
+  NdArray<NdArray<real, 3>, kBS> moment{};
+  NdArray<NdArray<real, 3, 3>, kBS> tangent{};
+};
+
+template <int kBS>
+static BendTwistMaterialResponse<kBS> ComputeMaterialResponse(BatchLayout<kBS> const& layout) {
+  auto const strains = ComputeLayoutStrains<kBS>(layout);
+  BendTwistMaterialResponse<kBS> out;
+  for (int b = 0; b < kBS; ++b) {
+    for (int c = 0; c < 2; ++c) {
+      out.moment[b][c] = kFlexuralStiffness[c] * strains.bending[c][b];
+      out.tangent[b][c][c] = kFlexuralStiffness[c];
+    }
+    out.moment[b][2] = kTorsionalStiffness * strains.torsion[0][b];
+    out.tangent[b][2][2] = kTorsionalStiffness;
+  }
+  if (layout.bendingPlasticity) {
+    auto const bending = RodPlasticResponse<kBS, 2>(
+        strains.bending, kFlexuralStiffness, *layout.bendingPlasticity, true);
+    for (int b = 0; b < kBS; ++b) {
+      out.moment[b][0] = bending.moment[0][b];
+      out.moment[b][1] = bending.moment[1][b];
+      out.tangent[b][0][0] = bending.tangent[0][b];
+      out.tangent[b][0][1] = out.tangent[b][1][0] = bending.tangent[1][b];
+      out.tangent[b][1][1] = bending.tangent[2][b];
+    }
+  }
+  if (layout.torsionPlasticity) {
+    auto const torsion = RodPlasticResponse<kBS, 1>(
+        strains.torsion, {kTorsionalStiffness}, *layout.torsionPlasticity, true);
+    for (int b = 0; b < kBS; ++b) {
+      out.moment[b][2] = torsion.moment[0][b];
+      out.tangent[b][2][2] = torsion.tangent[0][b];
+    }
+  }
+  return out;
+}
+
+// The residual and tangent equal the independent pullbacks L·Jᵀ·m and L·Jᵀ·C·J of the strain
+// densities (Gauss–Newton, not the full Hessian), with J by finite differences. The moments
+// m = M + f·(M − M₀) and tangent C = (1 + f)·∂M/∂z damp only the elastic strain, by the change of
+// the moment M from its stage-start value M₀, which returns from the same committed state.
+template <int kBS>
+static void VerifyBendTwistPullback(
+    NdArray<RodStencil, kBS> const& stencils,
+    BatchLayout<kBS> const& layout) {
+  using V = BatchReal<kBS>;
+  constexpr int kN = kNumRodStencilDofs;
+  real const f = layout.stiffnessDampingFactor;
+  auto const out = RunRodBendTwistStress(
+      layout, OutputConfig{.energy = false, .residual = true, .dresidual = true});
+  auto material = ComputeMaterialResponse<kBS>(layout);
+  if (f > 0_r) {
+    auto stageStart = layout;
+    stageStart.disp = layout.stageStartDisp;
+    stageStart.frameAxes = layout.stageStartFrameAxes;
+    auto const materialAtStart = ComputeMaterialResponse<kBS>(stageStart);
+    for (int b = 0; b < kBS; ++b) {
+      material.moment[b] += f * (material.moment[b] - materialAtStart.moment[b]);
+      material.tangent[b] *= 1_r + f;
+    }
+  }
+
+  // Jacobian of the strain densities.
+  NdArray<NdArray<real, 3, kN>, kBS> J{};
+  for (int j = 0; j < kN; ++j) {
+    BatchLayout<kBS> lp = layout;
+    BatchLayout<kBS> lm = layout;
+    lp.disp[j] = lp.disp[j] + V{kEps};
+    lm.disp[j] = lm.disp[j] - V{kEps};
+    PerturbFrames<kBS>(stencils, lp, j, kEps);
+    PerturbFrames<kBS>(stencils, lm, j, -kEps);
+    auto const sp = ComputeLayoutStrains<kBS>(lp);
+    auto const sm = ComputeLayoutStrains<kBS>(lm);
+    for (int b = 0; b < kBS; ++b) {
+      J[b][0][j] = (sp.bending[0][b] - sm.bending[0][b]) / (2_r * kEps);
+      J[b][1][j] = (sp.bending[1][b] - sm.bending[1][b]) / (2_r * kEps);
+      J[b][2][j] = (sp.torsion[0][b] - sm.torsion[0][b]) / (2_r * kEps);
+    }
+  }
+
+  for (int b = 0; b < kBS; ++b) {
+    RodStencil const& s = stencils[b];
+    real const L = 0.5_r * (Norm(s.X[1] - s.X[0]) + Norm(s.X[2] - s.X[1]));
+    NdArray<real, kN> expectedRes{};
+    NdArray<real, kN * kN> expectedDRes{};
+    for (int i = 0; i < kN; ++i) {
+      for (int c = 0; c < 3; ++c) {
+        expectedRes[i] += L * J[b][c][i] * material.moment[b][c];
+        for (int j = 0; j < kN; ++j) {
+          for (int d = 0; d < 3; ++d) {
+            expectedDRes[i * kN + j] += L * J[b][c][i] * material.tangent[b][c][d] * J[b][d][j];
+          }
+        }
+      }
+    }
+    ExpectNearL2(expectedRes, out[b].residual, kResRelTol, kResAbsTol);
+    ExpectNearL2(expectedDRes, out[b].dresidual, kDResRelTol, kDResAbsTol);
+    ExpectSymmetricPsd(out[b], static_cast<unsigned int>(b));
+  }
+}
+
+// Energy → residual by finite differences, and the residual and tangent pullbacks, for each
+// combination of plastic modes, with and without hardening and stiffness damping. The precurved and
+// pretwisted stencils have nonuniform edges, are independent or periodic-wrapped, and mix elastic
+// and yielded lanes. Also checks the output modes, including tangent-only.
+TEST(Rod, PlasticBendTwistFd) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (int const modes : {1, 2, 3}) {
+      for (real const phi : {0_r, 0.1_r}) {
+        for (real const dampingFactor : {0_r, kStiffnessDampingFactor}) {
+          for (bool const cyclic : {false, true}) {
+            auto const seed = static_cast<unsigned int>(
+                1000 * modes + 100 * (phi > 0_r) + 10 * (dampingFactor > 0_r) + cyclic);
+            NdArray<RodStencil, kBS> stencils;
+            for (int b = 0; b < kBS; ++b) {
+              Deformation const kind = kDeformations[(b + seed) % kNumDeformations];
+              stencils[b] = MakeStencil(seed + static_cast<unsigned int>(31 * b), kind, 3);
+            }
+            auto layout = cyclic ? BuildCyclicIndependent<kBS>(stencils)
+                                 : BuildShuffledIndependent<kBS>(stencils);
+            MaybeAttachStageStart<kBS>(layout, stencils, dampingFactor, seed + 9000u);
+            SetLanePlasticity<kBS>(layout, modes & 1, modes & 2, phi, seed);
+            VerifyBendTwistFd<kBS>(stencils, layout, /*checkRestTangent*/ false);
+            VerifyBendTwistPullback<kBS>(stencils, layout);
+            VerifyOutputModes<kBS>(layout, [](BatchLayout<kBS> const& l, OutputConfig c) {
+              return RunRodBendTwistStress(l, c);
+            });
+          }
+        }
+      }
+    }
+  });
+}
+
+// Within the yield surface, the plastic kernel matches the elastic one. With stiffness damping, the
+// energies differ by a constant.
+TEST(Rod, PlasticMatchesElasticWithinYieldSurface) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const dampingFactor : {0_r, kStiffnessDampingFactor}) {
+      NdArray<RodStencil, kBS> stencils;
+      for (int b = 0; b < kBS; ++b) {
+        stencils[b] =
+            MakeStencil(static_cast<unsigned int>(51 + b), kDeformations[b % kNumDeformations], 3);
+      }
+      auto elastic = BuildShuffledIndependent<kBS>(stencils);
+      MaybeAttachStageStart<kBS>(elastic, stencils, dampingFactor, 5100u);
+      auto plastic = elastic;
+      BatchRodBendingPlasticity<kBS> bending{};
+      bending.yieldEnergyDensity = 1e6_r;
+      bending.postYieldStiffnessFraction = 0.1_r;
+      BatchRodTorsionPlasticity<kBS> torsion{};
+      torsion.yieldEnergyDensity = 1e6_r;
+      torsion.postYieldStiffnessFraction = 0_r;
+      plastic.bendingPlasticity = bending;
+      plastic.torsionPlasticity = torsion;
+      OutputConfig const all{.energy = true, .residual = true, .dresidual = true};
+      auto const e = RunRodBendTwistStress(elastic, all);
+      auto const p = RunRodBendTwistStress(plastic, all);
+      for (int b = 0; b < kBS; ++b) {
+        ExpectNearResult(
+            e[b],
+            p[b],
+            OutputConfig{.energy = dampingFactor == 0_r, .residual = true, .dresidual = true});
+      }
+    }
+  });
+}
+
+// Boundary stencils stay zero with plasticity, and their plastic state does not change.
+TEST(Rod, PlasticBoundaryMasking) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils;
+    for (int b = 0; b < kBS; ++b) {
+      int const nodeCount = (kBS == 1) ? 1 : kNodeCounts[b % 3];
+      stencils[b] = MakeStencil(static_cast<unsigned int>(707 + b), Deformation::Bent, nodeCount);
+    }
+    for (auto layout : {BuildIndependent<kBS>(stencils), BuildOpenRod<kBS>(stencils)}) {
+      BatchRodBendingPlasticity<kBS> bending{};
+      bending.yieldEnergyDensity = 1e-8_r;
+      bending.postYieldStiffnessFraction = 0.1_r;
+      bending.plasticStrain = {BatchReal<kBS>{0.25_r}, BatchReal<kBS>{-0.5_r}};
+      bending.accumulatedPlasticStrain = BatchReal<kBS>{0.125_r};
+      BatchRodTorsionPlasticity<kBS> torsion = {
+          1e-8_r, 0_r, {BatchReal<kBS>{0.5_r}}, BatchReal<kBS>{0.25_r}};
+      layout.bendingPlasticity = bending;
+      layout.torsionPlasticity = torsion;
+      auto const out = RunRodBendTwistStress(
+          layout, OutputConfig{.energy = true, .residual = true, .dresidual = true});
+      ReturnLayoutPlasticity(layout, &bending, &torsion);
+      auto const isActive = ComputeLayoutStrains<kBS>(layout).isActive;
+      for (int b = 0; b < kBS; ++b) {
+        if (isActive[b] != 0_r) {
+          continue;
+        }
+        ExpectZeroEnergyResDRes(out[b]);
+        EXPECT_EQ(0.25_r, bending.plasticStrain[0][b]);
+        EXPECT_EQ(-0.5_r, bending.plasticStrain[1][b]);
+        EXPECT_EQ(0.125_r, bending.accumulatedPlasticStrain[b]);
+        EXPECT_EQ(0.5_r, torsion.plasticStrain[0][b]);
+        EXPECT_EQ(0.25_r, torsion.accumulatedPlasticStrain[b]);
+      }
+    }
+  });
+}
+
+// The batched return matches the local return of each lane's strains; it keeps the residual of the
+// step, is idempotent, grows yielded lanes and keeps elastic ones; returning both modes together
+// matches returning each alone.
+TEST(Rod, ReturnRodPlasticity) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    for (real const phi : {0_r, 0.1_r}) {
+      for (bool const cyclic : {false, true}) {
+        unsigned int const seed = 300u + 10u * (phi > 0_r) + cyclic;
+        NdArray<RodStencil, kBS> stencils;
+        for (int b = 0; b < kBS; ++b) {
+          stencils[b] = MakeStencil(
+              seed + static_cast<unsigned int>(31 * b), kDeformations[b % kNumDeformations], 3);
+        }
+        auto layout = cyclic ? BuildCyclicIndependent<kBS>(stencils)
+                             : BuildShuffledIndependent<kBS>(stencils);
+        SetLanePlasticity<kBS>(layout, true, true, phi, seed);
+        auto const committedB = *layout.bendingPlasticity;
+        auto const committedT = *layout.torsionPlasticity;
+        auto const returnModes = [&](BatchLayout<kBS> const& l, bool bending, bool torsion) {
+          auto b = committedB;
+          auto t = committedT;
+          ReturnLayoutPlasticity(l, bending ? &b : nullptr, torsion ? &t : nullptr);
+          return std::pair{b, t};
+        };
+        auto const [returnedB, returnedT] = returnModes(layout, true, true);
+        auto const strains = ComputeLayoutStrains<kBS>(layout);
+        auto const expectedB =
+            ReturnRodPlasticState<kBS, 2>(strains.bending, kFlexuralStiffness, committedB);
+        auto const expectedT =
+            ReturnRodPlasticState<kBS, 1>(strains.torsion, {kTorsionalStiffness}, committedT);
+        auto const bendingOnly = returnModes(layout, true, false).first;
+        auto const torsionOnly = returnModes(layout, false, true).second;
+        for (int b = 0; b < kBS; ++b) {
+          for (int c = 0; c < 2; ++c) {
+            EXPECT_EQ(expectedB.plasticStrain[c][b], returnedB.plasticStrain[c][b]);
+            EXPECT_EQ(bendingOnly.plasticStrain[c][b], returnedB.plasticStrain[c][b]);
+          }
+          EXPECT_EQ(expectedT.plasticStrain[0][b], returnedT.plasticStrain[0][b]);
+          EXPECT_EQ(torsionOnly.plasticStrain[0][b], returnedT.plasticStrain[0][b]);
+          EXPECT_EQ(expectedB.accumulatedPlasticStrain[b], returnedB.accumulatedPlasticStrain[b]);
+          EXPECT_EQ(expectedT.accumulatedPlasticStrain[b], returnedT.accumulatedPlasticStrain[b]);
+          // SetLanePlasticity seeds torsion with seed + 7.
+          EXPECT_EQ(
+              LaneTrialNormFactor(b, seed) > 1_r,
+              returnedB.accumulatedPlasticStrain[b] > committedB.accumulatedPlasticStrain[b]);
+          EXPECT_EQ(
+              LaneTrialNormFactor(b, seed + 7u) > 1_r,
+              returnedT.accumulatedPlasticStrain[b] > committedT.accumulatedPlasticStrain[b]);
+        }
+        // The residual of the step is unchanged by advancing the history there.
+        auto advanced = layout;
+        advanced.bendingPlasticity = returnedB;
+        advanced.torsionPlasticity = returnedT;
+        OutputConfig const res{.energy = false, .residual = true, .dresidual = false};
+        auto const before = RunRodBendTwistStress(layout, res);
+        auto const after = RunRodBendTwistStress(advanced, res);
+        for (int b = 0; b < kBS; ++b) {
+          ExpectNearL2(before[b].residual, after[b].residual, kResRelTol, kResAbsTol);
+        }
+        // Idempotence up to rounding.
+        auto again = returnedB;
+        auto againT = returnedT;
+        ReturnLayoutPlasticity(layout, &again, &againT);
+        for (int b = 0; b < kBS; ++b) {
+          EXPECT_NEAR(
+              returnedB.accumulatedPlasticStrain[b], again.accumulatedPlasticStrain[b], kLocalTol);
+          EXPECT_NEAR(
+              returnedT.accumulatedPlasticStrain[b], againT.accumulatedPlasticStrain[b], kLocalTol);
+        }
+      }
+    }
+  });
+}
+
+// The strains are densities per unit reference length: a uniform curvature or twist rate gives the
+// same strains, and the same plastic return, at any edge length. The integrated binormal of a turn
+// by an angle β is 2·tan(β/2), so turns by β = 2·atan(k·h/2) over edges of length h have the
+// curvature or twist density k.
+TEST(Rod, BendTwistStrainDensitiesAreMeshIndependent) {
+  real constexpr kCurvature = 0.75_r;
+  real constexpr kTwistRate = -0.5_r;
+  real constexpr kPhi = 0.1_r;
+  for (real const h : {0.5_r, 2_r}) {
+    real const bendAngle = 2_r * ATan(0.5_r * kCurvature * h);
+    real const twistAngle = 2_r * ATan(0.5_r * kTwistRate * h);
+    // Bend in the xy-plane, with the frame axes along z, about which it bends.
+    BatchLayout<1> bend;
+    ResizeLayout(bend, 3, 3);
+    bend.meshNodes[0] = Real3{-h, 0_r, 0_r};
+    bend.meshNodes[1] = Real3{};
+    bend.meshNodes[2] = Real3{h, 0_r, 0_r};
+    for (int e = 0; e < 3; ++e) {
+      bend.frameAxes[e] = bend.referenceAxes[e] = Real3{0_r, 0_r, 1_r};
+    }
+    for (int n = 0; n < 3; ++n) {
+      for (int d = 0; d < kNumRodFields; ++d) {
+        bend.l2gFlat[n * kNumRodFields + d] = n * kNumRodFields + d;
+      }
+    }
+    bend.elementIndices[0] = 0;
+    bend.disp = {};
+    bend.disp[2 * kNumRodFields] = BatchReal<1>{h * (Cos(bendAngle) - 1_r)};
+    bend.disp[2 * kNumRodFields + 1] = BatchReal<1>{h * Sin(bendAngle)};
+    auto const bendStrains = ComputeLayoutStrains<1>(bend);
+    EXPECT_NEAR(kCurvature, bendStrains.bending[0][0], kLocalTol);
+    EXPECT_NEAR(0_r, bendStrains.bending[1][0], kLocalTol);
+    EXPECT_NEAR(0_r, bendStrains.torsion[0][0], kLocalTol);
+
+    // Twist of a straight rod along x.
+    BatchLayout<1> twist = bend;
+    twist.disp = {};
+    twist.frameAxes[0] = twist.referenceAxes[0] = twist.referenceAxes[1] = Real3{0_r, 1_r, 0_r};
+    twist.frameAxes[1] = Real3{0_r, Cos(twistAngle), Sin(twistAngle)};
+    auto const twistStrains = ComputeLayoutStrains<1>(twist);
+    EXPECT_NEAR(kTwistRate, twistStrains.torsion[0][0], kLocalTol);
+    EXPECT_NEAR(0_r, twistStrains.bending[0][0], kLocalTol);
+    EXPECT_NEAR(0_r, twistStrains.bending[1][0], kLocalTol);
+
+    // Yield at half the strain of each mode.
+    auto bending = MakeLocalPlasticity<2>(0.125_r * kFlexuralStiffness[0] * Sqr(kCurvature), kPhi);
+    auto torsion = MakeLocalPlasticity<1>(0.125_r * kTorsionalStiffness * Sqr(kTwistRate), kPhi);
+    ReturnLayoutPlasticity<1>(bend, &bending, nullptr);
+    ReturnLayoutPlasticity<1>(twist, nullptr, &torsion);
+    // The permanent set (1 − φ)·(k − k_y) of proportional loading.
+    EXPECT_NEAR((1_r - kPhi) * 0.5_r * kCurvature, bending.plasticStrain[0][0], kLocalTol);
+    EXPECT_NEAR((1_r - kPhi) * 0.5_r * kTwistRate, torsion.plasticStrain[0][0], kLocalTol);
+  }
 }

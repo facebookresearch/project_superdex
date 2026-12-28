@@ -268,6 +268,258 @@ bool RodAxialStress(
   return true;
 }
 
+namespace {
+// Per-lane node indices of a batch of bend/twist stencils, with the mask of the lanes with three
+// distinct nodes.
+template <int kBatchSize>
+struct RodBendTwistNodes {
+  NdArray<int, kBatchSize> node0Idx;
+  NdArray<int, kBatchSize> node1Idx;
+  NdArray<int, kBatchSize> node2Idx;
+  BatchReal<kBatchSize> isActive;
+};
+} // namespace
+
+template <int kBatchSize>
+[[nodiscard]] static MOCHI_FORCE_INLINE RodBendTwistNodes<kBatchSize> GatherRodBendTwistNodes(
+    NdArray<int, kBatchSize> const& elementIndices,
+    Span<int const> l2gFlat) {
+  using V = BatchReal<kBatchSize>;
+  RodBendTwistNodes<kBatchSize> out MOCHI_NO_INIT;
+  alignas(alignof(V)) real staging[V::kSize]{};
+  for (int b = 0; b < kBatchSize; ++b) {
+    out.node0Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 0);
+    out.node1Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 1);
+    out.node2Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 2);
+    bool const distinct = out.node0Idx[b] != out.node1Idx[b] &&
+        out.node1Idx[b] != out.node2Idx[b] && out.node0Idx[b] != out.node2Idx[b];
+    staging[b] = distinct ? 1_r : 0_r;
+  }
+  out.isActive = (Load<V>(staging) > V{0});
+  return out;
+}
+
+template <int kBatchSize>
+[[nodiscard]] static MOCHI_FORCE_INLINE NdArray<BatchReal3<kBatchSize>, kNumRodStencilNodes>
+GatherRodStencilPositions(Span<Real3 const> meshNodes, RodBendTwistNodes<kBatchSize> const& nodes) {
+  using V = BatchReal<kBatchSize>;
+  alignas(alignof(V)) real staging[V::kSize]{};
+  NdArray<BatchReal3<kBatchSize>, kNumRodStencilNodes> X MOCHI_NO_INIT;
+  for (int n = 0; n < kNumRodStencilNodes; ++n) {
+    for (int d = 0; d < 3; ++d) {
+      for (int b = 0; b < kBatchSize; ++b) {
+        int const node = (n == 0) ? nodes.node0Idx[b]
+            : (n == 1)            ? nodes.node1Idx[b]
+                                  : nodes.node2Idx[b];
+        staging[b] = meshNodes[node][d];
+      }
+      X[n][d] = Load<V>(staging);
+    }
+  }
+  return X;
+}
+
+/// @brief Gathers the per-edge axes of the two edges of each stencil.
+///
+/// @details Axes are stored per edge (one entry per element, indexed by the edge's first node), so
+/// they are shorter than the node array. Boundary (collapsed) stencils are masked out by the
+/// callers, but their gathered node indices (node 0 and node 1, the two edge-first nodes) can point
+/// one past the last edge; the gather index is clamped to stay in bounds (the gathered value is
+/// discarded for those inactive lanes).
+template <int kBatchSize>
+static MOCHI_FORCE_INLINE void GatherRodStencilEdgeAxes(
+    Span<Real3 const> axes,
+    RodBendTwistNodes<kBatchSize> const& nodes,
+    BatchReal3<kBatchSize>& outAxis0,
+    BatchReal3<kBatchSize>& outAxis1) {
+  using V = BatchReal<kBatchSize>;
+  alignas(alignof(V)) real staging[V::kSize]{};
+  int const lastAxis = isize(axes) - 1;
+  for (int d = 0; d < 3; ++d) {
+    for (int b = 0; b < kBatchSize; ++b) {
+      staging[b] = axes[Min(nodes.node0Idx[b], lastAxis)][d];
+    }
+    outAxis0[d] = Load<V>(staging);
+    for (int b = 0; b < kBatchSize; ++b) {
+      staging[b] = axes[Min(nodes.node1Idx[b], lastAxis)][d];
+    }
+    outAxis1[d] = Load<V>(staging);
+  }
+}
+
+/// @brief Projected curvatures and integrated twist (ka, kb, twist) of a stencil for the
+/// displacement stencil @p dispStencil and per-edge frame axes @p a0, @p a1 (cf.
+/// @ref RodBendTwistStress).
+template <int kBatchSize, class DispT>
+[[nodiscard]] static MOCHI_FORCE_INLINE NdArray<BatchReal<kBatchSize>, 3>
+ComputeRodBendTwistProjections(
+    NdArray<BatchReal3<kBatchSize>, kNumRodStencilNodes> const& X,
+    DispT const& dispStencil,
+    BatchReal3<kBatchSize> const& a0,
+    BatchReal3<kBatchSize> const& a1,
+    BatchReal<kBatchSize> L2inv) {
+  using V = BatchReal<kBatchSize>;
+  using V3 = BatchReal3<kBatchSize>;
+  NdArray<V3, kNumRodStencilNodes> x MOCHI_NO_INIT;
+  for (int n = 0; n < kNumRodStencilNodes; ++n) {
+    for (int d = 0; d < 3; ++d) {
+      x[n][d] = X[n][d] + dispStencil[n * kNumRodFields + d];
+    }
+  }
+  V3 const e0 = x[1] - x[0];
+  V3 const e1 = x[2] - x[1];
+  V const e0Norm = Max(Norm(e0), V{std::numeric_limits<real>::min()});
+  V const e1Norm = Max(Norm(e1), V{std::numeric_limits<real>::min()});
+  V3 const e0Hat = (V{1} / e0Norm) * e0;
+  V3 const e1Hat = (V{1} / e1Norm) * e1;
+  V3 const eAvg = Normalize(e0Hat + e1Hat);
+  V3 const a0Node = DotMatVec(details::ParallelTransportOperator(e0Hat, eAvg), a0);
+  V3 const a1Node = DotMatVec(details::ParallelTransportOperator(e1Hat, eAvg), a1);
+  V3 const aAvg = Normalize(a0Node + a1Node);
+  V3 const bAvg = Normalize(Cross(eAvg, a0Node) + Cross(eAvg, a1Node));
+  V const l = V{0.5_r} * (e0Norm + e1Norm);
+  V3 const k = (l * L2inv) * IntegratedCurvatureBinormal(e0Hat, e1Hat);
+  return {Dot(k, aAvg), Dot(k, bAvg), Dot(IntegratedCurvatureBinormal(a0Node, a1Node), eAvg)};
+}
+
+/// @brief Reference projected curvatures and integrated twist (KA, KB, twist) of a stencil with the
+/// reference edges @p E0, @p E1 and reference per-edge frame axes @p A0, @p A1.
+template <int kBatchSize>
+[[nodiscard]] static MOCHI_FORCE_INLINE NdArray<BatchReal<kBatchSize>, 3>
+ComputeRodReferenceBendTwistProjections(
+    BatchReal3<kBatchSize> const& E0,
+    BatchReal3<kBatchSize> const& E1,
+    BatchReal<kBatchSize> E0Norm,
+    BatchReal<kBatchSize> E1Norm,
+    BatchReal<kBatchSize> Linv,
+    BatchReal3<kBatchSize> const& A0,
+    BatchReal3<kBatchSize> const& A1) {
+  using V = BatchReal<kBatchSize>;
+  using V3 = BatchReal3<kBatchSize>;
+  V3 const E0Hat = (V{1} / E0Norm) * E0;
+  V3 const E1Hat = (V{1} / E1Norm) * E1;
+  V3 const EAvg = Normalize(E0Hat + E1Hat);
+  V3 const A0Node = DotMatVec(details::ParallelTransportOperator(E0Hat, EAvg), A0);
+  V3 const A1Node = DotMatVec(details::ParallelTransportOperator(E1Hat, EAvg), A1);
+  V3 const B0Node = Cross(EAvg, A0Node);
+  V3 const B1Node = Cross(EAvg, A1Node);
+  V3 const AAvg = Normalize(A0Node + A1Node);
+  V3 const BAvg = Normalize(B0Node + B1Node);
+
+  // Project curvature binormals onto the material axes.
+  V3 const K = Linv * IntegratedCurvatureBinormal(E0Hat, E1Hat);
+  return {Dot(K, AAvg), Dot(K, BAvg), Dot(IntegratedCurvatureBinormal(A0Node, A1Node), EAvg)};
+}
+
+/// @brief Adds the stiffness damping of the elastic strain of a plastic mode (see
+/// resultant_plasticity.h) to its response at the strain densities @p strain. The energy density
+/// and moment are damped if @p evalEnergyOrMoment, and the tangent if @p evalTangent. The tangent
+/// does not need the stage-start strain densities @p stageStartStrain.
+template <int kBatchSize, int kDim>
+static MOCHI_FORCE_INLINE void AddRodPlasticDamping(
+    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
+    NdArray<BatchReal<kBatchSize>, kDim> const& stageStartStrain,
+    NdArray<real, kDim> const& stiffness,
+    BatchRodPlasticity<kBatchSize, kDim> const& plasticity,
+    real dampingFactor,
+    bool evalEnergyOrMoment,
+    bool evalTangent,
+    RodPlasticResponseResult<kBatchSize, kDim>& inOutResponse) {
+  using V = BatchReal<kBatchSize>;
+  V const factor{dampingFactor};
+  if (evalEnergyOrMoment) {
+    auto const stageStart = RodPlasticResponse<kBatchSize, kDim>(
+        stageStartStrain, stiffness, plasticity, /*evalTangent*/ false);
+    inOutResponse.energy += factor *
+        (inOutResponse.energy - stageStart.energy -
+         Dot(stageStart.moment, strain - stageStartStrain));
+    inOutResponse.moment += factor * (inOutResponse.moment - stageStart.moment);
+  }
+  if (evalTangent) {
+    inOutResponse.tangent *= V{1_r} + factor;
+  }
+}
+
+template <int kBatchSize>
+RodBendTwistStrains<kBatchSize> ComputeRodBendTwistStrains(
+    Span<Real3 const> meshNodes,
+    Span<Real3 const> frameAxes,
+    Span<Real3 const> referenceAxes,
+    BatchRodVector<kBatchSize> const& disp,
+    NdArray<int, kBatchSize> const& elementIndices,
+    Span<int const> l2gFlat) {
+  using V = BatchReal<kBatchSize>;
+  using V3 = BatchReal3<kBatchSize>;
+  auto const nodes = GatherRodBendTwistNodes<kBatchSize>(elementIndices, l2gFlat);
+  RodBendTwistStrains<kBatchSize> out{};
+  out.isActive = nodes.isActive;
+  // Without an active lane, the axis arrays may be empty.
+  if (!AnyTrue(nodes.isActive)) MOCHI_UNLIKELY {
+    return out;
+  }
+  auto const X = GatherRodStencilPositions<kBatchSize>(meshNodes, nodes);
+  V3 a0 MOCHI_NO_INIT, a1 MOCHI_NO_INIT, A0 MOCHI_NO_INIT, A1 MOCHI_NO_INIT;
+  GatherRodStencilEdgeAxes<kBatchSize>(frameAxes, nodes, a0, a1);
+  GatherRodStencilEdgeAxes<kBatchSize>(referenceAxes, nodes, A0, A1);
+
+  V3 const E0 = X[1] - X[0];
+  V3 const E1 = X[2] - X[1];
+  V const E0Norm = Max(Norm(E0), V{std::numeric_limits<real>::min()});
+  V const E1Norm = Max(Norm(E1), V{std::numeric_limits<real>::min()});
+  V const Linv = V{1} / (V{0.5_r} * (E0Norm + E1Norm));
+  auto const current = ComputeRodBendTwistProjections<kBatchSize>(X, disp, a0, a1, Linv * Linv);
+  auto const reference =
+      ComputeRodReferenceBendTwistProjections<kBatchSize>(E0, E1, E0Norm, E1Norm, Linv, A0, A1);
+
+  out.bending[0] = current[0] - reference[0];
+  out.bending[1] = current[1] - reference[1];
+  out.torsion[0] = (current[2] - reference[2]) * Linv;
+  return out;
+}
+
+// Returns @p inOutPlasticity at @p strain in the active lanes, and keeps it in the others.
+template <int kBatchSize, int kDim>
+static MOCHI_FORCE_INLINE void ReturnActiveLanes(
+    BatchReal<kBatchSize> isActive,
+    NdArray<BatchReal<kBatchSize>, kDim> const& strain,
+    NdArray<real, kDim> const& stiffness,
+    BatchRodPlasticity<kBatchSize, kDim>& inOutPlasticity) {
+  auto const returned = ReturnRodPlasticState<kBatchSize, kDim>(strain, stiffness, inOutPlasticity);
+  for (int c = 0; c < kDim; ++c) {
+    inOutPlasticity.plasticStrain[c] =
+        Select(isActive, returned.plasticStrain[c], inOutPlasticity.plasticStrain[c]);
+  }
+  inOutPlasticity.accumulatedPlasticStrain =
+      Select(isActive, returned.accumulatedPlasticStrain, inOutPlasticity.accumulatedPlasticStrain);
+}
+
+template <int kBatchSize>
+void ReturnRodPlasticity(
+    Span<Real3 const> meshNodes,
+    Span<Real3 const> frameAxes,
+    Span<Real3 const> referenceAxes,
+    BatchRodVector<kBatchSize> const& disp,
+    NdArray<int, kBatchSize> const& elementIndices,
+    Span<int const> l2gFlat,
+    Real2 flexuralStiffness,
+    real torsionalStiffness,
+    BatchRodBendingPlasticity<kBatchSize>* bendingPlasticity,
+    BatchRodTorsionPlasticity<kBatchSize>* torsionPlasticity) {
+  auto const strains = ComputeRodBendTwistStrains<kBatchSize>(
+      meshNodes, frameAxes, referenceAxes, disp, elementIndices, l2gFlat);
+  if (bendingPlasticity) {
+    ReturnActiveLanes<kBatchSize, 2>(
+        strains.isActive, strains.bending, flexuralStiffness, *bendingPlasticity);
+  }
+  if (torsionPlasticity) {
+    ReturnActiveLanes<kBatchSize, 1>(
+        strains.isActive,
+        strains.torsion,
+        NdArray<real, 1>{torsionalStiffness},
+        *torsionPlasticity);
+  }
+}
+
 template <int kBatchSize>
 bool RodBendTwistStress(
     Span<Real3 const> meshNodes,
@@ -283,7 +535,9 @@ bool RodBendTwistStress(
     real torsionalStiffness,
     real stiffnessDampingFactor,
     NdArray<BatchReal<kBatchSize>, kNumRodStencilDofs> const* stageStartDisp,
-    Span<Real3 const> stageStartFrameAxes) {
+    Span<Real3 const> stageStartFrameAxes,
+    BatchRodBendingPlasticity<kBatchSize> const* bendingPlasticity,
+    BatchRodTorsionPlasticity<kBatchSize> const* torsionPlasticity) {
   using V = BatchReal<kBatchSize>;
   using Vd = BatchDouble<kBatchSize>;
   using V3 = BatchReal3<kBatchSize>;
@@ -305,51 +559,16 @@ bool RodBendTwistStress(
   constexpr int kDofs = kNumRodStencilDofs;
 
   // --- Per-lane stencil node indices + boundary mask (3 distinct nodes required) ---
-  alignas(alignof(V)) real staging[V::kSize]{};
-  NdArray<int, kBatchSize> node0Idx MOCHI_NO_INIT;
-  NdArray<int, kBatchSize> node1Idx MOCHI_NO_INIT;
-  NdArray<int, kBatchSize> node2Idx MOCHI_NO_INIT;
-  for (int b = 0; b < kBatchSize; ++b) {
-    node0Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 0);
-    node1Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 1);
-    node2Idx[b] = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 2);
-    bool const distinct =
-        node0Idx[b] != node1Idx[b] && node1Idx[b] != node2Idx[b] && node0Idx[b] != node2Idx[b];
-    staging[b] = distinct ? 1_r : 0_r;
-  }
-  V const isActive = (Load<V>(staging) > V{0});
+  auto const nodes = GatherRodBendTwistNodes<kBatchSize>(elementIndices, l2gFlat);
+  V const isActive = nodes.isActive;
   if (!AnyTrue(isActive)) MOCHI_UNLIKELY {
     return false;
   }
 
-  // --- Gather reference node positions and current/reference frame axes ---
-  NdArray<V3, kNumRodStencilNodes> X MOCHI_NO_INIT;
-  for (int n = 0; n < kNumRodStencilNodes; ++n) {
-    for (int d = 0; d < 3; ++d) {
-      for (int b = 0; b < kBatchSize; ++b) {
-        int const node = (n == 0) ? node0Idx[b] : (n == 1) ? node1Idx[b] : node2Idx[b];
-        staging[b] = meshNodes[node][d];
-      }
-      X[n][d] = Load<V>(staging);
-    }
-  }
-  // Frame axes and reference axes are stored per edge (one entry per element, indexed by the edge's
-  // first node), so they are shorter than the node array. Boundary (collapsed) stencils are masked
-  // out below, but their gathered node indices (node 0 and node 1, the two edge-first nodes) can
-  // point one past the last edge; clamp the gather index to stay in bounds (the gathered value is
-  // discarded for those inactive lanes).
-  int const lastFrameAxis = isize(frameAxes) - 1;
+  // --- Gather reference node positions and current frame axes ---
+  auto const X = GatherRodStencilPositions<kBatchSize>(meshNodes, nodes);
   V3 a0 MOCHI_NO_INIT, a1 MOCHI_NO_INIT;
-  for (int d = 0; d < 3; ++d) {
-    for (int b = 0; b < kBatchSize; ++b) {
-      staging[b] = frameAxes[Min(node0Idx[b], lastFrameAxis)][d];
-    }
-    a0[d] = Load<V>(staging);
-    for (int b = 0; b < kBatchSize; ++b) {
-      staging[b] = frameAxes[Min(node1Idx[b], lastFrameAxis)][d];
-    }
-    a1[d] = Load<V>(staging);
-  }
+  GatherRodStencilEdgeAxes<kBatchSize>(frameAxes, nodes, a0, a1);
 
   // --- Kinematics ---
   NdArray<V3, kNumRodStencilNodes> x MOCHI_NO_INIT;
@@ -399,11 +618,17 @@ bool RodBendTwistStress(
   V kaStrain MOCHI_NO_INIT;
   V kbStrain MOCHI_NO_INIT;
   V twistStrain MOCHI_NO_INIT;
-  // Stiffness damping unified into the elastic formulas: scale each material stiffness by
-  // (1 + factor) and use modified strains ε̃ = ε − (factor/(1+factor))·ε₀ (ε₀ = stage-start
-  // strain). Feeding (eff*, eff*Strain) through the standard undamped formulas reproduces the
-  // damped stress k·[ε + factor·(ε − ε₀)] and its exact tangent, since the response is linear in
-  // the strains. When damping is off, eff* = k and the modified strains equal the plain strains.
+  // Stage-start strains, for stiffness damping of the energy and residual.
+  V kaStrainSs{0_r};
+  V kbStrainSs{0_r};
+  V twistStrainSs{0_r};
+  // Stiffness damping of an elastic mode is unified into the elastic formulas: scale each material
+  // stiffness by (1 + factor) and use modified strains ε̃ = ε − (factor/(1+factor))·ε₀ (ε₀ =
+  // stage-start strain). Feeding (eff*, eff*Strain) through the standard undamped formulas
+  // reproduces the damped stress k·[ε + factor·(ε − ε₀)] and its exact tangent, since the response
+  // is linear in the strains. When damping is off, eff* = k and the modified strains equal the
+  // plain strains. A plastic mode instead damps only its elastic strain (see
+  // resultant_plasticity.h).
   V effKa MOCHI_NO_INIT;
   V effKb MOCHI_NO_INIT;
   V effTwist MOCHI_NO_INIT;
@@ -416,68 +641,19 @@ bool RodBendTwistStress(
   V const effGJ = V{1_r + effFactor} * GJ;
   real const ssWeight = effFactor > 0_r ? effFactor / (1_r + effFactor) : 0_r;
 
-  // Helper computing the current-config projected curvatures/twist (ka, kb, twist) for a given
-  // displacement stencil and per-edge frame axes. Used to re-evaluate the stage-start state for
-  // stiffness damping. The reference projections (KA, KB, reference twist) are identical for the
-  // current and stage-start states, so they cancel in the strain deltas and are not recomputed.
-  auto computeBendTwistProjections = [&](auto const& dispStencil,
-                                         V3 const& a0In,
-                                         V3 const& a1In,
-                                         V& outKa,
-                                         V& outKb,
-                                         V& outTwist) {
-    NdArray<V3, kNumRodStencilNodes> xLoc MOCHI_NO_INIT;
-    for (int n = 0; n < kNumRodStencilNodes; ++n) {
-      for (int d = 0; d < 3; ++d) {
-        xLoc[n][d] = X[n][d] + dispStencil[n * kNumRodFields + d];
-      }
-    }
-    V3 const e0L = xLoc[1] - xLoc[0];
-    V3 const e1L = xLoc[2] - xLoc[1];
-    V const e0NormL = Max(Norm(e0L), V{std::numeric_limits<real>::min()});
-    V const e1NormL = Max(Norm(e1L), V{std::numeric_limits<real>::min()});
-    V3 const e0HatL = (V{1} / e0NormL) * e0L;
-    V3 const e1HatL = (V{1} / e1NormL) * e1L;
-    V3 const eAvgL = Normalize(e0HatL + e1HatL);
-    V3 const a0NodeL = DotMatVec(details::ParallelTransportOperator(e0HatL, eAvgL), a0In);
-    V3 const a1NodeL = DotMatVec(details::ParallelTransportOperator(e1HatL, eAvgL), a1In);
-    V3 const aAvgL = Normalize(a0NodeL + a1NodeL);
-    V3 const bAvgL = Normalize(Cross(eAvgL, a0NodeL) + Cross(eAvgL, a1NodeL));
-    V const lL = V{0.5_r} * (e0NormL + e1NormL);
-    V3 const kLoc = (lL * L2inv) * IntegratedCurvatureBinormal(e0HatL, e1HatL);
-    outKa = Dot(kLoc, aAvgL);
-    outKb = Dot(kLoc, bAvgL);
-    outTwist = Dot(IntegratedCurvatureBinormal(a0NodeL, a1NodeL), eAvgL);
-  };
-
-  if (evalObj || evalRes) {
+  // The plastic tangents depend on the strains, unlike the elastic ones.
+  bool const needStrains =
+      evalObj || evalRes || (evalDRes && (bendingPlasticity || torsionPlasticity));
+  RodPlasticResponseResult<kBatchSize, 2> bendingResponse MOCHI_NO_INIT;
+  RodPlasticResponseResult<kBatchSize, 1> torsionResponse MOCHI_NO_INIT;
+  if (needStrains) {
     V3 A0 MOCHI_NO_INIT, A1 MOCHI_NO_INIT;
-    int const lastReferenceAxis = isize(referenceAxes) - 1;
-    for (int d = 0; d < 3; ++d) {
-      for (int b = 0; b < kBatchSize; ++b) {
-        staging[b] = referenceAxes[Min(node0Idx[b], lastReferenceAxis)][d];
-      }
-      A0[d] = Load<V>(staging);
-      for (int b = 0; b < kBatchSize; ++b) {
-        staging[b] = referenceAxes[Min(node1Idx[b], lastReferenceAxis)][d];
-      }
-      A1[d] = Load<V>(staging);
-    }
-
-    V3 const E0Hat = (V{1} / E0Norm) * E0;
-    V3 const E1Hat = (V{1} / E1Norm) * E1;
-    V3 const EAvg = Normalize(E0Hat + E1Hat);
-    V3 const A0Node = DotMatVec(details::ParallelTransportOperator(E0Hat, EAvg), A0);
-    V3 const A1Node = DotMatVec(details::ParallelTransportOperator(E1Hat, EAvg), A1);
-    V3 const B0Node = Cross(EAvg, A0Node);
-    V3 const B1Node = Cross(EAvg, A1Node);
-    V3 const AAvg = Normalize(A0Node + A1Node);
-    V3 const BAvg = Normalize(B0Node + B1Node);
-
-    // Project curvature binormals onto the material axes.
-    V3 const K = Linv * IntegratedCurvatureBinormal(E0Hat, E1Hat);
-    V const KA = Dot(K, AAvg);
-    V const KB = Dot(K, BAvg);
+    GatherRodStencilEdgeAxes<kBatchSize>(referenceAxes, nodes, A0, A1);
+    auto const reference =
+        ComputeRodReferenceBendTwistProjections<kBatchSize>(E0, E1, E0Norm, E1Norm, Linv, A0, A1);
+    V const KA = reference[0];
+    V const KB = reference[1];
+    V const dReferenceTwist = reference[2];
     V const ka = Dot(k, aAvg);
     V const kb = Dot(k, bAvg);
 
@@ -485,7 +661,6 @@ bool RodBendTwistStress(
     // relative twist between adjacent elements.
     V3 const a01Binorm = IntegratedCurvatureBinormal(a0Node, a1Node);
     V const dCurrentTwist = Dot(a01Binorm, eAvg);
-    V const dReferenceTwist = Dot(IntegratedCurvatureBinormal(A0Node, A1Node), EAvg);
 
     // Strains.
     kaStrain = ka - KA;
@@ -496,33 +671,65 @@ bool RodBendTwistStress(
     effKa = kaStrain;
     effKb = kbStrain;
     effTwist = twistStrain;
-    if (hasDamping) {
-      // Gather the stage-start per-edge frame axes (same indexing/clamping as the current axes).
-      int const lastStageStartAxis = isize(stageStartFrameAxes) - 1;
+    // The stage-start strains enter the energy and residual, not the tangent.
+    if (hasDamping && (evalObj || evalRes)) {
       V3 a0Ss MOCHI_NO_INIT, a1Ss MOCHI_NO_INIT;
-      for (int d = 0; d < 3; ++d) {
-        for (int b = 0; b < kBatchSize; ++b) {
-          staging[b] = stageStartFrameAxes[Min(node0Idx[b], lastStageStartAxis)][d];
-        }
-        a0Ss[d] = Load<V>(staging);
-        for (int b = 0; b < kBatchSize; ++b) {
-          staging[b] = stageStartFrameAxes[Min(node1Idx[b], lastStageStartAxis)][d];
-        }
-        a1Ss[d] = Load<V>(staging);
+      GatherRodStencilEdgeAxes<kBatchSize>(stageStartFrameAxes, nodes, a0Ss, a1Ss);
+      // The stage-start strains reuse the same reference projections (KA/KB/dReferenceTwist).
+      auto const stageStart =
+          ComputeRodBendTwistProjections<kBatchSize>(X, *stageStartDisp, a0Ss, a1Ss, L2inv);
+      kaStrainSs = stageStart[0] - KA;
+      kbStrainSs = stageStart[1] - KB;
+      twistStrainSs = stageStart[2] - dReferenceTwist;
+      effKa = kaStrain - V{ssWeight} * kaStrainSs;
+      effKb = kbStrain - V{ssWeight} * kbStrainSs;
+      effTwist = twistStrain - V{ssWeight} * twistStrainSs;
+    }
+
+    if (bendingPlasticity) {
+      NdArray<V, 2> const strain{kaStrain, kbStrain};
+      bendingResponse = RodPlasticResponse<kBatchSize, 2>(
+          strain, flexuralStiffness, *bendingPlasticity, evalDRes);
+      if (hasDamping) {
+        AddRodPlasticDamping<kBatchSize, 2>(
+            strain,
+            NdArray<V, 2>{kaStrainSs, kbStrainSs},
+            flexuralStiffness,
+            *bendingPlasticity,
+            effFactor,
+            evalObj || evalRes,
+            evalDRes,
+            bendingResponse);
       }
-      V kaSs MOCHI_NO_INIT, kbSs MOCHI_NO_INIT, twistSs MOCHI_NO_INIT;
-      computeBendTwistProjections(*stageStartDisp, a0Ss, a1Ss, kaSs, kbSs, twistSs);
-      // Stage-start strains reuse the same reference projections (KA/KB/dReferenceTwist).
-      effKa = kaStrain - V{ssWeight} * (kaSs - KA);
-      effKb = kbStrain - V{ssWeight} * (kbSs - KB);
-      effTwist = twistStrain - V{ssWeight} * (twistSs - dReferenceTwist);
+    }
+    if (torsionPlasticity) {
+      // The torsion return uses the twist per unit reference length.
+      NdArray<V, 1> const strain{twistStrain * Linv};
+      NdArray<real, 1> const stiffness{torsionalStiffness};
+      torsionResponse =
+          RodPlasticResponse<kBatchSize, 1>(strain, stiffness, *torsionPlasticity, evalDRes);
+      if (hasDamping) {
+        AddRodPlasticDamping<kBatchSize, 1>(
+            strain,
+            NdArray<V, 1>{twistStrainSs * Linv},
+            stiffness,
+            *torsionPlasticity,
+            effFactor,
+            evalObj || evalRes,
+            evalDRes,
+            torsionResponse);
+      }
     }
 
     if (evalObj) {
-      // Standard quadratic in the modified strains; equals the elastic + dissipation potential up
-      // to an x-independent constant (ε₀ is fixed within a stage), immaterial to the solver.
-      V const bendEnergy = V{0.5_r} * (effEI1 * Sqr(effKa) + effEI2 * Sqr(effKb)) * L;
-      V const twistEnergy = V{0.5_r} * effGJ * Sqr(effTwist) * Linv;
+      // The elastic energies are the standard quadratics in the modified strains. Both they and the
+      // damped plastic ones equal the elastic (or incremental) + dissipation potential up to an
+      // x-independent constant (ε₀ is fixed within a stage), immaterial to the solver.
+      V const bendEnergy = bendingPlasticity
+          ? bendingResponse.energy * L
+          : V{0.5_r} * (effEI1 * Sqr(effKa) + effEI2 * Sqr(effKb)) * L;
+      V const twistEnergy =
+          torsionPlasticity ? torsionResponse.energy * L : V{0.5_r} * effGJ * Sqr(effTwist) * Linv;
       *outEnergy += StaticCast<Vd>(Select(isActive, bendEnergy + twistEnergy, V{0}));
     }
   }
@@ -639,9 +846,11 @@ bool RodBendTwistStress(
   ddCurrentTwist_dDofs[kNumRodFields + kRodThetaDofOffset] = ddCurrentTwist_dtheta1;
 
   if (evalRes) {
-    V const dbendA = effEI1 * effKa * L;
-    V const dbendB = effEI2 * effKb * L;
-    V const dtwist = effGJ * effTwist * Linv;
+    // Coefficients of the strain derivatives: L·∂ψ/∂κ for bending, and the twist moment for the
+    // integrated twist, since the twist density is twistStrain/L.
+    V const dbendA = bendingPlasticity ? bendingResponse.moment[0] * L : effEI1 * effKa * L;
+    V const dbendB = bendingPlasticity ? bendingResponse.moment[1] * L : effEI2 * effKb * L;
+    V const dtwist = torsionPlasticity ? torsionResponse.moment[0] : effGJ * effTwist * Linv;
     for (int i = 0; i < kActiveDofs; ++i) {
       (*outRes)[i] += Select(
           isActive,
@@ -653,16 +862,23 @@ bool RodBendTwistStress(
 
   if (evalDRes) {
     // Quadratic (automatically-PSD) "material stiffness" approximation, by analogy to how bending
-    // is handled in shell and to geometrically-nonlinear constraints. Exploit symmetry: compute the
-    // upper triangle and mirror. The effective stiffnesses (1 + factor)·k give the exact tangent of
-    // the stiffness-damped residual, since this Gauss–Newton tangent omits geometric stiffness and
-    // the damped stress is linear in the strains.
-    V const EI1L = effEI1 * L;
-    V const EI2L = effEI2 * L;
-    V const tsOverL = effGJ * Linv;
+    // is handled in shell and to geometrically-nonlinear constraints: L·Jᵀ·C·J of the strain
+    // densities, with the PSD material tangent C of each mode. Exploit symmetry: compute the upper
+    // triangle and mirror. Scaling the stiffnesses k of elastic modes and the plastic tangents by
+    // (1 + factor) gives the exact material tangent of the stiffness-damped residual, since the
+    // damping stress is factor times the change of the elastic stress over the stage.
+    V const EI1L = bendingPlasticity ? bendingResponse.tangent[0] * L : effEI1 * L;
+    V const EI2L = bendingPlasticity ? bendingResponse.tangent[2] * L : effEI2 * L;
+    V const EI12L = bendingPlasticity ? bendingResponse.tangent[1] * L : V{0_r};
+    V const tsOverL = torsionPlasticity ? torsionResponse.tangent[0] * Linv : effGJ * Linv;
     for (int i = 0; i < kActiveDofs; ++i) {
-      V const sA_i = EI1L * dkaStrain_dDofs[i];
-      V const sB_i = EI2L * dkbStrain_dDofs[i];
+      V sA_i = EI1L * dkaStrain_dDofs[i];
+      V sB_i = EI2L * dkbStrain_dDofs[i];
+      if (bendingPlasticity) {
+        // Yielded bending couples the two curvature components.
+        sA_i += EI12L * dkbStrain_dDofs[i];
+        sB_i += EI12L * dkaStrain_dDofs[i];
+      }
       V const tw_i = tsOverL * ddCurrentTwist_dDofs[i];
       for (int j = i; j < kActiveDofs; ++j) {
         V const val = Select(
@@ -697,22 +913,42 @@ static_assert(kDefaultFemBatchSize != 1, "Avoid duplicate explicit instantiation
       real,                                           \
       NdArray<BatchReal<BatchSize>, kNumRodStencilDofs> const*);
 
-#define MOCHI_INSTANTIATE_ROD_BEND_TWIST_STRESS(BatchSize)      \
-  template bool RodBendTwistStress<BatchSize>(                  \
-      Span<Real3 const>,                                        \
-      Span<Real3 const>,                                        \
-      Span<Real3 const>,                                        \
-      BatchRodVector<BatchSize> const&,                         \
-      NdArray<int, BatchSize> const&,                           \
-      Span<int const>,                                          \
-      BatchDouble<BatchSize>*,                                  \
-      BatchRodVector<BatchSize>*,                               \
-      BatchRodMatrix<BatchSize>*,                               \
-      Real2,                                                    \
-      real,                                                     \
-      real,                                                     \
-      NdArray<BatchReal<BatchSize>, kNumRodStencilDofs> const*, \
-      Span<Real3 const>);
+#define MOCHI_INSTANTIATE_ROD_BEND_TWIST_STRESS(BatchSize)                       \
+  template bool RodBendTwistStress<BatchSize>(                                   \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      BatchRodVector<BatchSize> const&,                                          \
+      NdArray<int, BatchSize> const&,                                            \
+      Span<int const>,                                                           \
+      BatchDouble<BatchSize>*,                                                   \
+      BatchRodVector<BatchSize>*,                                                \
+      BatchRodMatrix<BatchSize>*,                                                \
+      Real2,                                                                     \
+      real,                                                                      \
+      real,                                                                      \
+      NdArray<BatchReal<BatchSize>, kNumRodStencilDofs> const*,                  \
+      Span<Real3 const>,                                                         \
+      BatchRodBendingPlasticity<BatchSize> const*,                               \
+      BatchRodTorsionPlasticity<BatchSize> const*);                              \
+  template RodBendTwistStrains<BatchSize> ComputeRodBendTwistStrains<BatchSize>( \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      BatchRodVector<BatchSize> const&,                                          \
+      NdArray<int, BatchSize> const&,                                            \
+      Span<int const>);                                                          \
+  template void ReturnRodPlasticity<BatchSize>(                                  \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      Span<Real3 const>,                                                         \
+      BatchRodVector<BatchSize> const&,                                          \
+      NdArray<int, BatchSize> const&,                                            \
+      Span<int const>,                                                           \
+      Real2,                                                                     \
+      real,                                                                      \
+      BatchRodBendingPlasticity<BatchSize>*,                                     \
+      BatchRodTorsionPlasticity<BatchSize>*);
 
 MOCHI_INSTANTIATE_ROD_AXIAL_STRESS(1)
 MOCHI_INSTANTIATE_ROD_AXIAL_STRESS(kDefaultFemBatchSize)
