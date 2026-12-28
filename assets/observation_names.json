@@ -312,14 +312,14 @@
       "topic": "Object",
       "reads": {
         "object.linear_velocity_from_base": {"what": "How fast the object moves.", "unit": "m/s"},
-        "object.linear_velocity_from_base scale=0.2": {"what": "A fifth of that.", "unit": "0.2 × m/s", "older": true}
+        "object.linear_velocity_from_base scale=0.2": {"what": "A fifth of how fast the object moves.", "unit": "0.2 × m/s", "older": true}
       }
     },
     "object_angvel": {
       "topic": "Object",
       "reads": {
         "object.angular_velocity_from_base": {"what": "How fast the object spins.", "unit": "rad/s"},
-        "object.angular_velocity_from_base scale=0.2": {"what": "A fifth of that.", "unit": "0.2 × rad/s", "older": true}
+        "object.angular_velocity_from_base scale=0.2": {"what": "A fifth of how fast the object spins.", "unit": "0.2 × rad/s", "older": true}
       }
     },
     "kp_rel_palm": {
@@ -574,7 +574,7 @@
       "topic": "Own commands",
       "reads": {
         "action": {"what": "The command that led to this moment.", "unit": "as the policy gave it, within the lab’s limits"},
-        "action.previous": {"what": "The command before that one.", "unit": "as the policy gave it, within the lab’s limits", "older": true}
+        "action.previous": {"what": "The command one step before the one that led to this moment.", "unit": "as the policy gave it, within the lab’s limits", "older": true}
       }
     },
     "actions": {
