@@ -132,3 +132,63 @@ TEST(CommandLine, ArgsFromMain) {
   EXPECT_STREQ("--connect", list[0].c_str());
   EXPECT_STREQ("127.0.0.1", list[1].c_str());
 }
+
+static auto ParseMdb(DynamicArray<std::string> args) {
+  return MdbCommandLine::Parse(args);
+}
+
+TEST(MdbCommandLine, NoArgs) {
+  auto [cli, error] = ParseMdb({});
+  EXPECT_EQ(MdbCommandLine{}, cli);
+  EXPECT_STREQ("", error.c_str());
+}
+
+TEST(MdbCommandLine, Connect) {
+  auto [cli, error] = ParseMdb({"--connect", "127.0.0.1:1234"});
+  EXPECT_STREQ("127.0.0.1", cli.address.c_str());
+  EXPECT_EQ(1234, cli.port);
+  EXPECT_STREQ("", error.c_str());
+
+  auto [invalid, invalidError] = ParseMdb({"--connect", "localhost"});
+  EXPECT_EQ(MdbCommandLine{}, invalid);
+  EXPECT_STREQ("Invalid address", invalidError.c_str());
+}
+
+TEST(MdbCommandLine, Wait) {
+  {
+    auto [cli, error] = ParseMdb({"--wait"});
+    EXPECT_TRUE(cli.wait);
+    EXPECT_FALSE(cli.waitSeconds);
+    EXPECT_STREQ("", error.c_str());
+  }
+  {
+    auto [cli, error] = ParseMdb({"--wait", "2.5"});
+    EXPECT_TRUE(cli.wait);
+    EXPECT_EQ(2.5, cli.waitSeconds);
+    EXPECT_STREQ("", error.c_str());
+  }
+  {
+    // The last occurrence wins, so a later --wait without a time removes the limit.
+    auto [cli, error] = ParseMdb({"--wait", "3", "--wait"});
+    EXPECT_TRUE(cli.wait);
+    EXPECT_FALSE(cli.waitSeconds);
+    EXPECT_STREQ("", error.c_str());
+  }
+  for (std::string const time : {"0", "-1", "abc", "1s", "inf"}) {
+    auto [cli, error] = ParseMdb({"--wait", time});
+    EXPECT_EQ(MdbCommandLine{}, cli) << time;
+    EXPECT_EQ("Invalid wait time: " + time, error) << time;
+  }
+}
+
+TEST(MdbCommandLine, Help) {
+  auto [cli, error] = ParseMdb({"--help"});
+  EXPECT_TRUE(cli.help);
+  EXPECT_STREQ("", error.c_str());
+}
+
+TEST(MdbCommandLine, UnknownArg) {
+  auto [cli, error] = ParseMdb({"--singleton"});
+  EXPECT_EQ(MdbCommandLine{}, cli);
+  EXPECT_STREQ("Unknown argument: --singleton", error.c_str());
+}

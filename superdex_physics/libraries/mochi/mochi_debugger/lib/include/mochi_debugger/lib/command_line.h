@@ -20,6 +20,7 @@
 #include <mochi_core/utils/span.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,6 +55,40 @@ struct CommandLine {
   static DynamicArray<std::string> ArgsFromMain(int argc, char** argv);
 
   bool operator==(CommandLine const& rhs) const = default;
+};
+
+/**
+ * @brief Arguments parsed from the mdb command line.
+ */
+struct MdbCommandLine {
+  static constexpr std::string_view kConnectArg = CommandLine::kConnectArg;
+  static constexpr std::string_view kNoConnectArg = "--no-connect";
+  static constexpr std::string_view kListServersArg = "--list-servers";
+  static constexpr std::string_view kWaitArg = "--wait";
+  static constexpr std::string_view kHelpArg = "--help";
+
+  /// Empty means the default, which is the local machine on the default port.
+  std::string address{};
+  uint16_t port = 0;
+  /// Wait for the connection before reading any input.
+  bool wait = false;
+  /// How long to wait. No value means no limit.
+  std::optional<double> waitSeconds{};
+  bool noConnect = false;
+  bool listServers = false;
+  bool help = false;
+
+  /**
+   * @brief Parse a list of command line arguments.
+   *
+   * @details If a valid argument is listed more than once, then the last occurrence wins.
+   *
+   * @param[in] args Incoming arguments
+   * @return Pair of MdbCommandLine and error string (empty means "OK").
+   */
+  static std::pair<MdbCommandLine, std::string> Parse(Span<std::string const> args);
+
+  bool operator==(MdbCommandLine const& rhs) const = default;
 };
 
 } // namespace mochi::dbg

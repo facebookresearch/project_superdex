@@ -23,6 +23,7 @@
 #include <mochi_core/utils/span.h>
 
 #include <cstddef>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -41,7 +42,12 @@ namespace mochi::dbg {
  */
 class Terminal final {
  public:
-  Terminal();
+  /**
+   * @param plain Read complete command lines without completion or redrawing the current line.
+   * Navigation keys require interactive mode. The terminal is also plain when its input
+   * is not an interactive terminal.
+   */
+  explicit Terminal(bool plain = false, FILE* input = stdin, FILE* output = stdout);
   ~Terminal();
 
   Terminal(Terminal const&) = delete;
@@ -68,7 +74,7 @@ class Terminal final {
    */
   void SetPrompt(std::string_view prompt);
 
-  /** @brief Return the terminal width in character cells, or zero when unavailable. */
+  /** @brief Return the terminal width in character cells, or zero when unavailable or plain. */
   [[nodiscard]] size_t GetColumnCount() const;
 
   /** @brief Receives the input line after every edit and cursor movement. */
@@ -107,6 +113,10 @@ class Terminal final {
    * Left/Right move by character, Ctrl/Alt+Left/Right and Alt+B/F move by word, and Home/End
    * or Ctrl+A/E move to line boundaries. Typing, Backspace and Delete edit at the cursor.
    *
+   * When plain, this prints the prompt, then reads one line and echoes it after the prompt. The
+   * prompt stays at the end of the output until a line arrives, which shows that the previous
+   * command has finished.
+   *
    * @param[out] line The submitted line (without the trailing newline).
    * @return False if input was closed (EOF / error), true otherwise.
    */
@@ -126,11 +136,15 @@ class Terminal final {
     std::string suggestion; // completion preview shown after the input
     DynamicArray<std::string> annotations; // shown after the suggestion
     bool rawModeEnabled{false}; // whether the terminal was switched into raw mode
+    bool isPromptShown{false}; // plain only: the prompt is waiting for input at the end
   };
 
   // Clears the current line and redraws the prompt followed by the input buffer, and the
   // suggestion while it matches the input and the cursor is at the end.
   // All helpers below assume the caller holds the state lock (i.e. run inside a Mutate/Read).
+  void WriteRaw(std::string_view text) const;
+  void Flush() const;
+  void WriteColorOn(Color const& color) const;
   void Redraw(State const& state) const;
 
   // Replaces the buffer with the previous (older) history entry, if any.
@@ -139,8 +153,15 @@ class Terminal final {
   // Replaces the buffer with the next (newer) history entry, or the stashed live line.
   void HistoryDown(State& state) const;
 
+  // Plain versions of ReadLine and Print.
+  bool ReadPlainLine(std::string& line);
+  void PrintPlain(std::string_view text);
+
+  FILE* _output = stdout;
   struct InputReader;
   std::unique_ptr<InputReader> _input;
+  bool _plain = false;
+  bool _isEchoDisabled = false; // plain only: the terminal's own echo is off until destruction
   // Escape sequence that starts the faint style of suggestions
   std::string_view const _suggestionStyle;
   InputFn _onInput;

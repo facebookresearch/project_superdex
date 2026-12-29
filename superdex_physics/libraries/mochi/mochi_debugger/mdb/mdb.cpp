@@ -14,18 +14,23 @@
  * limitations under the License.
  */
 
-#include "terminal.h"
+#include <mochi_debugger/lib/terminal.h>
 
+#include <mochi_core/net/client_socket.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_debugger/lib/address.h>
 #include <mochi_debugger/lib/auto_completer.h>
+#include <mochi_debugger/lib/command_line.h>
 #include <mochi_debugger/lib/debug_client.h>
 #include <mochi_physics/dbg/protocol.h>
 
+#include <chrono>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 using namespace mochi;
@@ -33,7 +38,36 @@ using namespace mochi;
 static constexpr Color kErrorColor = MakeColor(0xE06C75FF);
 static constexpr Color kWarningColor = MakeColor(0xE5C07BFF);
 
-int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
+static constexpr char const* kUsage = R"(Usage: mdb [options]
+
+Options:
+  --connect [address][:port]  Connect to this debug server instead of 127.0.0.1:7333.
+  --no-connect                Start disconnected. Use the console's connect command to attach.
+  --list-servers              List available debug servers and exit without attaching.
+                              Use either option without --connect or --wait.
+  --wait [seconds]            Wait for the connection before reading input. If it takes
+                              longer than the given number of seconds, exit with code 1.
+  --help                      Show this help.
+
+With redirected stdin, mdb reads complete commands and prints a plain-text transcript.
+)";
+
+int main(int argc, char** argv) {
+  auto const [cli, cliError] =
+      dbg::MdbCommandLine::Parse(dbg::CommandLine::ArgsFromMain(argc, argv));
+  if (!cliError.empty()) {
+    std::fprintf(stderr, "%s\n\n%s", cliError.c_str(), kUsage);
+    return 2;
+  }
+  if (cli.help) {
+    std::fputs(kUsage, stdout);
+    return 0;
+  }
+  if (cli.listServers) {
+    std::puts(dbg::DebugClient{}.ListServers().c_str());
+    return 0;
+  }
+
   // Create terminal
   dbg::Terminal terminal;
   terminal.Print("Mochi Debugger CLI\n");
@@ -83,7 +117,36 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
       },
       [&](bool backward) { return completer.Cycle(backward); });
 
-  client.Connect(dbg::kLocalHost, dbg::kDefaultDebugServerPort);
+  std::string const address = cli.address.empty() ? std::string(dbg::kLocalHost) : cli.address;
+  uint16_t const port = cli.address.empty() ? dbg::kDefaultDebugServerPort : cli.port;
+  if (!cli.noConnect) {
+    client.Connect(address, port);
+  }
+
+  if (cli.wait) {
+    auto const start = std::chrono::steady_clock::now();
+    while (client.GetStatus() != net::SocketStatus::Connected) {
+      if (client.GetStatus() == net::SocketStatus::Lost) {
+        terminal.Print(
+            "The connection failed before the debugger handshake completed.\n", kErrorColor);
+        return 1;
+      }
+      std::chrono::duration<double> const elapsed = std::chrono::steady_clock::now() - start;
+      if (cli.waitSeconds && elapsed.count() >= *cli.waitSeconds) {
+        terminal.Print(
+            Format(
+                "Could not connect to %s:%u within %g seconds\n",
+                address.c_str(),
+                port,
+                *cli.waitSeconds),
+            kErrorColor);
+        return 1;
+      }
+      // The client reports no event when it connects, so poll its status.
+      // NOLINTNEXTLINE(facebook-hte-BadCall-sleep_for)
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+  }
 
   // Main loop
   std::string input;

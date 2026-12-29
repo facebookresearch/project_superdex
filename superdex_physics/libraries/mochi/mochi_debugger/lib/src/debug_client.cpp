@@ -1216,6 +1216,10 @@ void DebugClient::CmdPing() {
 }
 
 void DebugClient::CmdServers() {
+  Print(ListServers());
+}
+
+std::string DebugClient::ListServers() const {
   // Discover servers
   net::ServerList serverList(kDiscoveryPort);
   serverList.Refresh();
@@ -1230,23 +1234,21 @@ void DebugClient::CmdServers() {
     return std::tie(a.address, a.port) < std::tie(b.address, b.port);
   });
 
-  // Print table
   if (servers.empty()) {
-    Print("No servers found.");
-  } else {
-    std::string text = "Servers:\n";
-    for (auto const& s : servers) {
-      std::string addrPort = Format("%s:%u", s.address.c_str(), static_cast<unsigned>(s.port));
-      std::string suffix;
-      if (s.version != _socket.CalcProtocolVersionHash()) {
-        suffix = " (incompatible)";
-      } else if (s.numClients == s.maxClients) {
-        suffix = " (busy)";
-      }
-      text += Format("  %.21s  %s%s\n", addrPort.c_str(), s.label.c_str(), suffix.c_str());
-    }
-    Print(text);
+    return "No servers found.";
   }
+  std::string text = "Servers:";
+  for (auto const& s : servers) {
+    std::string addrPort = Format("%s:%u", s.address.c_str(), static_cast<unsigned>(s.port));
+    std::string suffix;
+    if (s.version != _protocolVersion) {
+      suffix = " (incompatible)";
+    } else if (s.numClients == s.maxClients) {
+      suffix = " (busy)";
+    }
+    text += Format("\n  %.21s  %s%s", addrPort.c_str(), s.label.c_str(), suffix.c_str());
+  }
+  return text;
 }
 
 void DebugClient::CmdQuit() {

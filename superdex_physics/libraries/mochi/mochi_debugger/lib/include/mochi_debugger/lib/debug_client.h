@@ -260,6 +260,9 @@ class DebugClient {
    */
   void GetAddress(std::string& outAddress, uint16_t& outPort) const;
 
+  /** @brief Discover servers and format the same listing as the `servers` console command. */
+  std::string ListServers() const;
+
   /**
    * @brief Enqueue a message to the server. Thread-safe.
    *

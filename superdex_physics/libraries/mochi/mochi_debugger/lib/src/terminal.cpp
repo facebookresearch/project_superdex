@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "terminal.h"
+#include <mochi_debugger/lib/terminal.h>
 
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/defer.h>
@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 #if MOCHI_PLATFORM_WINDOWS
@@ -32,6 +33,7 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <io.h>
 #else
 #include <signal.h>
 #include <sys/ioctl.h>
@@ -41,21 +43,22 @@
 
 namespace mochi::dbg {
 
-static size_t GetTerminalColumnCount() {
+static size_t GetTerminalColumnCount(FILE* output) {
 #if MOCHI_PLATFORM_WINDOWS
   CONSOLE_SCREEN_BUFFER_INFO info{};
-  if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
+  if (GetConsoleScreenBufferInfo(
+          reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(output))), &info)) {
     return static_cast<size_t>(info.srWindow.Right - info.srWindow.Left + 1);
   }
   return 0;
 #else
   winsize size{};
-  return ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 ? size.ws_col : 0;
+  return ioctl(fileno(output), TIOCGWINSZ, &size) == 0 ? size.ws_col : 0;
 #endif
 }
 
 size_t Terminal::GetColumnCount() const {
-  return GetTerminalColumnCount();
+  return _plain ? 0 : GetTerminalColumnCount(_output);
 }
 
 // VT escape: carriage-return + erase-to-end-of-line. Used to overwrite the current input line.
@@ -77,19 +80,57 @@ static std::string_view GetSuggestionStyle() {
 }
 
 // Writes text to stdout without flushing. Callers flush once per logical operation (see Flush).
-static void WriteRaw(std::string_view text) {
+void Terminal::WriteRaw(std::string_view text) const {
   if (!text.empty()) {
-    std::fwrite(text.data(), 1, text.size(), stdout);
+#if MOCHI_PLATFORM_WINDOWS
+    HANDLE const handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(_output)));
+    DWORD mode = 0;
+    if (GetConsoleMode(handle, &mode)) {
+      std::string consoleText;
+      consoleText.reserve(text.size());
+      for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n' && (i == 0 || text[i - 1] != '\r')) {
+          consoleText += '\r';
+        }
+        consoleText += text[i];
+      }
+      text = consoleText;
+      int const count =
+          MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+      if (count > 0) {
+        std::wstring wide(count, L'\0');
+        MultiByteToWideChar(
+            CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), count);
+        size_t offset = 0;
+        while (offset < wide.size()) {
+          size_t length = std::min<size_t>(16 * 1024, wide.size() - offset);
+          if (offset + length < wide.size() && wide[offset + length - 1] >= 0xD800 &&
+              wide[offset + length - 1] <= 0xDBFF) {
+            --length;
+          }
+          DWORD written = 0;
+          if (!WriteConsoleW(
+                  handle, wide.data() + offset, static_cast<DWORD>(length), &written, nullptr) ||
+              written == 0) {
+            break;
+          }
+          offset += written;
+        }
+      }
+      return;
+    }
+#endif
+    std::fwrite(text.data(), 1, text.size(), _output);
   }
 }
 
 // Flushes buffered stdout so pending output becomes visible.
-static void Flush() {
-  std::fflush(stdout);
+void Terminal::Flush() const {
+  std::fflush(_output);
 }
 
 // Emits a 24-bit (truecolor) foreground escape for the given RGBA color (alpha is ignored).
-static void WriteColorOn(Color const& color) {
+void Terminal::WriteColorOn(Color const& color) const {
   char buf[32];
   int const n = std::snprintf(
       buf,
@@ -108,27 +149,57 @@ struct Key;
 } // namespace
 
 struct Terminal::InputReader {
+  InputReader(FILE* input, FILE* output) {
+#if MOCHI_PLATFORM_WINDOWS
+    inputFd = _fileno(input);
+    outputFd = _fileno(output);
+    DWORD mode = 0;
+    isConsole = GetConsoleMode(InputHandle(), &mode) != FALSE;
+#else
+    inputFd = fileno(input);
+    outputFd = fileno(output);
+#endif
+  }
+  int inputFd = -1;
+  int outputFd = -1;
+#if MOCHI_PLATFORM_WINDOWS
+  bool isConsole = false;
+  HANDLE InputHandle() const {
+    return reinterpret_cast<HANDLE>(_get_osfhandle(inputFd));
+  }
+  HANDLE OutputHandle() const {
+    return reinterpret_cast<HANDLE>(_get_osfhandle(outputFd));
+  }
+#endif
   std::mutex readMutex;
   int pending = -1;
 #if MOCHI_PLATFORM_WINDOWS
   DWORD originalInputMode = 0;
   DWORD originalOutputMode = 0;
-  UINT originalInputCodePage = 0;
-  UINT originalOutputCodePage = 0;
   char readBuffer[4]{};
   DWORD readBegin = 0;
   DWORD readEnd = 0;
+  std::optional<wchar_t> pendingUnit{};
 #else
   termios originalTermios{};
 #endif
 
   bool EnableRawMode();
   void DisableRawMode();
-  // While enabled, a signal that ends the process first restores the original terminal settings
-  // and ends the current line, so the shell's prompt starts on a fresh line.
-  void RestoreOnSignals();
+  // Restore the original terminal settings before re-raising a terminating signal.
+  void RestoreOnSignals() const;
   static void StopRestoringOnSignals();
+
+  // Read unbuffered input without terminal echo. Fails when input is not a terminal.
+  bool DisableEcho();
+  void RestoreEcho();
+
+  // The caller holds readMutex while reading.
+#if MOCHI_PLATFORM_WINDOWS
   int ReadCharBlocking();
+#else
+  int ReadCharBlocking() const;
+#endif
   Key ReadKey();
 };
 
@@ -139,19 +210,10 @@ namespace {
 struct ConsoleModeRestore {
   HANDLE handle = nullptr;
   DWORD mode = 0;
-  UINT codePage = 0;
-  bool input = false;
 
   void Restore() {
     if (handle != nullptr) {
       SetConsoleMode(handle, mode);
-      if (codePage != 0) {
-        if (input) {
-          SetConsoleCP(codePage);
-        } else {
-          SetConsoleOutputCP(codePage);
-        }
-      }
       handle = nullptr;
     }
   }
@@ -165,7 +227,9 @@ struct {
   bool interrupted = false;
 } gConsoleRestore;
 
-BOOL WINAPI RestoreConsoleOnControlEvent(DWORD event) {
+} // namespace
+
+static BOOL WINAPI RestoreConsoleOnControlEvent(DWORD event) {
   if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
     AcquireSRWLockExclusive(&gConsoleRestoreLock);
     MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
@@ -176,24 +240,20 @@ BOOL WINAPI RestoreConsoleOnControlEvent(DWORD event) {
   return FALSE;
 }
 
-} // namespace
-
 bool Terminal::InputReader::EnableRawMode() {
   AcquireSRWLockExclusive(&gConsoleRestoreLock);
   MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
   if (!gConsoleRestore.registered || gConsoleRestore.interrupted) {
     return false;
   }
-  HANDLE const in = GetStdHandle(STD_INPUT_HANDLE);
-  HANDLE const out = GetStdHandle(STD_OUTPUT_HANDLE);
+  HANDLE const in = InputHandle();
+  HANDLE const out = OutputHandle();
   if (in == INVALID_HANDLE_VALUE || out == INVALID_HANDLE_VALUE) {
     return false;
   }
   if (!GetConsoleMode(in, &originalInputMode) || !GetConsoleMode(out, &originalOutputMode)) {
     return false;
   }
-  originalInputCodePage = GetConsoleCP();
-  originalOutputCodePage = GetConsoleOutputCP();
   // Disable line buffering and echo, and enable VT input so arrow keys arrive as the same escape
   // sequences (ESC [ A/B/...) that POSIX terminals emit.
   DWORD const inMode = (originalInputMode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT)) |
@@ -201,8 +261,7 @@ bool Terminal::InputReader::EnableRawMode() {
   if (!SetConsoleMode(in, inMode)) {
     return false;
   }
-  gConsoleRestore.input = ConsoleModeRestore{
-      .handle = in, .mode = originalInputMode, .codePage = originalInputCodePage, .input = true};
+  gConsoleRestore.input = ConsoleModeRestore{.handle = in, .mode = originalInputMode};
   if (!SetConsoleMode(out, originalOutputMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
     // Roll back the input mode we just changed so a partial failure doesn't leave the console
     // altered.
@@ -211,16 +270,7 @@ bool Terminal::InputReader::EnableRawMode() {
     }
     return false;
   }
-  gConsoleRestore.output = ConsoleModeRestore{
-      .handle = out,
-      .mode = originalOutputMode,
-      .codePage = originalOutputCodePage,
-      .input = false};
-  if (!SetConsoleCP(CP_UTF8) || !SetConsoleOutputCP(CP_UTF8)) {
-    gConsoleRestore.input.Restore();
-    gConsoleRestore.output.Restore();
-    return false;
-  }
+  gConsoleRestore.output = ConsoleModeRestore{.handle = out, .mode = originalOutputMode};
   return true;
 }
 
@@ -231,7 +281,7 @@ void Terminal::InputReader::DisableRawMode() {
   gConsoleRestore.output.Restore();
 }
 
-void Terminal::InputReader::RestoreOnSignals() {
+void Terminal::InputReader::RestoreOnSignals() const {
   AcquireSRWLockExclusive(&gConsoleRestoreLock);
   MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
   gConsoleRestore = {};
@@ -252,14 +302,76 @@ void Terminal::InputReader::StopRestoringOnSignals() {
   }
 }
 
+bool Terminal::InputReader::DisableEcho() {
+  AcquireSRWLockExclusive(&gConsoleRestoreLock);
+  MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+  if (!gConsoleRestore.registered || gConsoleRestore.interrupted) {
+    return false;
+  }
+  HANDLE const in = InputHandle();
+  if (gConsoleRestore.input.handle != nullptr) {
+    originalInputMode = gConsoleRestore.input.mode;
+  } else if (!GetConsoleMode(in, &originalInputMode)) {
+    return false;
+  }
+  if (!SetConsoleMode(in, originalInputMode & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT))) {
+    return false;
+  }
+  gConsoleRestore.input = {in, originalInputMode};
+  return true;
+}
+
+void Terminal::InputReader::RestoreEcho() {
+  AcquireSRWLockExclusive(&gConsoleRestoreLock);
+  gConsoleRestore.input.Restore();
+  ReleaseSRWLockExclusive(&gConsoleRestoreLock);
+}
+
 // Read a UTF-8 byte, blocking. The console read buffer can hold a complete code point.
 int Terminal::InputReader::ReadCharBlocking() {
-  HANDLE const in = GetStdHandle(STD_INPUT_HANDLE);
+  HANDLE const in = InputHandle();
   if (readBegin == readEnd) {
     DWORD bytesRead = 0;
-    if (!ReadFile(in, readBuffer, static_cast<DWORD>(sizeof(readBuffer)), &bytesRead, nullptr) ||
-        bytesRead == 0) {
-      return -1;
+    if (isConsole) {
+      auto readUnit = [&](wchar_t& unit) {
+        DWORD count = 0;
+        return ReadConsoleW(in, &unit, 1, &count, nullptr) && count != 0;
+      };
+      wchar_t text[2]{};
+      DWORD units = 1;
+      if (pendingUnit) {
+        text[0] = *pendingUnit;
+        pendingUnit.reset();
+      } else if (!readUnit(text[0])) {
+        return -1;
+      }
+      if (text[0] >= 0xD800 && text[0] <= 0xDBFF) {
+        if (!readUnit(text[1])) {
+          return -1;
+        }
+        if (text[1] >= 0xDC00 && text[1] <= 0xDFFF) {
+          ++units;
+        } else {
+          pendingUnit = text[1];
+        }
+      }
+      bytesRead = static_cast<DWORD>(WideCharToMultiByte(
+          CP_UTF8,
+          0,
+          text,
+          static_cast<int>(units),
+          readBuffer,
+          static_cast<int>(sizeof(readBuffer)),
+          nullptr,
+          nullptr));
+      if (bytesRead == 0) {
+        return -1;
+      }
+    } else {
+      if (!ReadFile(in, readBuffer, static_cast<DWORD>(sizeof(readBuffer)), &bytesRead, nullptr) ||
+          bytesRead == 0) {
+        return -1;
+      }
     }
     readBegin = 0;
     readEnd = bytesRead;
@@ -270,18 +382,18 @@ int Terminal::InputReader::ReadCharBlocking() {
 #else
 
 bool Terminal::InputReader::EnableRawMode() {
-  if (tcgetattr(STDIN_FILENO, &originalTermios) != 0) {
+  if (tcgetattr(inputFd, &originalTermios) != 0) {
     return false;
   }
   termios raw = originalTermios;
   raw.c_lflag &= ~(static_cast<tcflag_t>(ICANON | ECHO));
   raw.c_cc[VMIN] = 1;
   raw.c_cc[VTIME] = 0;
-  return tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0;
+  return tcsetattr(inputFd, TCSANOW, &raw) == 0;
 }
 
 void Terminal::InputReader::DisableRawMode() {
-  tcsetattr(STDIN_FILENO, TCSANOW, &originalTermios);
+  tcsetattr(inputFd, TCSANOW, &originalTermios);
 }
 
 namespace {
@@ -298,19 +410,23 @@ SignalRestore gSignalRestores[] = {
     {.signal = SIGINT},
     {.signal = SIGQUIT},
     {.signal = SIGTERM}};
-termios gTermiosToRestore{};
-
-// Uses only async-signal-safe calls.
-void RestoreTerminalAndReraise(int signal) {
-  tcsetattr(STDIN_FILENO, TCSANOW, &gTermiosToRestore);
-  [[maybe_unused]] ssize_t const written = write(STDOUT_FILENO, "\n", 1);
-  raise(signal); // SA_RESETHAND restored the default action, which ends the process.
-}
+struct TerminalRestore {
+  int inputFd = STDIN_FILENO;
+  termios settings{};
+};
+TerminalRestore gTermiosToRestore{};
 
 } // namespace
 
-void Terminal::InputReader::RestoreOnSignals() {
-  gTermiosToRestore = originalTermios;
+// Uses only async-signal-safe calls.
+static void RestoreTerminalAndReraise(int signal) {
+  tcsetattr(gTermiosToRestore.inputFd, TCSANOW, &gTermiosToRestore.settings);
+  raise(signal); // SA_RESETHAND restored the default action, which ends the process.
+}
+
+void Terminal::InputReader::RestoreOnSignals() const {
+  gTermiosToRestore.inputFd = inputFd;
+  gTermiosToRestore.settings = originalTermios;
   struct sigaction action{};
   action.sa_handler = RestoreTerminalAndReraise;
   action.sa_flags = SA_RESETHAND;
@@ -334,10 +450,21 @@ void Terminal::InputReader::StopRestoringOnSignals() {
   }
 }
 
+bool Terminal::InputReader::DisableEcho() {
+  return EnableRawMode();
+}
+
+void Terminal::InputReader::RestoreEcho() {
+  DisableRawMode();
+}
+
 // Read a single character, blocking. Returns -1 on EOF/error.
-int Terminal::InputReader::ReadCharBlocking() {
+int Terminal::InputReader::ReadCharBlocking() const {
   unsigned char c = 0;
-  ssize_t const n = read(STDIN_FILENO, &c, 1);
+  ssize_t n = 0;
+  do {
+    n = read(inputFd, &c, 1);
+  } while (n < 0 && errno == EINTR);
   if (n <= 0) {
     return -1;
   }
@@ -354,6 +481,9 @@ enum class KeyType {
   Enter, // submit the current line
   Backspace, // delete the character before the cursor
   Delete, // delete the character at the cursor
+  DeleteOrEof, // Ctrl+D: delete, or close an empty input line
+  EraseLine,
+  EraseWord,
   Up, // previous (older) history entry
   Down, // next (newer) history entry
   Left, // previous character
@@ -398,6 +528,15 @@ Key Terminal::InputReader::ReadKey() {
   if (c == '\t') {
     return {KeyType::Tab, 0};
   }
+  if (c == 4) { // Ctrl+D
+    return {KeyType::DeleteOrEof, 0};
+  }
+  if (c == 21) { // Ctrl+U
+    return {KeyType::EraseLine, 0};
+  }
+  if (c == 23) { // Ctrl+W
+    return {KeyType::EraseWord, 0};
+  }
   if (c == 1) { // Ctrl+A
     return {KeyType::Home, 0};
   }
@@ -421,8 +560,8 @@ Key Terminal::InputReader::ReadKey() {
     if (c1 == 'f' || c1 == 'F') {
       return {KeyType::WordRight, 0};
     }
-    if (c1 == 27) {
-      pending = c1; // A second ESC starts the next key's escape sequence
+    if (c1 < 0x20 || c1 == 127) {
+      pending = c1;
       return {KeyType::Ignored, 0};
     }
     if (c1 != '[' && c1 != 'O') {
@@ -433,6 +572,10 @@ Key Terminal::InputReader::ReadKey() {
       int const c2 = ReadCharBlocking();
       if (c2 < 0) {
         return {KeyType::Eof, 0};
+      }
+      if (c2 < 0x20 || c2 == 127) {
+        pending = c2;
+        return {KeyType::Ignored, 0};
       }
       if (c2 >= 0x40 && c2 <= 0x7E) {
         bool const word = params.size() == 3 && params[0] == '1' && params[1] == ';' &&
@@ -523,14 +666,24 @@ static size_t NextCharacter(std::string_view text, size_t cursor) {
   return cursor;
 }
 
-Terminal::Terminal()
-    : _input(std::make_unique<InputReader>()), _suggestionStyle(GetSuggestionStyle()) {
+Terminal::Terminal(bool plain, FILE* input, FILE* output)
+    : _output(output),
+      _input(std::make_unique<InputReader>(input, output)),
+      _suggestionStyle(GetSuggestionStyle()) {
 #if MOCHI_PLATFORM_WINDOWS
   _input->RestoreOnSignals();
 #endif
-  bool const enabled = _input->EnableRawMode();
+  bool const enabled = !plain && _input->EnableRawMode();
 #if !MOCHI_PLATFORM_WINDOWS
   if (enabled) {
+    _input->RestoreOnSignals();
+  }
+#endif
+  _plain = !enabled;
+  // Plain mode echoes each line after its prompt, so a terminal must not echo it as it is typed.
+  _isEchoDisabled = _plain && _input->DisableEcho();
+#if !MOCHI_PLATFORM_WINDOWS
+  if (_isEchoDisabled) {
     _input->RestoreOnSignals();
   }
 #endif
@@ -547,6 +700,12 @@ Terminal::~Terminal() {
     InputReader::StopRestoringOnSignals();
 #endif
   }
+  if (_isEchoDisabled) {
+    _input->RestoreEcho();
+#if !MOCHI_PLATFORM_WINDOWS
+    InputReader::StopRestoringOnSignals();
+#endif
+  }
 #if MOCHI_PLATFORM_WINDOWS
   InputReader::StopRestoringOnSignals();
 #endif
@@ -556,7 +715,7 @@ void Terminal::Redraw(State const& state) const {
   WriteRaw(kClearLine);
   std::string const text = state.prompt + "> " + state.buffer;
   size_t const cursor = state.prompt.size() + 2 + state.cursorPos;
-  size_t const columns = GetTerminalColumnCount();
+  size_t const columns = GetTerminalColumnCount(_output);
   auto const view = MakeTerminalTextView(text, cursor, columns);
   WriteRaw(view.text);
   size_t end = CountTerminalCells(view.text);
@@ -607,6 +766,10 @@ void Terminal::HistoryDown(State& state) const {
 }
 
 void Terminal::Print(std::string_view text, std::optional<Color> color) {
+  if (_plain) {
+    PrintPlain(text);
+    return;
+  }
   _state.Mutate([&](State& state) {
     WriteRaw(kClearLine);
     if (color) {
@@ -621,12 +784,32 @@ void Terminal::Print(std::string_view text, std::optional<Color> color) {
   });
 }
 
+void Terminal::PrintPlain(std::string_view text) {
+  _state.Mutate([&](State& state) {
+    // Output that arrives while the prompt waits, such as "Connected", goes on its own lines,
+    // and the prompt is shown again after it.
+    if (state.isPromptShown) {
+      WriteRaw("\n");
+    }
+    WriteRaw(text);
+    if (state.isPromptShown) {
+      if (!text.ends_with('\n')) {
+        WriteRaw("\n");
+      }
+      WriteRaw(state.prompt + "> ");
+    }
+    Flush();
+  });
+}
+
 void Terminal::SetPrompt(std::string_view prompt) {
   _state.Mutate([&](State& state) {
     if (state.prompt != prompt) {
       state.prompt = prompt;
-      Redraw(state);
-      Flush();
+      if (!_plain) {
+        Redraw(state);
+        Flush();
+      }
     }
   });
 }
@@ -640,6 +823,9 @@ void Terminal::SetSuggestion(
     std::string_view text,
     std::string_view preview,
     Span<std::string const> annotations) {
+  if (_plain) {
+    return;
+  }
   _state.Mutate([&](State& state) {
     // A suggestion computed for an earlier input, for example by a reply racing a keystroke,
     // changes nothing on screen.
@@ -656,8 +842,90 @@ void Terminal::SetSuggestion(
   });
 }
 
+bool Terminal::ReadPlainLine(std::string& line) {
+  std::lock_guard const inputLock(_input->readMutex);
+  _state.Mutate([&](State& state) {
+    WriteRaw(state.prompt + "> ");
+    state.isPromptShown = true;
+    Flush();
+  });
+
+  // The state lock is not held while reading, so async Print can run.
+  std::string text;
+  int c = 0;
+  while (true) {
+    if (_isEchoDisabled) {
+      Key const key = _input->ReadKey();
+      if (key.type == KeyType::Eof || key.type == KeyType::Enter ||
+          (key.type == KeyType::DeleteOrEof && text.empty())) {
+        c = key.type == KeyType::Eof ? -1 : key.type == KeyType::DeleteOrEof ? 4 : '\n';
+        break;
+      }
+      switch (key.type) {
+        case KeyType::Backspace:
+          text.resize(PreviousCharacter(text, text.size()));
+          break;
+        case KeyType::EraseLine:
+          text.clear();
+          break;
+        case KeyType::EraseWord:
+          while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
+            text.pop_back();
+          }
+          while (!text.empty() && text.back() != ' ' && text.back() != '\t') {
+            text.resize(PreviousCharacter(text, text.size()));
+          }
+          break;
+        case KeyType::Tab:
+          text += '\t';
+          break;
+        case KeyType::Printable:
+          text += key.text;
+          break;
+        case KeyType::Eof:
+        case KeyType::Enter:
+        case KeyType::Delete:
+        case KeyType::DeleteOrEof:
+        case KeyType::Up:
+        case KeyType::Down:
+        case KeyType::Left:
+        case KeyType::Right:
+        case KeyType::WordLeft:
+        case KeyType::WordRight:
+        case KeyType::Home:
+        case KeyType::End:
+        case KeyType::BackTab:
+        case KeyType::Ignored:
+          break;
+      }
+      continue;
+    }
+    c = _input->ReadCharBlocking();
+    if (c < 0 || c == '\n') {
+      break;
+    }
+    text += static_cast<char>(c);
+  }
+  if (text.ends_with('\r')) {
+    text.pop_back();
+  }
+  bool const isLine = (c >= 0 && c != 4) || !text.empty();
+
+  _state.Mutate([&](State& state) {
+    WriteRaw(text);
+    WriteRaw("\n");
+    state.isPromptShown = false;
+    Flush();
+  });
+  line = std::move(text);
+  return isLine;
+}
+
 bool Terminal::ReadLine(std::string& line) {
-  std::lock_guard<std::mutex> inputLock(_input->readMutex);
+  if (_plain) {
+    return ReadPlainLine(line);
+  }
+  std::lock_guard const inputLock(_input->readMutex);
   _state.Mutate([&](State& state) {
     state.buffer.clear();
     state.cursorPos = 0;
@@ -676,7 +944,9 @@ bool Terminal::ReadLine(std::string& line) {
   while (true) {
     // The state lock is not held while reading, so async Print can run.
     Key const key = _input->ReadKey();
-    if (key.type == KeyType::Eof) {
+    if (key.type == KeyType::Eof ||
+        (key.type == KeyType::DeleteOrEof &&
+         _state.Read([](State const& state) { return state.buffer.empty(); }))) {
       return false;
     }
 
@@ -714,6 +984,31 @@ bool Terminal::ReadLine(std::string& line) {
           }
           break;
         }
+        case KeyType::EraseLine:
+          if (state.cursorPos > 0) {
+            state.buffer.erase(0, state.cursorPos);
+            state.cursorPos = 0;
+            Redraw(state);
+          }
+          break;
+        case KeyType::EraseWord: {
+          size_t previous = state.cursorPos;
+          while (previous > 0 &&
+                 (state.buffer[previous - 1] == ' ' || state.buffer[previous - 1] == '\t')) {
+            previous = PreviousCharacter(state.buffer, previous);
+          }
+          while (previous > 0 && state.buffer[previous - 1] != ' ' &&
+                 state.buffer[previous - 1] != '\t') {
+            previous = PreviousCharacter(state.buffer, previous);
+          }
+          if (previous < state.cursorPos) {
+            state.buffer.erase(previous, state.cursorPos - previous);
+            state.cursorPos = previous;
+            Redraw(state);
+          }
+          break;
+        }
+        case KeyType::DeleteOrEof:
         case KeyType::Delete:
           if (state.cursorPos < state.buffer.size()) {
             state.buffer.erase(
