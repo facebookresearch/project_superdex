@@ -162,6 +162,25 @@ template <typename T>
   return const_cast<PoolT<T>&>(FindPool<T>(std::as_const(reg)));
 }
 
+// Like FindPool, but adds a missing pool, like entt::registry::storage. Needed to add components
+// through the pool, or to see those that are added while it's in use.
+template <typename T>
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& GetOrAddPool(entt::registry& reg) {
+  if (FindTable<T>(reg).GetStorage() == nullptr) MOCHI_UNLIKELY {
+    return reg.storage<std::remove_const_t<T>>();
+  }
+  return FindPool<T>(reg);
+}
+
+// Like entt::registry::clear for one component, but it finds an existing pool without a hash
+// search, and doesn't add a missing one.
+template <typename T>
+MOCHI_FORCE_INLINE void Clear(entt::registry& reg) {
+  if (auto& pool = FindPool<T>(reg); !pool.empty()) {
+    pool.clear();
+  }
+}
+
 // Like entt::registry::try_get, but on a storage returned by entt::registry::storage. Loops over
 // many entities fetch the storage once, which skips the registry's storage lookup per entity.
 template <class StorageT>
@@ -169,10 +188,32 @@ template <class StorageT>
   return storage.contains(e) ? std::addressof(storage.get(e)) : nullptr;
 }
 
-// The component type that Get and TryGet give access to: const for a const registry, as with
-// entt::registry.
+// A const registry gives access to const components, as with entt::registry.
 template <typename T, typename RegistryT>
 using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
+
+namespace details {
+
+// EnTT 3.9's view iterator skips every included pool equal to the leading one, the smallest, so two
+// types that share a pool, like C and C const, leave the iterator a null pool when it leads.
+template <typename... IncludeT>
+inline constexpr bool kCanIterateView =
+    entt::type_list_unique_t<entt::type_list<std::remove_const_t<IncludeT>...>>::size ==
+    sizeof...(IncludeT);
+
+} // namespace details
+
+// Like entt::registry::view, but it finds existing pools without a hash search. It doesn't add
+// missing pools: they stay empty in the view, even if they are added later. As in FindPool, never
+// modify them through the view, because all registries share them.
+template <typename... IncludeT, typename... ExcludeT, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE auto GetView(RegistryT& reg, Excluded<ExcludeT...> = {}) {
+  static_assert(
+      details::kCanIterateView<IncludeT...>,
+      "Please take each component once: iterating a view with a repeated pool can crash.");
+  return ViewEx<Included<ComponentAccessT<IncludeT, RegistryT>...>, Excluded<ExcludeT...>>{
+      FindPool<IncludeT>(reg)..., FindPool<ExcludeT>(reg)...};
+}
 
 // Like entt::registry::all_of, get and try_get for a single component, but faster, since they look
 // it up in its table. Prefer them over the registry's members. Empty components (tags) have no
@@ -799,6 +840,9 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to create this view!");
+    static_assert(
+        details::kCanIterateView<Component, Other...>,
+        "Please take each component once: iterating a view with a repeated pool can crash.");
     return _registry.template view<Component, Other...>(entt::exclude_t<Exclude...>());
   }
 
@@ -931,6 +975,9 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to create this view!");
+    static_assert(
+        details::kCanIterateView<Component, Other...>,
+        "Please take each component once: iterating a view with a repeated pool can crash.");
     return _registry.template view<Component, Other...>(entt::exclude_t<Exclude...>());
   }
 
@@ -1038,6 +1085,9 @@ struct SystemParamFetchSingleFromRegistry<
     static_assert(
         IsNoWrite_v<AccessT...>,
         "Per-entity systems are not allowed to write to components via View. Please add const. Example: View<ComponentName const>");
+    static_assert(
+        details::kCanIterateView<AccessT...>,
+        "Please take each component once: iterating a view with a repeated pool can crash.");
     return reg.view<AccessT...>(entt::exclude_t<ExcludeT...>{});
   }
 };
@@ -1153,13 +1203,9 @@ struct NonEmptyView;
 
 template <typename... IncludeT, typename... ExcludeT, bool kIterable>
 struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kIterable> {
-  // EnTT 3.9's view iterator skips every included pool equal to the leading one, the smallest, so
-  // two types that share a pool, like C and C const, leave the iterator a null pool when it leads.
   // Callers that only call contains and get pass kIterable = false.
   static_assert(
-      !kIterable ||
-          entt::type_list_unique_t<entt::type_list<std::remove_const_t<IncludeT>...>>::size ==
-              sizeof...(IncludeT),
+      !kIterable || details::kCanIterateView<IncludeT...>,
       "Per-entity systems invoked globally cannot take a component both as C& and as C const& or "
       "Included<C>, because iterating their view can crash. Please take the component once, for "
       "example as C& alone, or invoke the system on a list of entities or a single entity instead.");
@@ -1182,9 +1228,9 @@ struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kItera
     if (((std::get<I>(includes) = &FindPool<IncludeT>(reg))->empty() || ...)) {
       return std::nullopt;
     }
-    // Excluded pools come from the mutable registry, which creates a missing one, so that a
-    // component added during the invocation still excludes its entity.
-    return ViewT{*std::get<I>(includes)..., reg.storage<std::remove_const_t<ExcludeT>>()...};
+    // Missing excluded pools are added, so that a component added during the invocation still
+    // excludes its entity.
+    return ViewT{*std::get<I>(includes)..., GetOrAddPool<ExcludeT>(reg)...};
   }
 };
 

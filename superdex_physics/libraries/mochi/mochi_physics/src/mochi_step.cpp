@@ -67,8 +67,8 @@ static void ForEachCurrentBoundsUpdateSystem(Invoke&& invoke) {
 void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-  auto const awakeStepBoundsView =
-      reg.view<CConservativeStepBounds, TagActorIsAwake const>(entt::exclude<TagStaticActor>);
+  auto const awakeStepBoundsView = ecs::GetView<CConservativeStepBounds, TagActorIsAwake const>(
+      reg, entt::exclude<TagStaticActor>);
   for (entt::entity const entity : awakeStepBoundsView) {
     awakeStepBoundsView.get<CConservativeStepBounds>(entity).maxGeometrySpeed =
         std::numeric_limits<real>::quiet_NaN();
@@ -90,7 +90,7 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   for (auto&& [entity, stepBounds] :
-       reg.view<CConservativeStepBounds const>(entt::exclude<TagStaticActor>).each()) {
+       ecs::GetView<CConservativeStepBounds const>(reg, entt::exclude<TagStaticActor>).each()) {
     MOCHI_ASSERT_VERBOSE(
         IsFinite(stepBounds.maxGeometrySpeed) && stepBounds.maxGeometrySpeed >= 0_r,
         "Every dynamic geometry owner must have a finite nonnegative maximum geometry speed.");
@@ -195,8 +195,8 @@ static void UpdateAwakeConservativeStepBounds(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
 
   if (reg.try_ctx<TagParkedStepBoundsStale>()) {
-    for (entt::entity e :
-         reg.view<CConservativeStepBounds>(entt::exclude<TagStaticActor, TagActorIsAwake>)) {
+    for (entt::entity e : ecs::GetView<CConservativeStepBounds>(
+             reg, entt::exclude<TagStaticActor, TagActorIsAwake>)) {
       ParkConservativeStepBounds(reg, e);
     }
     reg.unset<TagParkedStepBoundsStale>();
@@ -205,8 +205,8 @@ static void UpdateAwakeConservativeStepBounds(entt::registry& reg) {
   if (IsFinite(reg.ctx<CSceneTime const>().DeltaTime())) {
     UpdateMaxGeometrySpeeds(reg);
   }
-  for (entt::entity e :
-       reg.view<CConservativeStepBounds, TagActorIsAwake const>(entt::exclude<TagStaticActor>)) {
+  for (entt::entity e : ecs::GetView<CConservativeStepBounds, TagActorIsAwake const>(
+           reg, entt::exclude<TagStaticActor>)) {
     UpdateConservativeStepBounds(reg, e);
   }
 }
@@ -223,9 +223,9 @@ void mochi::PreStepEcs(entt::registry& reg) {
   // on request. A solve-free assembly does not change the sleep state.
   if (advanceStep) {
     if (reg.ctx<CWakeUpRequests const>().wakeAll) {
-      sleep::TagActorsOfIslands(reg, reg.storage<TagIsland>());
+      sleep::TagActorsOfIslands(reg, ecs::FindPool<TagIsland>(reg));
     } else {
-      sleep::TagActorsOfIslands(reg, reg.storage<TagWakeUp>());
+      sleep::TagActorsOfIslands(reg, ecs::FindPool<TagWakeUp>(reg));
     }
   }
 
@@ -267,7 +267,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   if (advanceStep) {
     // RomFomSwitchingPipeline emplaces and removes several components/tags. Must run before the
     // state-shift systems below, whose dispatch depends on TagRomActor.
-    reg.view<CRomFomSwitchingParams>().each(
+    ecs::GetView<CRomFomSwitchingParams>(reg).each(
         [&](entt::entity e, CRomFomSwitchingParams const& params) {
           rom::RomFomSwitchingPipeline(reg, e, params);
         });
@@ -300,7 +300,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   // Wake islands swept by moving static actors. Must come BEFORE island::PreStep, which applies
   // wake requests. A solve-free assembly does not change the sleep state.
   if (advanceStep) {
-    reg.view<CStaticPrescribedMotion const, CRootTransform const>().each(
+    ecs::GetView<CStaticPrescribedMotion const, CRootTransform const>(reg).each(
         [&](entt::entity e, auto const&, CRootTransform const& root) {
           if (root.worldFromLocalPrev != root.GetWorldFromLocal()) {
             sleep::WakeUp(reg, e);
@@ -310,7 +310,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
 
   // Wait for any pending colliders to finish initialization
   ecs::InvokeForEachGlobal(&WaitForPendingSdfCollider, reg);
-  reg.clear<CSdfColliderPending>();
+  ecs::Clear<CSdfColliderPending>(reg);
 
   // Set the old targets of pose controllers from their prescribed motion. A target velocity also
   // determines the old targets of the controller constraints, so it must come before the constraint
@@ -344,7 +344,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
       &compound::OnGlobalDofsChanged, reg);
 
   // If DoFs offsets change, then all such changes have been handled by this point.
-  reg.clear<TagGlobalDofsChanged>();
+  ecs::Clear<TagGlobalDofsChanged>(reg);
 
   // In float, recenter the standalone rigid actors of awake islands, so that their states stay
   // small as they move. Sleeping islands keep their current poses and state origins. Must come
@@ -547,7 +547,7 @@ void mochi::UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants c
 
 void mochi::UpdateAllActorQueries(entt::registry& reg, bool includeAssemblyQueries) {
   TaskSemaphore sem;
-  reg.view<CActorInfo const, CIslandMemberInfo const>().each(
+  ecs::GetView<CActorInfo const, CIslandMemberInfo const>(reg).each(
       [&](entt::entity e, auto const& /*actorInfo*/, auto const& islandMemberInfo) {
         // Queries are normally updated for actors in islands (not static actors).
         // Therefore, we will process those same actors here.
@@ -603,7 +603,7 @@ void mochi::StepEcs(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
   TaskSemaphore eachTask;
 
-  reg.view<CIslandDescendants const, TagIslandIsAwake const>().each(
+  ecs::GetView<CIslandDescendants const, TagIslandIsAwake const>(reg).each(
       [&](entt::entity island, CIslandDescendants const& descendants) {
         Schedule(eachTask, "StepIsland", [island, &reg, &descendants]() {
           // Keep nested island parallelism under TSAN so CI exercises synchronization paths.
@@ -631,7 +631,7 @@ void mochi::PostStepEcs(entt::registry& reg) {
   ecs::InvokeForEachGlobal(&soft::UpdateRigidVelocity, reg);
 
   // Swap active elements, if necessary.
-  reg.view<TagRomActor>().each([&](entt::entity e) { rom::SwapActiveElements(reg, e); });
+  ecs::GetView<TagRomActor>(reg).each([&](entt::entity e) { rom::SwapActiveElements(reg, e); });
 }
 
 namespace mochi::step {

@@ -207,6 +207,7 @@ TEST(EcsRegistry, FindPool) {
     entt::entity const e = reg->create();
     reg->emplace<CCompA>(e, 11);
     EXPECT_EQ(&reg->storage<CCompA>(), &ecs::FindPool<CCompA>(*reg));
+    EXPECT_EQ(&reg->storage<CCompA>(), &ecs::GetOrAddPool<CCompA>(*reg));
     EXPECT_EQ(&reg->storage<CCompB>(), &ecs::FindPool<CCompB const>(std::as_const(*reg)));
     EXPECT_TRUE(ecs::Has<CCompA>(*reg, e));
     EXPECT_EQ(11, ecs::Get<CCompA>(*reg, e).value);
@@ -219,12 +220,34 @@ TEST(EcsRegistry, FindPool) {
   static_assert(std::is_same_v<decltype(ecs::Get<CCompA const>(regAB, {})), CCompA const&>);
   static_assert(
       std::is_same_v<decltype(ecs::TryGet<CCompA>(std::as_const(regAB), {})), CCompA const*>);
+  static_assert(
+      std::
+          is_same_v<decltype(ecs::GetView<CCompA>(std::as_const(regAB))), ecs::View<CCompA const>>);
+  static_assert(!ecs::details::kCanIterateView<CCompA, CCompA const>);
 
   // Without a pool, the lookup returns EnTT's empty placeholder and creates no pool.
   ecs::Registry unregistered;
   EXPECT_TRUE(ecs::FindPool<CCompA>(unregistered).empty());
   EXPECT_TRUE(ecs::FindPool<CCompB>(unregistered).empty());
+  EXPECT_TRUE(ecs::GetView<CCompA>(unregistered).empty());
+  ecs::Clear<CCompA>(unregistered);
   EXPECT_TRUE(unregistered.storage().begin() == unregistered.storage().end());
+
+  // GetOrAddPool creates it.
+  auto& pool = ecs::GetOrAddPool<CCompA>(unregistered);
+  ASSERT_EQ(&pool, unregistered.GetTable<CCompA>().GetStorage());
+  entt::entity const e = unregistered.create();
+  pool.emplace(e);
+
+  // A view doesn't see pools that are added after it. The view that a system iterates over does,
+  // because it adds the missing pools that it excludes.
+  auto view = ecs::GetView<CCompA>(unregistered, entt::exclude<CCompB>);
+  auto const systemView = ecs::NonEmptyView<decltype(view)>::Get(unregistered);
+  ASSERT_TRUE(systemView && systemView->contains(e));
+  unregistered.emplace<CCompB>(e);
+  EXPECT_TRUE(view.contains(e));
+  EXPECT_FALSE(systemView->contains(e));
+  EXPECT_FALSE(ecs::GetView<CCompA>(unregistered, entt::exclude<CCompB>).contains(e));
 }
 
 // Lookups must match EnTT's own data however components are added, moved and removed, and the
@@ -287,7 +310,7 @@ TEST(EcsRegistry, LookupsMatchEntt) {
   expectMatch({0, 1, 1, 5}, 3);
   reg.erase<CCompA>(entities[2]); // The last component, which takes its place, is in the same page
   expectMatch({0, 1, 5}, 3);
-  reg.clear<CCompA>();
+  ecs::Clear<CCompA>(reg);
   expectMatch({}, 0);
   EXPECT_EQ(0, reg.GetTable<CCompA>().GetPageListCapacity());
   reg.remove<TagA>(entities.begin() + 1, entities.end()); // Only the first page is left

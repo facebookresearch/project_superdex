@@ -417,7 +417,7 @@ bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity
   MOCHI_ASSERT_VERBOSE(
       !softActors.empty() || !shellActors.empty(), "The island must have soft or shell actors.");
   uint64_t const actorsHash = island::HashNonCompoundActors(descendants);
-  auto const& copies = reg.storage<CActorPreconditionerPolicyCopy>();
+  auto const& copies = ecs::FindPool<CActorPreconditionerPolicyCopy>(reg);
   auto const matches = [&](entt::entity actor) {
     return copies.get(actor).islandActorsHash == actorsHash;
   };
@@ -475,7 +475,7 @@ void UpdateIslandActorPreconditionerPolicyAndCopies(
   policy.UpdateFromStep(SummarizeStep(stats));
 
   uint64_t const actorsHash = island::HashNonCompoundActors(descendants);
-  auto& copies = reg.storage<CActorPreconditionerPolicyCopy>();
+  auto& copies = ecs::FindPool<CActorPreconditionerPolicyCopy>(reg);
   auto const copyTo = [&](entt::entity actor) {
     auto& copy = copies.get(actor);
     copy.islandActorsHash = actorsHash;

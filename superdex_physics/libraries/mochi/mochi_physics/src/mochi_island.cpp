@@ -371,10 +371,12 @@ static void MergeIslandPair(entt::registry& reg, entt::entity srcIsland, entt::e
 
 static void TryMergeIslands(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
-  auto const& memberInfos = reg.storage<CIslandMemberInfo>();
+  auto const& memberInfos = ecs::FindPool<CIslandMemberInfo>(reg);
   // If any dynamic actor has a potential collider
   for (auto&& [e, syncColls, membership] :
-       reg.view<CConservativePotentialColliders</*kIsSync*/ true> const, CIslandMemberInfo const>()
+       ecs::GetView<
+           CConservativePotentialColliders</*kIsSync*/ true> const,
+           CIslandMemberInfo const>(reg)
            .each()) {
     entt::entity dstIsland = membership.island;
     for (entt::entity const col : syncColls) {
@@ -401,9 +403,9 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
   islands.clear();
 
   // Find all islands that might need to split
-  auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
-  auto const& wakeUps = reg.storage<TagWakeUp>();
-  for (auto&& [e, members] : reg.view<CIslandMembers>().each()) {
+  auto const& awakeIslands = ecs::FindPool<TagIslandIsAwake>(reg);
+  auto const& wakeUps = ecs::FindPool<TagWakeUp>(reg);
+  for (auto&& [e, members] : ecs::GetView<CIslandMembers>(reg).each()) {
     bool const isAwake = awakeIslands.contains(e) || (canSplitWakingIslands && wakeUps.contains(e));
     if (isAwake && members.actors.size() > 1) {
       islands.push_back(e);
@@ -413,9 +415,9 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
     return;
   }
 
-  auto const& syncColliders = reg.storage<CConservativePotentialColliders</*kIsSync*/ true>>();
-  auto const& memberInfos = reg.storage<CIslandMemberInfo>();
-  auto const& groupMemberInfos = reg.storage<CGroupMemberInfo>();
+  auto const& syncColliders = ecs::FindPool<CConservativePotentialColliders</*kIsSync*/ true>>(reg);
+  auto const& memberInfos = ecs::FindPool<CIslandMemberInfo>(reg);
+  auto const& groupMemberInfos = ecs::FindPool<CGroupMemberInfo>(reg);
   // Splitting only edits CIslandMemberInfo in place, so positions in its storage don't change.
   auto& memberIndices = ctx.memberIndices;
   memberIndices.resize_noinit(memberInfos.size());
@@ -586,7 +588,7 @@ static void UpdateIslandDiffInputInfo(
 static bool NeedsGlobalIsland(entt::registry const& reg) {
   auto const& global = reg.ctx<CGlobalIsland const>();
   return global.forceSingleIslandByUserRequest || global.forceSingleIslandByDebugger ||
-      !reg.view<TagForceSingleIsland>().empty();
+      !ecs::FindPool<TagForceSingleIsland>(reg).empty();
 }
 
 static bool IsGlobalIslandValid(entt::registry const& reg, entt::entity globalIsland) {
@@ -602,7 +604,7 @@ bool island::WillMergeIntoGlobalIsland(entt::registry const& reg) {
   // Every island other than an existing global island merges into the global island, which is
   // created if needed.
   bool const hasGlobalIsland = IsGlobalIslandValid(reg, reg.ctx<CGlobalIsland const>().island);
-  return reg.storage<TagIsland>().size() > (hasGlobalIsland ? 1u : 0u);
+  return ecs::FindPool<TagIsland>(reg).size() > (hasGlobalIsland ? 1u : 0u);
 }
 
 // If we are required to force all entities into a single island, then this function will make it so
@@ -614,11 +616,11 @@ static bool UpdateForceGlobalIsland(entt::registry& reg) {
   if (needsGlobalIsland) {
     // Ensure that the global island exists, unless it would be empty.
     if (!IsGlobalIslandValid(reg, global.island)) {
-      global.island = reg.view<TagIsland>().empty() ? entt::null : island::CreateEmpty(reg);
+      global.island = ecs::FindPool<TagIsland>(reg).empty() ? entt::null : island::CreateEmpty(reg);
     }
 
     // Merge any other islands into it
-    for (auto&& [srcIsland] : reg.view<TagIsland>().each()) {
+    for (auto&& [srcIsland] : ecs::GetView<TagIsland>(reg).each()) {
       if (srcIsland != global.island) {
         MergeIslandPair(reg, srcIsland, global.island);
       }
@@ -691,7 +693,7 @@ static void UpdateIslandDescendants(
 
 static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
   for (auto&& [island, members, descendants] :
-       reg.view<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>().each()) {
+       ecs::GetView<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>(reg).each()) {
     SortIslandMembers(members);
     UpdateIslandDescendants(reg, members, descendants);
     ecs::Get<CIslandPreconditioner>(reg, island).Reset();
@@ -699,7 +701,7 @@ static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
       reg.emplace_or_replace<TagWakeUp>(island);
     }
   }
-  reg.clear<TagIslandCompositionChanged>();
+  ecs::Clear<TagIslandCompositionChanged>(reg);
 }
 
 void island::CompleteDeferredMaintenance(entt::registry& reg) {
@@ -735,8 +737,8 @@ static void PrepareForCapture(entt::registry& reg) {
   using IslandKey = std::pair<entt::entity, entt::entity>;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kIslandStackCount * sizeof(IslandKey));
   DynamicArray<IslandKey> islands(&allocator);
-  islands.reserve(reg.storage<TagIsland>().size());
-  for (auto&& [island, members] : reg.view<TagIsland, CIslandMembers const>().each()) {
+  islands.reserve(ecs::FindPool<TagIsland>(reg).size());
+  for (auto&& [island, members] : ecs::GetView<TagIsland, CIslandMembers const>(reg).each()) {
     MOCHI_ASSERT_VERBOSE(!members.actors.empty());
     islands.emplace_back(members.actors.front(), island);
   }
@@ -829,8 +831,8 @@ static void ValidateCapturedIslandMembership(
     return;
   }
 
-  auto const& memberInfos = reg.storage<CIslandMemberInfo>();
-  auto const& islandPool = reg.storage<TagIsland>();
+  auto const& memberInfos = ecs::FindPool<CIslandMemberInfo>(reg);
+  auto const& islandPool = ecs::FindPool<TagIsland>(reg);
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kMemberStackCount * sizeof(bool));
   DynamicArray<bool> seen(&allocator);
   // Indices belonging to matched islands are never read.
@@ -879,7 +881,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
     ValidateCapturedIslandLayout(*snapshot, error);
     MOCHI_ERROR_RETURN(error);
   }
-  reg.clear<TagWakeUp>();
+  ecs::Clear<TagWakeUp>(reg);
   if (!snapshot) {
     // Captured while islands could not sleep, so they were all awake.
     sleep::EnsureAllIslandsAwake(reg);
@@ -891,7 +893,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   auto const& capturedIslands = *snapshot;
   MOCHI_FILO_STACK_ALLOCATOR(
       allocator, kIslandStackCount * (2 * sizeof(entt::entity) + sizeof(bool)));
-  auto const& islandPool = reg.storage<TagIsland>();
+  auto const& islandPool = ecs::FindPool<TagIsland>(reg);
   DynamicArray<entt::entity> currentIslands(
       islandPool.data(), islandPool.data() + islandPool.size(), &allocator);
   DynamicArray<bool> currentIslandUsed(currentIslands.size(), false, &allocator);
@@ -978,8 +980,8 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   UpdateChangedIslands(reg, /*queueWakeUp*/ false);
 
   // Rebuild the actors' awake tags from the awake islands, since captures don't store them.
-  reg.clear<TagActorIsAwake>();
-  sleep::TagActorsOfIslands(reg, reg.storage<TagIslandIsAwake>());
+  ecs::Clear<TagActorIsAwake>(reg);
+  sleep::TagActorsOfIslands(reg, ecs::FindPool<TagIslandIsAwake>(reg));
 }
 
 void island::PreStep(entt::registry& reg, bool updateSleepState) {
@@ -1010,13 +1012,14 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
   // must be recomputed.
   // Note: This function is relatively cheap. Just a scan-type op over actors to compute the
   // corresponding offsets.
-  for (auto&& [island, members, dofs] : reg.view<CIslandMembers const, CIslandDofInfo>().each()) {
+  for (auto&& [island, members, dofs] :
+       ecs::GetView<CIslandMembers const, CIslandDofInfo>(reg).each()) {
     UpdateIslandDofInfo(reg, members, dofs);
   }
 
   // Similarly to the above, for differentiable scenes update island's differentiable-input sizes.
   for (auto&& [island, members, input] :
-       reg.view<CIslandMembers const, CIslandDiffInputInfo>().each()) {
+       ecs::GetView<CIslandMembers const, CIslandDiffInputInfo>(reg).each()) {
     UpdateIslandDiffInputInfo(reg, members, input);
   }
 

@@ -468,7 +468,7 @@ void mochi::solver::SetZeroOnFixedDofs(
     entt::registry const& reg,
     Span<entt::entity const> actors,
     ColumnVectorView<real> outVector) {
-  auto const view = reg.view<CDirichletBC<real> const, CDofOffset const>();
+  auto const view = ecs::GetView<CDirichletBC<real> const, CDofOffset const>(reg);
   for (auto e : actors) {
     if (view.contains(e)) {
       auto const& dofIndices = view.get<CDirichletBC<real> const>(e).dofIndices;

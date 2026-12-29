@@ -227,7 +227,8 @@ template <typename EnumT>
 // silently mix full-order state into them.
 static void CheckStateCaptureAndRestoreSupported(entt::registry const& reg, Error& error) {
   MOCHI_ERROR_IF(
-      !reg.storage<TagRomActor>().empty() || !reg.storage<CRomFomSwitchingParams>().empty(),
+      !ecs::FindPool<TagRomActor>(reg).empty() ||
+          !ecs::FindPool<CRomFomSwitchingParams>(reg).empty(),
       error,
       "State capture and restore are not supported for scenes with ROM actors or ROM/FOM "
       "switching.");
@@ -306,7 +307,7 @@ static void ComputeAggregateSolverSceneStats(
   outStats.convergenceStatus = ConvergenceStatus::None;
   outDebugStats.maxResidualNormRelativeError = 0_r;
   // Sleeping islands were not solved during this step, so they are excluded.
-  reg.view<CIslandSolverStats const, TagIslandIsAwake const>().each(
+  ecs::GetView<CIslandSolverStats const, TagIslandIsAwake const>(reg).each(
       [&outStats, &outDebugStats](auto const& islandSolverStats) {
         int const islandNumStages = isize(islandSolverStats.stages);
         MOCHI_ASSERT(
@@ -338,7 +339,7 @@ static void ComputeAggregateBackPropSolverSceneStats(
   outStats.convergenceStatus = ConvergenceStatus::None;
   outStats.finiteDiffValid = true;
   outStats.maxRelativeResidualNorm = 0.0;
-  reg.view<CIslandBackPropSolverStats>().each([&](auto& islandSolverStats) {
+  ecs::GetView<CIslandBackPropSolverStats>(reg).each([&](auto& islandSolverStats) {
     auto const& stats = islandSolverStats.stats;
     sqrResNorm += Sqr((double)stats.resNorm);
     if (islandSolverStats.rhsNorm > 0_r) {
@@ -1588,13 +1589,13 @@ static void WarnIfNotDifferentiabilitySettings(entt::registry const& reg) {
         "\nExpected a SolverParams.nonLinearSolver.lineSearchType that uses the merit, such as "
         "LineSearchType::WolfeStrong.");
   }
-  auto const contactParams = reg.view<CContactParams const>();
+  auto const contactParams = ecs::GetView<CContactParams const>(reg);
   if (std::ranges::any_of(contactParams, [&](entt::entity e) {
         return !contactParams.get<CContactParams const>(e).frictionWithColliderNormal;
       })) {
     MOCHI_LOG_WARNING_ONCE("\nExpected ContactParams.frictionWithColliderNormal = true.");
   }
-  if (!reg.view<TagUseNewtonEulerInertia const>().empty()) {
+  if (!ecs::FindPool<TagUseNewtonEulerInertia>(reg).empty()) {
     MOCHI_LOG_WARNING_ONCE("\nExpected EnableNewtonEulerInertia(false).");
   }
 }

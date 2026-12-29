@@ -207,6 +207,7 @@ class MochiCapture : public testing::Test {
     ecs::RegisterComponent<CIslandDescendants>(reg);
     ecs::RegisterComponent<CIslandSleepState>(reg);
     ecs::RegisterComponent<TagWakeUp>(reg);
+    ecs::RegisterComponent<TagActorIsAwake>(reg);
     capture::InitializeOnce(reg);
     ecs::FinalizeComponentRegistration(reg);
   }

@@ -197,7 +197,8 @@ void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, 
 
 void compound::InitDifferentiableCompounds(entt::registry& reg) {
   for (auto&& [compound, members] :
-       reg.view<TagCompoundActor, CGroupMembers const>(entt::exclude<TagArticulatedActor>).each()) {
+       ecs::GetView<TagCompoundActor, CGroupMembers const>(reg, entt::exclude<TagArticulatedActor>)
+           .each()) {
     auto& diffInput = reg.emplace_or_replace<CActorDiffInputInfo>(compound);
     reg.emplace_or_replace<CDiffInputOffset>(compound);
     for (entt::entity actor : members.actors) {
@@ -809,7 +810,7 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
   // or split it into multiple compounds. For simplicity, we accomplish this by destroying the
   // auto-compound, relying on auto-compound creation to regroup the actors as necessary.
   std::vector<entt::entity> compoundsToRemove;
-  for (auto&& [compound] : reg.view<TagAutoCompoundChanged>().each()) {
+  for (auto&& [compound] : ecs::GetView<TagAutoCompoundChanged>(reg).each()) {
     compoundsToRemove.emplace_back(compound);
   }
   for (entt::entity compound : compoundsToRemove) {
@@ -841,10 +842,10 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
     // Remove the compound from the registry
     reg.destroy(compound);
   }
-  reg.clear<TagAutoCompoundChanged>();
+  ecs::Clear<TagAutoCompoundChanged>(reg);
 
   // Create necessary auto-compounds
-  for (auto&& [e] : reg.view<TagEnsureEntityInCompound>().each()) {
+  for (auto&& [e] : ecs::GetView<TagEnsureEntityInCompound>(reg).each()) {
     if (ecs::Has<CConstraintInfo>(reg, e)) {
       EnsureConstraintInCompound(reg, e);
     } else if (ecs::Has<TagBlendedActor>(reg, e)) {
@@ -853,7 +854,7 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
       MOCHI_ASSERT(false, "This entity does not require an auto compound");
     }
   }
-  reg.clear<TagEnsureEntityInCompound>();
+  ecs::Clear<TagEnsureEntityInCompound>(reg);
 }
 
 namespace mochi::compound {
