@@ -20,6 +20,7 @@ endif ()
 
 target_compile_definitions(mochi_core PUBLIC "MOCHI_CORE_STATIC_LINKING=1")
 target_compile_definitions(mochi_core PUBLIC "MOCHI_INTERNAL=0")
+target_compile_definitions(mochi_core PUBLIC "MOCHI_DBG_ALLOW_AUTO_START=$<BOOL:${MOCHI_DBG_ALLOW_AUTO_START}>")
 
 if (MOCHI_WARN_IF_NOT_OPTIMIZED)
     target_compile_definitions(mochi_core PRIVATE "MOCHI_WARN_IF_NOT_OPTIMIZED=1")

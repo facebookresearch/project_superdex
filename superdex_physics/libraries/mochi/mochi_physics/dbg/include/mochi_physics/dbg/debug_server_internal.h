@@ -47,6 +47,16 @@ class DebugServerInternal : public DebugServer {
   virtual void StartInProc() = 0;
 
   /**
+   * @brief Override the human-readable label advertised over UDP discovery.
+   *
+   * @details Takes effect immediately for the current label and replaces the scene-derived
+   * label on later scene changes. An empty label clears the override and restores the
+   * scene-derived label. Used with environment auto-start so a launcher can find its own
+   * server among several on the same host.
+   */
+  virtual void SetLabelOverride(std::string_view label) = 0;
+
+  /**
    * @brief Called by @ref Context when a new scene is being added to the context.
    *
    * @note See @ref protocol::SceneAddRemove for callback restrictions.

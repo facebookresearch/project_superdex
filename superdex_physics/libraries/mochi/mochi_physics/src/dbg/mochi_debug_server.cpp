@@ -69,6 +69,7 @@ class DebugServerImpl : public DebugServerInternal {
 
   // DebugServerInternal API
   void StartInProc() override;
+  void SetLabelOverride(std::string_view label) override;
   void OnAddScene(Scene* scene) override;
   void OnRemoveScene(Scene* scene) override;
   void SetConsoleRoot_ForTestingOnly(void* object, SReflect::TypeInfo const& typeInfo) override;
@@ -101,6 +102,8 @@ class DebugServerImpl : public DebugServerInternal {
     LogBroadcastHandle logBroadcast;
     // For now, the default matches Mochi's historical default (X-right, Y-up, Z-backward)
     CoordinateSpace coordinateSpace = CoordinateSpace::Filament();
+    // Discovery label override from environment auto-start. Empty means derive from scenes.
+    std::string labelOverride;
     bool hasRegistered = false;
     bool hasStarted = false;
     bool isInProcSocket = false;
@@ -191,6 +194,9 @@ class DebugServerImpl : public DebugServerInternal {
 
 } // namespace
 
+// Forward declaration: defined below, used by DebugServerImpl::SetLabelOverride.
+static DynamicString FormatLabel(DebugServerImpl::State const& state);
+
 // Make a debug name from a scene's name that no scene in state uses: the sanitized name, or
 // "scene" if that is empty, followed by the first free number from 2 up if it is taken.
 static std::string MakeDebugName(DebugServerImpl::State& state, std::string_view sceneName) {
@@ -204,8 +210,20 @@ static std::string MakeDebugName(DebugServerImpl::State& state, std::string_view
   });
 }
 
+void DebugServerImpl::SetLabelOverride(std::string_view label) {
+  _state.Mutate([&](auto& state) {
+    state.labelOverride = std::string{label};
+    if (state.hasStarted) {
+      _server.SetLabel(FormatLabel(state));
+    }
+  });
+}
+
 // Format a human readable label for UDP discovery.
 static DynamicString FormatLabel(DebugServerImpl::State const& state) {
+  if (!state.labelOverride.empty()) {
+    return DynamicString{state.labelOverride};
+  }
   // Pick one scene name to show. It is best if code matches DebugClient's auto-selection logic
   // so that the scene we show in the label is the one the client would auto-select after
   // joining. DebugClient::IsAutoSelectableScene is the canonical definition of that rule.

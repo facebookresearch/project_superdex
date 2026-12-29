@@ -16,6 +16,7 @@
 
 #include "mochi_context.h"
 
+#include "dbg/mochi_debug_server_env.h"
 #include "mochi_hdf5.h"
 #include "mochi_rod.h"
 #include "mochi_scene.h"
@@ -109,15 +110,21 @@ void ContextImpl::SetNumWorkerThreads(int numThreads) {
 }
 
 void ContextImpl::Initialize() {
-  std::scoped_lock lock(_mutex);
+  {
+    std::scoped_lock lock(_mutex);
 
-  if (!ProfilerIsInitialized()) {
-    ProfilerInitialize();
-    _shouldShutdownProfiler = true;
+    if (!ProfilerIsInitialized()) {
+      ProfilerInitialize();
+      _shouldShutdownProfiler = true;
+    }
+
+    _scheduler = std::make_unique<TaskScheduler>(_numWorkerThreadsRequested);
+    _debugServer = dbg::CreateDebugServer(this);
   }
 
-  _scheduler = std::make_unique<TaskScheduler>(_numWorkerThreadsRequested);
-  _debugServer = dbg::CreateDebugServer(this);
+  // Automatically start a debug server if requested via environment variables.
+  // Requires macro MOCHI_DBG_ALLOW_AUTO_START. Do this outside the _mutex lock.
+  dbg::AutoStartDebugServerFromEnv(*_debugServer);
 }
 
 void ContextImpl::PreShutDown() {

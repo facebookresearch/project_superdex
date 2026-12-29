@@ -67,6 +67,7 @@ option(MOCHI_BUILD_ALL "Build all mochi targets" OFF)
 # Optional Features:
 #-----------------------------------------------------------------------------
 
+option(MOCHI_DBG_ALLOW_AUTO_START "Make debugging easier by allowing environment variables to start the physics debug server automatically. Opens a network socket accepting physics debugger connections." OFF)
 option(MOCHI_USE_AVX512 "Compile with AVX512 instructions. Requires a compatible CPU." OFF)
 option(MOCHI_USE_CCACHE "Let third-party builds wrap the compiler in ccache if one is found" OFF)
 option(MOCHI_USE_DOUBLE_PRECISION "Use 64-bit double-precision floating point" OFF)

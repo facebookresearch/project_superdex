@@ -89,6 +89,16 @@
 #endif
 
 /**************************************************************************************************
+  MOCHI_DBG_ALLOW_AUTO_START
+    Allows environment variables to start the physics debug server automatically, opening a network
+    socket for debugger connections. Also enables debugger launch commands and the GUI Run menu.
+*/
+
+#ifndef MOCHI_DBG_ALLOW_AUTO_START
+#define MOCHI_DBG_ALLOW_AUTO_START MOCHI_INTERNAL
+#endif
+
+/**************************************************************************************************
   MOCHI_USE_MPC
     Gates an optional controller integration at compile time. Defaults to MOCHI_INTERNAL. Define
     MOCHI_USE_MPC explicitly to override the default.
