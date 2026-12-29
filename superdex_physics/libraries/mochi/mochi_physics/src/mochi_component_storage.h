@@ -280,6 +280,9 @@ class Registry final : public entt::basic_registry<Entity> {
   // Destroys the components while the tables exist, so that their destructors can look up those
   // that aren't destroyed yet. They must not add any. Destructors of context variables run later,
   // so they must not use the registry.
+  //
+  // Unlike EnTT's destructor, this calls the on_destroy listeners. So an object that listens must
+  // outlive the registry, or disconnect first.
   ~Registry() {
     clear();
   }
