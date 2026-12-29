@@ -92,6 +92,9 @@ class MochiDebuggerApp final : public ImGuios::Application {
     // Stop accepting launch arguments and release kSingletonPort (if bound).
     _singleInstanceHelper.reset();
 
+    // Stop any launched target while the client it disconnects still exists.
+    _uiState.runDialog.session.reset();
+
     // Stop callbacks before releasing the objects they use.
     _client->ShutDown();
     _uiState.completer = nullptr;
@@ -514,10 +517,10 @@ void MochiDebuggerApp::UpdateWindowTitle() {
   std::string suffix;
   switch (_client->GetStatus()) {
     case net::SocketStatus::Pending:
-      suffix = " - Waiting for " + _uiState.connection.FormatAddress();
+      suffix = " - Waiting for " + FormatEndpoint(*_client);
       break;
     case net::SocketStatus::Connected:
-      suffix = " - Connected to " + _uiState.connection.FormatAddress();
+      suffix = " - Connected to " + FormatEndpoint(*_client);
       break;
     case net::SocketStatus::None:
     case net::SocketStatus::Lost:

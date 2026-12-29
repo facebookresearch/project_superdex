@@ -43,6 +43,13 @@ using namespace mochi::dbg;
 //   When Disconnected: No bars / grey
 //   When Connection Pending: Cycle animation from 1 to 4 bars in amber
 //   When Connected: Show all 4 bars in green
+std::string dbg::FormatEndpoint(DebugClient const& client) {
+  std::string address;
+  uint16_t port = 0;
+  client.GetAddress(address, port);
+  return address.empty() ? "" : Format("%s:%u", address.c_str(), port);
+}
+
 static void BuildConnectionStatusIcon(UiState& state) {
   net::SocketStatus const status =
       state.client ? state.client->GetStatus() : net::SocketStatus::None;
@@ -55,13 +62,13 @@ static void BuildConnectionStatusIcon(UiState& state) {
     case net::SocketStatus::Connected:
       level = kNumBars;
       fillColor = IM_COL32(0x4C, 0xAF, 0x50, 0xFF); // green
-      tooltip = "Connected to " + state.connection.FormatAddress();
+      tooltip = "Connected to " + FormatEndpoint(*state.client);
       break;
     case net::SocketStatus::Pending:
       // Cycle 1..kNumBars over time to convey "searching / connecting".
       level = 1 + (static_cast<int>(ImGui::GetTime() * 2.0) % kNumBars);
       fillColor = IM_COL32(0xE5, 0xC0, 0x7B, 0xFF); // amber
-      tooltip = "Waiting for " + state.connection.FormatAddress();
+      tooltip = "Waiting for " + FormatEndpoint(*state.client);
       break;
     case net::SocketStatus::None:
     case net::SocketStatus::Lost:
@@ -125,11 +132,25 @@ static void BuildMainMenuBar(UiState& state) {
       MOCHI_DEFER(ImGui::EndMenu());
       if (ImGui::MenuItem("Connect...")) {
         state.connectDialog.shouldOpen = true;
+        state.connectDialog.tabToSelect = ConnectDialogTab::Connect;
       }
+#if MOCHI_DBG_ALLOW_AUTO_START
+#if MOCHI_INTERNAL
+      if (ImGui::MenuItem("Run Buck...")) {
+        state.connectDialog.shouldOpen = true;
+        state.connectDialog.tabToSelect = ConnectDialogTab::RunBuck;
+      }
+#endif
+      if (ImGui::MenuItem("Run Executable...")) {
+        state.connectDialog.shouldOpen = true;
+        state.connectDialog.tabToSelect = ConnectDialogTab::RunExecutable;
+      }
+#endif
       if (ImGui::MenuItem("Disconnect")) {
         if (state.client) {
           state.client->Disconnect();
         }
+        state.runDialog.session.reset();
         state.connection.address.clear();
         state.connection.port = 0;
       }

@@ -22,15 +22,19 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace mochi::dbg {
 
 struct UiState;
 
-// Modal "Connect" dialog state
+enum class ConnectDialogTab { Connect, RunBuck, RunExecutable };
+
+// Modal dialog to connect to a server or, when auto-start is allowed, run a target
 struct ConnectDialogState {
   bool shouldOpen = false; // Setting this to true triggers the dialog to open
+  std::optional<ConnectDialogTab> tabToSelect; // Selected on the next draw. nullopt: no change
   bool shouldCancel = false; // Setting this to true triggers the dialog to cancel
   bool startPaused = true; // Option to automatically pause the scene(s)
   std::array<char, 64> address = {}; // filled with defaults when the dialog opens
@@ -39,7 +43,10 @@ struct ConnectDialogState {
   DynamicArray<net::ServerInfo> servers; // discovered servers (polled while open)
 };
 
-// Clear the log, store the address and port, and initiate a connection.
+// Stop any launched target and clear the previous connection's scene.
+void ClearConnection(UiState& state);
+
+// Clear the connection, store the address and port, and initiate a connection.
 void ConnectTo(UiState& state, std::string_view address, uint16_t port);
 
 void BuildConnectDialog(UiState& state);

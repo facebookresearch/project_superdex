@@ -17,7 +17,8 @@ target_link_libraries(mochi_debugger
         PRIVATE
         mochi_core
         mochi_renderer
-        mochi_debugger_lib)
+        mochi_debugger_lib
+        tinyfiledialogs)
 target_include_directories(mochi_debugger
         PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -17,6 +17,7 @@
 #include "connect_dialog.h"
 
 #include "gui.h"
+#include "run_dialog.h"
 #include "ui_helpers.h"
 
 #include <mochi_core/utils/defer.h>
@@ -57,10 +58,9 @@ static void SortServers(DynamicArray<net::ServerInfo>& servers) {
   });
 }
 
-void ConnectTo(UiState& state, std::string_view address, uint16_t port) {
-  // Store endpoint
-  state.connection.address = std::string{address};
-  state.connection.port = port;
+void ClearConnection(UiState& state) {
+  // Stop any target that the debugger launched.
+  state.runDialog.session.reset();
 
   // Clear scene data immediately, in case we were previously connected.
   state.scene = {};
@@ -68,49 +68,25 @@ void ConnectTo(UiState& state, std::string_view address, uint16_t port) {
   // Clear meshes and debug draw from the previous scene immediately.
   state.viewport.renderScene->ClearMeshes();
   state.viewport.renderScene->ClearDebugDraw();
+}
+
+void ConnectTo(UiState& state, std::string_view address, uint16_t port) {
+  ClearConnection(state);
+
+  // Store endpoint
+  state.connection.address = std::string{address};
+  state.connection.port = port;
 
   state.client->Connect(state.connection.address, port);
 }
 
-void BuildConnectDialog(UiState& state) {
+static void CancelDialog(UiState& state) {
+  CancelRunLaunch(state.runDialog);
+  ImGui::CloseCurrentPopup();
+}
+
+static void BuildConnectTab(UiState& state) {
   auto& dialog = state.connectDialog;
-
-  // Cancel is a one-time action.
-  bool const shouldCancel = dialog.shouldCancel;
-  dialog.shouldCancel = false;
-
-  // If cancel and open are both queued, cancel takes precedence.
-  if (shouldCancel && dialog.shouldOpen) {
-    dialog.shouldOpen = false;
-  }
-
-  if (dialog.shouldOpen) {
-    dialog.shouldOpen = false;
-    // Reset the fields to their defaults each time the dialog opens.
-    dialog.startPaused = true;
-    MOCHI_ASSERT_VERBOSE(kLocalHost.size() < dialog.address.size());
-    std::copy_n(kLocalHost.data(), kLocalHost.size(), dialog.address.data());
-    dialog.address[kLocalHost.size()] = '\0';
-    std::snprintf(dialog.port.data(), dialog.port.size(), "%d", dbg::kDefaultDebugServerPort);
-    dialog.serverList.Refresh();
-    ImGui::OpenPopup("Connect");
-  }
-
-  ImVec2 const center = ImGui::GetMainViewport()->GetCenter();
-  ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(540, 400), ImGuiCond_Appearing);
-
-  // Escape cancels the dialog (handled explicitly below).
-  if (!ImGui::BeginPopupModal("Connect", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
-    return;
-  }
-  MOCHI_DEFER(ImGui::EndPopup());
-
-  if (shouldCancel) {
-    ImGui::CloseCurrentPopup();
-    return;
-  }
-
   auto connectTo = [&state](std::string_view address, uint16_t port, bool startPaused) {
     // Set the pause state before we connect.
     state.client->SetSceneStepMode(startPaused ? StepMode::Pause : StepMode::Play);
@@ -120,10 +96,13 @@ void BuildConnectDialog(UiState& state) {
   };
 
   // Address + port inputs. Enter in either field acts as Connect.
+  auto const& style = ImGui::GetStyle();
   bool submit = false;
+  ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, false);
+  ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted("Address");
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(160);
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize("000.000.000.000").x + 2 * style.FramePadding.x);
   if (ImGui::InputText(
           "##address",
           dialog.address.data(),
@@ -136,7 +115,7 @@ void BuildConnectDialog(UiState& state) {
   ImGui::SameLine();
   ImGui::TextUnformatted("Port");
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(60); // wide enough for 5 digits
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize("00000").x + 2 * style.FramePadding.x);
   if (ImGui::InputText(
           "##port",
           dialog.port.data(),
@@ -145,6 +124,7 @@ void BuildConnectDialog(UiState& state) {
           &FilterPortChar)) {
     submit = true;
   }
+  ImGui::PopItemFlag();
 
   ImGui::SameLine();
   if (UiButton(ICON_FA_SYNC, "Refresh server list")) {
@@ -212,28 +192,24 @@ void BuildConnectDialog(UiState& state) {
     submit = true;
   }
 
-  // Esc anywhere in the dialog acts as Cancel.
-  if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-      ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-    ImGui::CloseCurrentPopup();
-  }
-
   // Bottom row: Options on the left, Connect / Cancel right-justified.
   UiCheckbox(
       "Auto Reconnect",
       &state.connection.autoReconnect,
       "Automatically reconnect to this endpoint if the connection is lost.");
-  ImGui::SameLine(0.0f, 15.0f);
+  ImGui::SameLine(0.0f, 2 * style.ItemSpacing.x);
   UiCheckbox(
       "Start Paused",
       &dialog.startPaused,
       "Pause immediately so you can inspect the initial state.");
 
-  auto const& style = ImGui::GetStyle();
   float const connectWidth = ImGui::CalcTextSize("Connect").x + style.FramePadding.x * 2.0f;
   float const cancelWidth = ImGui::CalcTextSize("Cancel").x + style.FramePadding.x * 2.0f;
   float const buttonsWidth = connectWidth + style.ItemSpacing.x + cancelWidth;
-  ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonsWidth);
+  // Right-justify the buttons without overlapping the options in a narrow dialog.
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(
+      std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttonsWidth));
   if (UiButton("Connect", "Connect to the specified address", currentEndpointValid)) {
     submit = true;
   }
@@ -242,6 +218,108 @@ void BuildConnectDialog(UiState& state) {
   }
   ImGui::SameLine();
   if (ImGui::Button("Cancel")) {
+    CancelDialog(state);
+  }
+}
+
+#if MOCHI_DBG_ALLOW_AUTO_START
+// Begin a tab, selecting it if requested. Set focus when a requested tab first becomes visible.
+static bool
+BeginTab(char const* label, ConnectDialogTab tab, ConnectDialogState& dialog, bool& focus) {
+  bool const requested = dialog.tabToSelect == tab;
+  if (!ImGui::BeginTabItem(
+          label, nullptr, requested ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
+    return false;
+  }
+  focus = requested;
+  if (requested) {
+    dialog.tabToSelect.reset();
+  }
+  return true;
+}
+#endif
+
+void BuildConnectDialog(UiState& state) {
+  if (!state.client) {
+    return;
+  }
+  auto& dialog = state.connectDialog;
+  bool const connected = UpdateRunSession(state);
+
+  // Cancel is a one-time action.
+  bool const shouldCancel = dialog.shouldCancel;
+  dialog.shouldCancel = false;
+
+  // If cancel and open are both queued, cancel takes precedence.
+  if (shouldCancel && dialog.shouldOpen) {
+    dialog.shouldOpen = false;
+    dialog.tabToSelect.reset();
+  }
+
+#if MOCHI_DBG_ALLOW_AUTO_START
+  char const* const title = "Connect or Run";
+#else
+  char const* const title = "Connect To";
+#endif
+  if (dialog.shouldOpen) {
+    dialog.shouldOpen = false;
+    // Reset the fields to their defaults each time the dialog opens.
+    dialog.startPaused = true;
+    MOCHI_ASSERT_VERBOSE(kLocalHost.size() < dialog.address.size());
+    std::copy_n(kLocalHost.data(), kLocalHost.size(), dialog.address.data());
+    dialog.address[kLocalHost.size()] = '\0';
+    std::snprintf(dialog.port.data(), dialog.port.size(), "%d", dbg::kDefaultDebugServerPort);
+    dialog.serverList.Refresh();
+    OpenRunTabs(state);
+    ImGui::OpenPopup(title);
+  }
+
+  ImGui::SetNextWindowPos(
+      ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+  // Font-relative sizes stay correct at any display scale. ImGui units are physical pixels on
+  // Windows and Linux, which scale the font instead.
+  float const em = ImGui::GetFontSize();
+  ImGui::SetNextWindowSize(ImVec2(37.5f * em, 25.0f * em), ImGuiCond_Appearing);
+  if (!ImGui::BeginPopupModal(
+          title, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar)) {
+    return;
+  }
+  MOCHI_DEFER(ImGui::EndPopup());
+
+  // Esc anywhere in the dialog acts as Cancel.
+  if (shouldCancel ||
+      (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+       ImGui::IsKeyPressed(ImGuiKey_Escape))) {
+    CancelDialog(state);
+    return;
+  }
+
+  // Tab cycles through text fields only.
+  ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
+  MOCHI_DEFER(ImGui::PopItemFlag());
+#if MOCHI_DBG_ALLOW_AUTO_START
+  bool focus = false;
+  if (ImGui::BeginTabBar("##connectTabs")) {
+    if (BeginTab("Connect To", ConnectDialogTab::Connect, dialog, focus)) {
+      BuildConnectTab(state);
+      ImGui::EndTabItem();
+    }
+#if MOCHI_INTERNAL
+    if (BeginTab("Run Buck", ConnectDialogTab::RunBuck, dialog, focus)) {
+      BuildRunTab(state, true, focus);
+      ImGui::EndTabItem();
+    }
+#endif
+    if (BeginTab("Run Executable", ConnectDialogTab::RunExecutable, dialog, focus)) {
+      BuildRunTab(state, false, focus);
+      ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+  }
+#else
+  BuildConnectTab(state);
+#endif
+  if (connected) {
     ImGui::CloseCurrentPopup();
   }
 }

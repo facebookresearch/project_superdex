@@ -21,6 +21,7 @@
 #include "log_view.h"
 #include "profiling_panel.h"
 #include "properties_panel.h"
+#include "run_dialog.h"
 #include "scene_panel.h"
 #include "terminal_panel.h"
 #include "viewport_panel.h"
@@ -79,11 +80,10 @@ struct ConnectionState {
   std::string address;
   uint16_t port = 0;
   bool autoReconnect = true;
-
-  std::string FormatAddress() const { // Formatted as "ip:port"
-    return address.empty() ? "" : Format("%s:%u", address.c_str(), port);
-  }
 };
+
+// The client's current endpoint as "ip:port", including connections started by a run session.
+std::string FormatEndpoint(DebugClient const& client);
 
 struct UiState : NoCopy {
   explicit UiState(LogView& log) : logView(log) {}
@@ -101,6 +101,7 @@ struct UiState : NoCopy {
   ConnectionState connection;
   LogView& logView; // Owned by Main, outlives the application and its logging threads.
   ConnectDialogState connectDialog;
+  RunDialogState runDialog;
   TerminalPanelState terminal;
   ScenePanelState scene;
   IslandsPropertiesState islands;
