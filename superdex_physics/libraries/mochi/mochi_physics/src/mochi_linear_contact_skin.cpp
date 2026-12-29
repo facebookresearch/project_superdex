@@ -528,14 +528,12 @@ void AssembleElementContactResponses(
             for (int node = 0; node < numNodes; ++node) {
               mappedBasis[node] = Dot(weights[node], basis);
             }
-            int block = 0;
+            VMatrix3x3r* block = blocks;
             for (int p = 0; p < numNodes; ++p) {
               real const weightedBasis = sampleWeight * mappedBasis[p];
               for (int q = p; q < numNodes; ++q, ++block) {
-                Vec4r const scale{weightedBasis * mappedBasis[q]};
-                for (int r = 0; r < kSpaceDim3; ++r) {
-                  blocks[block][r] -= scale * dforce[r];
-                }
+                real const scale = weightedBasis * mappedBasis[q];
+                *block -= scale * dforce;
               }
             }
           }
