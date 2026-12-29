@@ -22,6 +22,7 @@
 #include <chrono>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace mochi::dbg {
@@ -43,7 +44,8 @@ struct RunDialogState {
   std::string status; // Why the last launch failed
 
   std::chrono::steady_clock::time_point buildStarted{};
-  Guarded<std::deque<std::string>> buildOutput; // Outlives the session's output readers
+  // Keep the last few lines on failure. After connection, only the terminal needs the output.
+  Guarded<std::optional<std::deque<std::string>>> launchOutput;
   std::unique_ptr<RunSession> session;
 };
 

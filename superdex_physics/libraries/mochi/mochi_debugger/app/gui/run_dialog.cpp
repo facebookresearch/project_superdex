@@ -27,6 +27,7 @@
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/string_utils.h>
 #include <mochi_debugger/lib/debug_client.h>
+#include <mochi_debugger/lib/executable_path.h>
 #include <simple_reflection/simple_reflection_console.h>
 #include <tinyfiledialogs.h>
 
@@ -37,6 +38,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -135,6 +137,7 @@ static void TextField(char const* label, std::string& text, bool& submit) {
 
 static void StartRun(UiState& state) {
   auto& dialog = state.runDialog;
+  dialog.launchOutput = std::nullopt;
   bool const buck = dialog.runBuckTab;
   std::string error;
   auto const arguments = TokenizeArguments(buck ? dialog.targetArgs : dialog.programArgs, error);
@@ -185,22 +188,33 @@ static void StartRun(UiState& state) {
   state.connection.port = 0;
   state.client->SetSceneStepMode(StepMode::Pause);
   dialog.status.clear();
-  dialog.buildOutput.Mutate([](auto& lines) { lines.clear(); });
+  dialog.launchOutput.Mutate([](auto& lines) { lines.emplace(); });
   dialog.buildStarted = std::chrono::steady_clock::now();
   RunSession::Options options;
   options.runArgs = std::move(runArgs);
   options.runCwd = std::move(runCwd);
   options.labelPrefix = "dbg";
-  options.buildOutput = [&log = state.logView, &dialog](ChildOutputStream, std::string line) {
-    dialog.buildOutput.Mutate([&](auto& lines) {
-      constexpr size_t kOutputTailLines = 40;
-      if (lines.size() == kOutputTailLines) {
-        lines.pop_front();
+  // Buck writes progress to stderr, even when launched from the Run Executable tab.
+  options.targetOutput = [&log = state.logView,
+                          &output = dialog.launchOutput,
+                          isBuckCommand = IsBuckExecutable(options.runArgs[0])](
+                             ChildOutputStream stream, std::string line) {
+    // An embedded NUL would truncate the terminal's entire text buffer in ImGui.
+    std::ranges::replace(line, '\0', '?');
+    output.Mutate([&](auto& lines) {
+      if (!lines) {
+        return;
       }
-      lines.push_back(line);
+      constexpr size_t kOutputTailLines = 40;
+      if (lines->size() == kOutputTailLines) {
+        lines->pop_front();
+      }
+      lines->push_back(line);
     });
-    log.AddLine(LogChannel::Info, std::move(line), "", 0);
+    bool const error = !isBuckCommand && stream == ChildOutputStream::Stderr;
+    log.AddLine(error ? LogChannel::Error : LogChannel::Info, std::move(line), "", 0);
   };
+  options.buildOutput = options.targetOutput;
   dialog.session = std::make_unique<RunSession>(*state.client, std::move(options));
 }
 
@@ -239,12 +253,12 @@ static void BuildRunStatus(RunDialogState const& dialog) {
       break;
   }
 
-  auto const lines = dialog.buildOutput.Load();
-  if (lines.empty()) {
+  auto const lines = dialog.launchOutput.Load();
+  if (!lines || lines->empty()) {
     return;
   }
   ImGui::Separator();
-  bool const outputVisible = ImGui::BeginChild("##buildOutput");
+  bool const outputVisible = ImGui::BeginChild("##launchOutput");
   MOCHI_DEFER(ImGui::EndChild());
   if (!outputVisible) {
     return;
@@ -252,7 +266,7 @@ static void BuildRunStatus(RunDialogState const& dialog) {
   bool const followOutput = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
   ImGui::PushTextWrapPos(0);
   MOCHI_DEFER(ImGui::PopTextWrapPos());
-  for (std::string_view line : lines) {
+  for (std::string_view line : *lines) {
     if (line.ends_with('\n')) {
       line.remove_suffix(1);
     }
@@ -269,7 +283,9 @@ static void BuildRunStatus(RunDialogState const& dialog) {
 void OpenRunTabs(UiState& state) {
   auto& dialog = state.runDialog;
   dialog.status.clear();
-  dialog.buildOutput.Mutate([](auto& lines) { lines.clear(); });
+  if (!dialog.session) {
+    dialog.launchOutput = std::nullopt;
+  }
 #if MOCHI_INTERNAL
   if (!dialog.fieldsInitialized) {
     dialog.fieldsInitialized = true;
@@ -339,6 +355,9 @@ bool UpdateRunSession(UiState& state) {
     case RunSession::State::Connecting:
       return false;
     case RunSession::State::Connected:
+      if (!wasConnected) {
+        dialog.launchOutput = std::nullopt;
+      }
       return !wasConnected;
     case RunSession::State::Failed:
       dialog.status = dialog.session->GetError();
