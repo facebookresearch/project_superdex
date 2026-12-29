@@ -384,6 +384,7 @@ struct CLinearContactSkinElementMap : public NoCopy {
   // its physics mesh has many elements per set, e.g. all those embedded in one tetrahedron.
   DynamicArray<int> nodeSetIndices;
   int numNodeSets = 0;
+  int maxPhysicsNodes = 0; // Largest number of physics nodes of any element
 
   [[nodiscard]] int NumElements() const {
     return weights.Rows();

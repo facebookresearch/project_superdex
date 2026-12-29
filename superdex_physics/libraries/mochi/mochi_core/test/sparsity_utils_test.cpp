@@ -25,6 +25,8 @@
 #include <mochi_core/utils/spmat_utils.h>
 
 #include <algorithm>
+#include <array>
+#include <initializer_list>
 #include <limits>
 #include <unordered_set>
 #include <utility>
@@ -436,6 +438,62 @@ TEST(SparsityUtils, MatAddSubBlocks_CacheRefresh) {
   TestMatAddSubBlocksCacheRefresh<SparseMatrix<real>>();
   TestMatAddSubBlocksCacheRefresh<BlockSparseMatrix<real, 3>>();
   TestMatAddSubBlocksCacheRefresh<BlockSparseMatrix<real, 4>>();
+}
+
+// Adds a mirrored triangle of blocks to a MatrixT, and compares the result with adding the full
+// mirrored matrix to a dense matrix. Only rows 24 and up, where the last block goes, store columns
+// 15 to 23. So columns 24 and up have different positions there than in the rows above, and the
+// test fails if an earlier row's column positions are reused for the last block.
+template <class MatrixT>
+static void TestMatAddSubBlocksMirrored(std::initializer_list<int> firstDofs) {
+  int constexpr kSize = 36;
+  int constexpr kNumBlocks = 4;
+  int constexpr kBlockSize = MatrixT::kBlockSize;
+  int constexpr kNumBlockRows = kSize / kBlockSize;
+  DynamicArray<int> pointers = {0};
+  DynamicArray<int> indices;
+  for (int i = 0; i < kNumBlockRows; ++i) {
+    for (int j = 0; j < kNumBlockRows; ++j) {
+      if (kBlockSize * i >= 24 || kBlockSize * j < 15 || kBlockSize * j >= 24) {
+        indices.push_back(j);
+      }
+    }
+    pointers.push_back(isize(indices));
+  }
+  DynamicArray<real> const zeros(isize(indices) * kBlockSize * kBlockSize);
+
+  DynamicArray<VMatrix3x3r> upperBlocks;
+  RowMatrix<real> denseCopy(3 * kNumBlocks, 3 * kNumBlocks);
+  for (int p = 0; p < kNumBlocks; ++p) {
+    for (int q = p; q < kNumBlocks; ++q) {
+      Matrix<real, 3, 3> block;
+      block.SetRandom(isize(upperBlocks) + 1, -1_r, 1_r);
+      denseCopy.Block(3 * p, 3 * q, 3, 3) = block;
+      denseCopy.Block(3 * q, 3 * p, 3, 3) = block;
+      AsMatrixView(upperBlocks.push_back()) = block;
+    }
+  }
+
+  std::array<int, kNumBlocks> const blockIndices = {0, 2, 3, 9};
+  DynamicArray<int> scratch;
+  for (int firstDof : firstDofs) {
+    DynamicArray<IndexGroup> groups;
+    for (int p = 0; p < kNumBlocks; ++p) {
+      groups.push_back({.src = 3 * p, .dst = firstDof + 3 * blockIndices[p], .count = 3});
+    }
+    MatrixT dst(kNumBlockRows, pointers, indices, zeros);
+    AnyMatrixView<real> anyDst = AsView(dst);
+    MatAddSubBlocks(anyDst, firstDof, blockIndices, upperBlocks, scratch);
+
+    auto expected = Matrix<real>::Zero(kSize, kSize);
+    MatAddSubBlocks(AsView(expected), MakeSpan(groups), MakeSpan(groups), denseCopy);
+    EXPECT_TRUE(test::NearEqualMatrices(expected, dst));
+  }
+}
+
+TEST(SparsityUtils, MatAddSubBlocks_Mirrored) {
+  TestMatAddSubBlocksMirrored<SparseMatrix<real>>({0, 1});
+  TestMatAddSubBlocksMirrored<BlockSparseMatrix<real, 3>>({0, 3});
 }
 
 TEST(SparsityUtils, SetZeroOnRowsCols_SparseMatrix) {

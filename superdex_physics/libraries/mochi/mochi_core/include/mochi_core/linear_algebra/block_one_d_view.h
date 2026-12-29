@@ -113,6 +113,14 @@ struct BlockOneDView {
 
   /**
    * @brief Lower-case overload for compatibility with STL containers.
+   * @return Pointer to data.
+   */
+  [[nodiscard]] MOCHI_FORCE_INLINE Scalar* data() {
+    return mat.Data();
+  }
+
+  /**
+   * @brief Lower-case overload for compatibility with STL containers.
    * @return Const pointer to data.
    */
   [[nodiscard]] MOCHI_FORCE_INLINE Scalar const* data() const {

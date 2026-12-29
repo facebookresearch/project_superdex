@@ -18,6 +18,7 @@
 #include <mochi_physics/src/mochi_linear_contact_skin.h>
 
 #include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/mesh_embedding.h>
 
@@ -107,6 +108,7 @@ TEST(CLinearContactSkinElementMap, BuildsOverlappingVariableWidthMapsForSupporte
     EXPECT_DOUBLE_EQ(11.0, map.AverageDofsPerElement());
     EXPECT_SPAN_EQ(MakeConstSpan(std::array{0, 1, 1}), MakeConstSpan(map.nodeSetIndices));
     EXPECT_EQ(2, map.numNodeSets);
+    EXPECT_EQ(4, map.maxPhysicsNodes);
   }
 }
 
@@ -260,7 +262,8 @@ TEST(LinearContactSkin, AssemblesContactRunsLikeSingleContacts) {
     auto const assemble = [&](std::initializer_list<int> rangeEnds) {
       double obj = 0.0;
       auto res = ColumnVector<real>::Zero(kNumDofs);
-      auto dres = Matrix<real>::Zero(kNumDofs, kNumDofs);
+      // ToSparseMatrix keeps the zeros, so the assembly can write to any entry.
+      auto dres = ToSparseMatrix(Matrix<real>::Zero(kNumDofs, kNumDofs));
       int first = 0;
       for (int end : rangeEnds) {
         linear_contact_skin::AssembleContactResponseRange(

@@ -32,6 +32,7 @@
 #include <optional>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 using namespace mochi;
 
@@ -161,6 +162,7 @@ void mochi::linear_contact_skin::InitializeElementMap(
 
   outMap.nodeSetIndices.resize_noinit(numElements);
   outMap.numNodeSets = 0;
+  outMap.maxPhysicsNodes = 0;
   for (int i = 0; i < numElements; ++i) {
     int const elementIndex = elementsBySet[i];
     auto const nodes = nodesOf(elementIndex);
@@ -171,6 +173,7 @@ void mochi::linear_contact_skin::InitializeElementMap(
       ++outMap.numNodeSets;
     }
     outMap.nodeSetIndices[elementIndex] = outMap.numNodeSets - 1;
+    outMap.maxPhysicsNodes = Max(outMap.maxPhysicsNodes, isize(nodes));
   }
 }
 
@@ -382,19 +385,6 @@ void ForEachElementContacts(
   }
 }
 
-// Returns the largest number of physics nodes among the elements of contacts.
-int MaxPhysicsNodes(
-    CLinearContactSkinElementMap const& elementMap,
-    ContactDetectionResult const& query,
-    Interval<int> contacts) {
-  int maxPhysicsNodes = 0;
-  for (int contactIndex : contacts) {
-    int const elementIndex = query.sampleIndices[contactIndex] / elementMap.samplesPerElement;
-    maxPhysicsNodes = Max(maxPhysicsNodes, isize(elementMap.PhysicsNodeIndices(elementIndex)));
-  }
-  return maxPhysicsNodes;
-}
-
 // Zero-initialized sums over the contacts of each physics-node set with contacts, in the order of
 // the sets' first contacts, so that each set reaches the dresidual in one scatter. The sum of a set
 // with n physics nodes has numValues(n) contiguous values.
@@ -476,11 +466,10 @@ void AssembleElementContactResponses(
   bool const assemDRes = GetNumValues(results.outDRes) > 0;
   MOCHI_ASSERT_VERBOSE(assemObj || assemRes || assemDRes, "Must assemble something.");
 
-  int const maxPhysicsNodes = assemDRes ? MaxPhysicsNodes(elementMap, query, contacts) : 0;
   DynamicArray<real> mappedBasis(filoAllocator);
   std::optional<NodeSetSums<VMatrix3x3r, kSamplesPerElement>> dresSums;
   if (assemDRes) {
-    mappedBasis.reserve(maxPhysicsNodes);
+    mappedBasis.reserve(elementMap.maxPhysicsNodes);
     dresSums.emplace(
         elementMap,
         contacts,
@@ -554,37 +543,22 @@ void AssembleElementContactResponses(
     return;
   }
 
-  int const maxDofs = kSpaceDim3 * maxPhysicsNodes;
-  DynamicArray<real> sumValues(filoAllocator);
-  DynamicArray<IndexGroup> sumGroups(filoAllocator);
-  sumValues.reserve(maxDofs * maxDofs);
-  sumGroups.reserve(maxPhysicsNodes);
-
+  // The actor's own matrix is block-sparse with 3x3 blocks, so GetContactBlockSize never chooses
+  // 4x4 blocks for its contacts.
+  MOCHI_ASSERT_VERBOSE(
+      (std::holds_alternative<SparseMatrixView<real>>(results.outDRes) ||
+       std::holds_alternative<BlockSparseMatrixView<real, kSpaceDim3>>(results.outDRes)),
+      "The contact dresidual must be sparse or block-sparse with 3x3 blocks.");
+  DynamicArray<int> scatterScratch(filoAllocator);
   for (int elementIndex : dresSums->FirstElements()) {
-    int const numNodes = isize(elementMap.PhysicsNodeIndices(elementIndex));
-    int const dofs = kSpaceDim3 * numNodes;
-    sumValues.resize_noinit(dofs * dofs);
-    RowMatrixView<real> values(sumValues.data(), dofs, dofs);
-
-    VMatrix3x3r const* blocks = dresSums->ElementValues(elementIndex);
-    int block = 0;
-    for (int p = 0; p < numNodes; ++p) {
-      for (int q = p; q < numNodes; ++q, ++block) {
-        for (int r = 0; r < kSpaceDim3; ++r) {
-          for (int c = 0; c < kSpaceDim3; ++c) {
-            values(kSpaceDim3 * p + r, kSpaceDim3 * q + c) = blocks[block][r][c];
-            values(kSpaceDim3 * q + r, kSpaceDim3 * p + c) = blocks[block][r][c];
-          }
-        }
-      }
-    }
-
-    MakeOffsetElementIndexGroups(elementMap, elementIndex, dofOffset, sumGroups);
+    auto const physicsNodes = elementMap.PhysicsNodeIndices(elementIndex);
+    size_t const numNodes = physicsNodes.size();
     MatAddSubBlocks(
         results.outDRes,
-        MakeConstSpan(sumGroups),
-        MakeConstSpan(sumGroups),
-        RowMatrixView<real const>(values));
+        dofOffset,
+        physicsNodes,
+        {dresSums->ElementValues(elementIndex), numNodes * (numNodes + 1) / 2},
+        scatterScratch);
   }
 }
 
@@ -606,7 +580,7 @@ void AssembleLinearContactSkinMixedBlocks(
     AnyMatrixView<real>& outDRes) {
   static_assert(ElementT::kNumNodes == 3, "Linear contact-skin assembly requires triangles.");
   constexpr int kSamplesPerElement = ElementT::kNumQuadPoints;
-  int const maxPhysicsNodes = MaxPhysicsNodes(elementMap, query, contacts);
+  int const maxPhysicsNodes = elementMap.maxPhysicsNodes;
   int maxStateDofs = 0;
   for (ContactJac const* colliderJac : colliderJacs) {
     maxStateDofs = Max(maxStateDofs, colliderJac->nDoFsState);

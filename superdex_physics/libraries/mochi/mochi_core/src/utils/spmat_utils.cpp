@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <numeric>
+#include <ranges>
 #include <variant>
 #include <vector>
 
@@ -251,4 +252,79 @@ void mochi::MatAddSubBlocks(
     Span<IndexGroup const> cols,
     RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
   std::visit([&](auto& dest) { MatAddSubBlocks(dest, rows, cols, values); }, dstMatrix);
+}
+
+template <class DstT>
+static void AddMirroredBlocks(
+    DstT dstMatrix,
+    int firstDof,
+    Span<int const> blockIndices,
+    Span<VMatrix3x3r const> upperBlocks,
+    DynamicArray<int>& scratch) {
+  constexpr int kBlockSize = 3;
+  constexpr int kDstBlockSize = DstT::kBlockSize;
+  static_assert(kDstBlockSize == 1 || kDstBlockSize == kBlockSize);
+  int const numBlockRows = isize(blockIndices);
+  MOCHI_ASSERT_VERBOSE(isize(upperBlocks) == numBlockRows * (numBlockRows + 1) / 2);
+  MOCHI_ASSERT_VERBOSE(firstDof % kDstBlockSize == 0);
+  auto const toDstIndex = [firstDof](int blockIndex) MOCHI_FORCE_INLINE_LAMBDA {
+    return firstDof / kDstBlockSize + (kBlockSize / kDstBlockSize) * blockIndex;
+  };
+
+  // colPositions[c] is the position of column c in the current row, so finding a column takes no
+  // search. Entries for columns not stored in the row are stale or uninitialized.
+  scratch.resize_noinit(dstMatrix.Cols() / kDstBlockSize);
+  Span<int> const colPositions = scratch;
+
+  for (int p = 0; p < numBlockRows; ++p) {
+    int const dstRow = toDstIndex(blockIndices[p]);
+    Span<int const> const dstIndices = dstMatrix.Indices(dstRow);
+    for (int i = 0; i < isize(dstIndices); ++i) {
+      colPositions[dstIndices[i]] = i;
+    }
+
+    // Both formats store the three rows of a block row back to back. The rows have the same
+    // columns, so we can view them as one matrix with 3 rows and use colPositions for all three.
+    for (int r = 1; r < kBlockSize / kDstBlockSize; ++r) {
+      MOCHI_ASSERT_VERBOSE(
+          std::ranges::equal(dstMatrix.Indices(dstRow + r), dstIndices),
+          "The three rows of a block row must store the same columns.");
+    }
+    RowMatrixView<real, kBlockSize> dstValues(
+        dstMatrix.Values(dstRow).data(), kBlockSize, kDstBlockSize * isize(dstIndices));
+
+    // For block row p, read upperBlocks down column p to the diagonal, then right along row p.
+    // With four block rows, p = 2 reads (0, 2), (1, 2), (2, 2), (2, 3).
+    // Row q of the triangle has numBlockRows - q blocks, and the next row starts one column later.
+    // So the block below is numBlockRows - q - 1 blocks further on.
+    VMatrix3x3r const* block = &upperBlocks[p];
+    for (int q = 0; q < numBlockRows; ++q) {
+      int const dstCol = toDstIndex(blockIndices[q]);
+      MOCHI_ASSERT_VERBOSE(
+          std::ranges::includes(
+              dstIndices, std::views::iota(dstCol, dstCol + kBlockSize / kDstBlockSize)),
+          "The destination row is missing one or more columns of this block.");
+      int const valuesCol = kDstBlockSize * colPositions[dstCol];
+      for (int r = 0; r < kBlockSize; ++r) {
+        real* const entries = &dstValues(r, valuesCol);
+        Store<kBlockSize>(entries, Load<kBlockSize, Vec4r>(entries) + (*block)[r]);
+      }
+      block += q < p ? numBlockRows - q - 1 : 1;
+    }
+  }
+}
+
+void mochi::MatAddSubBlocks(
+    AnyMatrixView<real>& dstMatrix,
+    int firstDof,
+    Span<int const> blockIndices,
+    Span<VMatrix3x3r const> upperBlocks,
+    DynamicArray<int>& scratch) {
+  if (auto* const sparse = std::get_if<SparseMatrixView<real>>(&dstMatrix)) {
+    AddMirroredBlocks(*sparse, firstDof, blockIndices, upperBlocks, scratch);
+  } else if (auto* const bsr = std::get_if<BlockSparseMatrixView<real, 3>>(&dstMatrix)) {
+    AddMirroredBlocks(*bsr, firstDof, blockIndices, upperBlocks, scratch);
+  } else MOCHI_UNLIKELY {
+    MOCHI_ASSERT(false, "Expected a sparse matrix or a block-sparse matrix with 3x3 blocks.");
+  }
 }

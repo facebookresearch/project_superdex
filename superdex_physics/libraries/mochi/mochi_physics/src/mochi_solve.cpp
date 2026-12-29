@@ -732,6 +732,8 @@ AssembleRodActorPipeline(AssemblyParams const& params, ecs::Registry& reg, ecs::
 // 3x3 blocks, 4 if every actor matrix splits into 4x4 blocks and one is block sparse with them (a
 // rod's), or else 1. All the DoF offsets of the island are then multiples of the block size, so
 // the contact matrices add to the actor matrices block by block.
+// Linear contact skins require a sparse contact matrix or a block-sparse one with 3x3 blocks.
+// Their actors use 3x3 block-sparse matrices, which rules out 4x4 blocks for the island.
 // TODO: Revisit this rule, e.g. actors outside the solver (articulated links) still constrain the
 // block size, and only 4x4 blocks require a block-sparse actor matrix.
 [[nodiscard]] static int GetContactBlockSize(

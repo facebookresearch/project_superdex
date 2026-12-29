@@ -28,6 +28,7 @@
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/task_scheduler.h>
+#include <mochi_core/utils/vmatrix.h>
 
 #include <algorithm>
 #include <limits>
@@ -96,5 +97,26 @@ void MatAddSubBlocks(
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
     RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
+
+/**
+  Adds an n x n grid of 3x3 blocks to dstMatrix, where n = blockIndices.size(). upperBlocks stores
+  the upper triangle row by row, from left to right: the n * (n + 1) / 2 blocks (p, q) with p <= q.
+  For p < q, block (q, p) is a copy of block (p, q), not its transpose.
+
+  Block (p, q) is added to the three rows starting at firstDof + 3 * blockIndices[p] and the three
+  columns starting at firstDof + 3 * blockIndices[q].
+
+  dstMatrix must already store every entry of these blocks, in one of two formats:
+    - Sparse: the three rows that a block is added to must store the same columns.
+    - Block-sparse with 3x3 blocks: firstDof must be a multiple of 3.
+
+  scratch is temporary memory that the function resizes. Reuse it across calls.
+*/
+void MatAddSubBlocks(
+    AnyMatrixView<real>& dstMatrix,
+    int firstDof,
+    Span<int const> blockIndices,
+    Span<VMatrix3x3r const> upperBlocks,
+    DynamicArray<int>& scratch);
 
 } // namespace mochi
