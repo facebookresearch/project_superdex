@@ -62,6 +62,9 @@ namespace mochi::fem::plasticity {
 
 // The accumulated strain bounds |pₙ|_K, so Rₙ + aₙ sets the scale for roundoff in z − pₙ
 // near yield. Cap the allowance for large histories so resolved loading still softens the tangent.
+//
+// The rounding errors of the strains can be larger than this. So right after a return, either
+// tangent can be selected, which doesn't measurably change the convergence (see D141430985).
 inline real constexpr kYieldRoundoff = 16_r * std::numeric_limits<real>::epsilon();
 inline real constexpr kMaxYieldRelativeTol = 5e-4_r;
 
