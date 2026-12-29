@@ -15,7 +15,6 @@
  */
 
 #include "mochi_physics_test_fixture.h"
-#include "mochi_test_scene_builders.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
@@ -51,7 +50,6 @@
 #include <string>
 #include <string_view>
 #include <thread>
-#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>

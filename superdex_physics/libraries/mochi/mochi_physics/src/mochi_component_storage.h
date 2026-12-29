@@ -20,7 +20,7 @@
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/dynamic_array.h>
-#include <mochi_core/utils/no_copy.h>
+#include <mochi_core/utils/reflection.h>
 
 MOCHI_WARNING_PUSH_IGNORE_ALL();
 #include <entt/entity/registry.hpp>
@@ -45,9 +45,12 @@ struct EntityScope {
 
 // Index of each component type. Registries size their tables by the number of types, so unlike
 // EnTT's indices, which are assigned on first use, these must exist before the first registry.
-// They start at 1, since an index is 0 until it's initialized, before main(). The counter isn't
-// inline, so that another shared library, which would number the types in its own order, fails to
-// link or load.
+// They start at 1, since an index is 0 until it's initialized, before main().
+//
+// Only code in the same library or program as Mochi can use a registry, since others number the
+// types in their own order, as EnTT does. That's why the counter isn't inline: our shared library
+// doesn't export it, so others fail to link or load if they create a registry or access components
+// by type without their own copy of Mochi.
 extern int g_numComponentTypes;
 template <typename T>
 inline int const g_componentTypeIndex = g_numComponentTypes++;
@@ -76,6 +79,24 @@ struct entt::storage_traits<mochi::ecs::Entity, T> {
   using storage_type = entt::sigh_storage_mixin<mochi::ecs::ComponentStorage<T>>;
 };
 
+// Reflect ecs::Entity like its underlying integer type
+#if MOCHI_USE_REFLECTION
+template <>
+struct SReflectTypeTraits<mochi::ecs::Entity> {
+  static constexpr SReflect::CoreType coreType = SReflectTypeTraits<entt::id_type>::coreType;
+
+  static SReflect::TypeInfo const& GetTypeInfo() {
+    static auto const* const typeInfo = []() {
+      // EnTT's name, to keep the reflected type IDs of entities and their containers.
+      auto* ti = SReflect::MakePrimitiveInfo(coreType, "entt::entity");
+      SReflect::InitTypeInfoFunctionPointers<mochi::ecs::Entity>(ti);
+      return ti;
+    }();
+    return *typeInfo;
+  }
+};
+#endif // MOCHI_USE_REFLECTION
+
 namespace mochi::ecs {
 
 /**
@@ -101,18 +122,20 @@ class ComponentTable {
 
   // Finds the entity's component, or null if it has none. Tags have the address of their storage.
   [[nodiscard]] void* TryGet(Entity e) const {
+    MOCHI_ASSERT_VERBOSE(IsValid(e), "Invalid entity.");
     size_t const i = ToIndex(e);
     size_t const page = i / kPageSize;
     void* const component =
         page < _pages.size() && _pages[page] ? _pages[page]->components[i % kPageSize] : nullptr;
     MOCHI_ASSERT_VERBOSE(
         MatchesStorage(e, component),
-        "Invalid entity, or its component was added or moved through a base class of the storage.");
+        "The component was added or moved through a base class of the storage.");
     return component;
   }
 
   // Like TryGet, but the entity must have the component.
   [[nodiscard]] void* Get(Entity e) const {
+    MOCHI_ASSERT_VERBOSE(IsValid(e), "Invalid entity.");
     MOCHI_ASSERT_VERBOSE(TryGet(e) != nullptr, "The entity doesn't have the component.");
     size_t const i = ToIndex(e);
     return _pages[i / kPageSize]->components[i % kPageSize];
@@ -121,6 +144,7 @@ class ComponentTable {
   // Sets the address of a component that was added or moved.
   void Set(Entity e, void* component) {
     MOCHI_ASSERT_VERBOSE(_storage != nullptr, "The storage of a missing pool is read-only.");
+    MOCHI_ASSERT_VERBOSE(IsValid(e), "Invalid entity.");
     MOCHI_ASSERT_VERBOSE(component != nullptr, "Null means that there is no component.");
     size_t const i = ToIndex(e);
     size_t const pageIndex = i / kPageSize;
@@ -135,6 +159,7 @@ class ComponentTable {
 
   // Removes an entity's component. The last one of the storage takes its place.
   void SwapAndPop(Entity e, Entity last) {
+    MOCHI_ASSERT_VERBOSE(IsValid(e) && IsValid(last), "Invalid entity.");
     MOCHI_ASSERT_VERBOSE(TryGet(e) && TryGet(last), "Both must have the component.");
     size_t const i = ToIndex(e);
     size_t const iLast = ToIndex(last);
@@ -168,6 +193,14 @@ class ComponentTable {
     return entt::entt_traits<Entity>::to_entity(e);
   }
 
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // Whether the entity exists. The table of the storages that stand for missing pools belongs to no
+  // registry, so it can't tell, but it's always empty.
+  [[nodiscard]] bool IsValid(Entity e) const {
+    return _registry == nullptr || _registry->valid(e);
+  }
+#endif
+
   // Compares an entity's component with EnTT's own data.
   [[nodiscard]] bool MatchesStorage(Entity e, void const* component) const {
     if (_storage == nullptr || !_storage->contains(e)) {
@@ -200,6 +233,9 @@ class ComponentTable {
   }
 
   SparseSet const* _storage = nullptr;
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  entt::basic_registry<Entity> const* _registry = nullptr;
+#endif
   DynamicArray<std::unique_ptr<Page>> _pages;
 };
 
@@ -214,8 +250,9 @@ inline ComponentTable g_emptyTable;
  * @brief EnTT's registry, with a table of the components of each type. All registries of
  * @ref Entity must be of this type. Others assert when they create a storage.
  *
- * EnTT takes six dependent loads to find a component: the type's storage, the entity's position in
- * it and the address of that position, each through a list or array of pages. A table takes four.
+ * EnTT takes seven dependent loads to find a component: three for the type's storage, in a hash
+ * map, three for the entity's position in it, and one for the address of that position. A table
+ * takes four.
  */
 class Registry final : public entt::basic_registry<Entity> {
  public:
@@ -224,8 +261,19 @@ class Registry final : public entt::basic_registry<Entity> {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Registry);
   Registry() : _tables(details::g_numComponentTypes) {
     set<CRegistryIdentity>(CRegistryIdentity{.self = this});
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+    for (ComponentTable& table : _tables) {
+      table._registry = this;
+    }
+#endif
   }
-  ~Registry() = default;
+
+  // Destroys the components while the tables exist, so that their destructors can look up those
+  // that aren't destroyed yet. They must not add any. Destructors of context variables run later,
+  // so they must not use the registry.
+  ~Registry() {
+    clear();
+  }
 
   template <typename T>
   [[nodiscard]] ComponentTable const& GetTable() const {
@@ -241,6 +289,37 @@ class Registry final : public entt::basic_registry<Entity> {
         i > 0 && i < isize(_tables),
         "Unknown component type. Was the registry created before main()?");
     return _tables[i];
+  }
+
+  // Same as ecs::Get, ecs::TryGet, ecs::HasAll and ecs::HasAny, so the entity must exist. They hide
+  // EnTT's functions with these names, which search a hash map. mochi_ecs.h defines them. Without
+  // it, calls don't compile, because the return types are deduced.
+  template <typename T>
+  [[nodiscard]] decltype(auto) get(Entity e);
+  template <typename T>
+  [[nodiscard]] decltype(auto) get(Entity e) const;
+  template <typename T>
+  [[nodiscard]] decltype(auto) try_get(Entity e);
+  template <typename T>
+  [[nodiscard]] decltype(auto) try_get(Entity e) const;
+  template <typename... T>
+  [[nodiscard]] decltype(auto) all_of(Entity e) const;
+  template <typename... T>
+  [[nodiscard]] decltype(auto) any_of(Entity e) const;
+
+  // They hide EnTT's functions with this name. Without a type, EnTT's would allow changes that skip
+  // the tables, so this one is read-only. With a type, the return type makes sure that EnTT uses
+  // our storage. EnTT also takes a name, for storages that we don't support.
+  [[nodiscard]] auto storage() const noexcept {
+    return Base::storage();
+  }
+  template <typename T>
+  [[nodiscard]] entt::sigh_storage_mixin<ComponentStorage<T>>& storage() {
+    return Base::storage<T>();
+  }
+  template <typename T>
+  [[nodiscard]] entt::sigh_storage_mixin<ComponentStorage<T>> const& storage() const {
+    return Base::storage<T>();
   }
 
  private:
@@ -270,14 +349,14 @@ class Registry final : public entt::basic_registry<Entity> {
     return tables[i];
   }
 
-  // Storages point to their tables, so this is never resized. It's destroyed before EnTT's data, so
-  // destructors of components and context variables must not look up components.
+  // Storages point to their tables, so this is never resized.
   DynamicArray<ComponentTable> _tables;
 };
 
 /**
  * @brief EnTT's storage of the components of a type, which keeps their @ref ComponentTable. Adding
- * components through its base class would skip the table.
+ * components through its base class would skip the table. The entity passed to its lookups must
+ * exist: unlike EnTT's, they don't compare the version of the entity. Verbose builds check it.
  */
 template <typename T>
 class ComponentStorage : public entt::basic_storage<Entity, T> {

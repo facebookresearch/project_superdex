@@ -19,7 +19,6 @@
 #include "mochi_ecs.h" // back-include for Intellisense
 
 #include <mochi_core/utils/debug.h>
-#include <mochi_core/utils/reflection.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -181,8 +180,7 @@ MOCHI_FORCE_INLINE void Clear(ecs::Registry& reg) {
   }
 }
 
-// Like ecs::Registry::try_get, but on a storage returned by ecs::Registry::storage. Loops over
-// many entities fetch the storage once, which skips the registry's storage lookup per entity.
+// Like ecs::Registry::try_get, but on a storage that the caller already has.
 template <class StorageT>
 [[nodiscard]] MOCHI_FORCE_INLINE auto* TryGet(StorageT& storage, ecs::Entity e) {
   return storage.contains(e) ? std::addressof(storage.get(e)) : nullptr;
@@ -215,10 +213,9 @@ template <typename... IncludeT, typename... ExcludeT, typename RegistryT>
       FindPool<IncludeT>(reg)..., FindPool<ExcludeT>(reg)...};
 }
 
-// Like ecs::Registry::all_of, get and try_get for a single component, but faster, since they look
-// it up in its table. Prefer them over the registry's members. Empty components (tags) have no
-// value to get: use Has. The entity must exist: the components found for a destroyed one can be
-// those of the entity that reuses its index.
+// Look up a component of an entity in its table. Empty components (tags) have no value to get: use
+// Has. The entity must exist: the components found for a destroyed one can be those of the entity
+// that reuses its index.
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, ecs::Entity e) {
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
@@ -243,7 +240,7 @@ template <typename T, typename RegistryT>
   return static_cast<std::remove_const_t<T>*>(FindTable<T>(reg).TryGet(e));
 }
 
-// Like ecs::Registry::all_of and any_of for several components, but faster, like Has.
+// Like Has, for several components.
 template <typename... T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasAll(RegistryT& reg, ecs::Entity e) {
   return (Has<T>(reg, e) && ...);
@@ -252,6 +249,36 @@ template <typename... T, typename RegistryT>
 template <typename... T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasAny(RegistryT& reg, ecs::Entity e) {
   return (Has<T>(reg, e) || ...);
+}
+
+template <typename T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::get(Entity e) {
+  return ecs::Get<T>(*this, e);
+}
+
+template <typename T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::get(Entity e) const {
+  return ecs::Get<T>(*this, e);
+}
+
+template <typename T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::try_get(Entity e) {
+  return ecs::TryGet<T>(*this, e);
+}
+
+template <typename T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::try_get(Entity e) const {
+  return ecs::TryGet<T>(*this, e);
+}
+
+template <typename... T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::all_of(Entity e) const {
+  return ecs::HasAll<T...>(*this, e);
+}
+
+template <typename... T>
+MOCHI_FORCE_INLINE decltype(auto) Registry::any_of(Entity e) const {
+  return ecs::HasAny<T...>(*this, e);
 }
 
 /**************************************************************************
@@ -271,9 +298,8 @@ struct SystemParamFetchSingleFromRegistry {
 };
 
 // Same as SystemParamFetchSingleFromRegistry, except that it retrieves the data from a view
-// instead of a registry. This is in general more performant.
-// This is used as the invoker when the type T has a non-trivial ParamViewIncludeDependencies
-// trait.
+// instead of a registry. This is used as the invoker when the type T has a non-trivial
+// ParamViewIncludeDependencies trait.
 template <typename T, typename ViewT>
 struct SystemParamFetchSingleFromView {
   static T Get(ViewT const& /*view*/, ecs::Entity /*e*/) {
@@ -1505,7 +1531,8 @@ inline void ScheduleInvokeForEachImpl(
       "Repeat entities detected in list!");
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
-  // A view looks up all of the system's pools up front, which only pays off across entities.
+  // A view finds all of the system's pools up front. A single entity doesn't need them all: its
+  // check stops at the first component that rules it out.
   if (std::size(entitySet) == 1) {
     ecs::Entity const e = *std::begin(entitySet);
     // The task fetches through the registry, as in TryScheduleInvokeOnEntity.
@@ -1564,21 +1591,3 @@ MOCHI_FORCE_INLINE void ParallelInvokeForEach(
 }
 
 } // namespace mochi::ecs
-
-// Reflect ecs::Entity like its underlying integer type
-#if MOCHI_USE_REFLECTION
-template <>
-struct SReflectTypeTraits<mochi::ecs::Entity> {
-  static constexpr SReflect::CoreType coreType = SReflectTypeTraits<entt::id_type>::coreType;
-
-  static SReflect::TypeInfo const& GetTypeInfo() {
-    static auto const* const typeInfo = []() {
-      // EnTT's name, to keep the reflected type IDs of entities and their containers.
-      auto* ti = SReflect::MakePrimitiveInfo(coreType, "entt::entity");
-      SReflect::InitTypeInfoFunctionPointers<mochi::ecs::Entity>(ti);
-      return ti;
-    }();
-    return *typeInfo;
-  }
-};
-#endif // MOCHI_USE_REFLECTION

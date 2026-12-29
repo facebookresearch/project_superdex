@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -220,10 +221,14 @@ TEST(EcsRegistry, FindPool) {
   static_assert(std::is_same_v<decltype(ecs::Get<CCompA const>(regAB, {})), CCompA const&>);
   static_assert(
       std::is_same_v<decltype(ecs::TryGet<CCompA>(std::as_const(regAB), {})), CCompA const*>);
+  static_assert(std::is_same_v<decltype(std::as_const(regAB).get<CCompA>({})), CCompA const&>);
+  static_assert(std::is_same_v<decltype(std::as_const(regAB).try_get<CCompA>({})), CCompA const*>);
   static_assert(
       std::
           is_same_v<decltype(ecs::GetView<CCompA>(std::as_const(regAB))), ecs::View<CCompA const>>);
   static_assert(!ecs::details::kCanIterateView<CCompA, CCompA const>);
+  // Swapping components through a storage without its type would leave old addresses in the table.
+  static_assert(std::is_same_v<decltype((*regAB.storage().begin()).second), ecs::SparseSet const&>);
 
   // Without a pool, the lookup returns EnTT's empty placeholder and creates no pool.
   ecs::Registry unregistered;
@@ -328,6 +333,33 @@ TEST(EcsRegistry, LookupsMatchEntt) {
   MOCHI_DEFER(SetAssertionFailureCallback(prevAssertFn));
   EXPECT_FALSE(ecs::Has<CCompA>(reg, entities[0]));
   EXPECT_EQ(MOCHI_ASSERT_VERBOSE_ENABLED ? 1 : 0, numFailures);
+
+  // Sorting adds it to the table, which the registry's destructor needs.
+  reg.sort<CCompA>([](ecs::Entity a, ecs::Entity b) { return a < b; });
+
+  // They also detect lookups of a destroyed entity, even if no other one reuses its index.
+  reg.destroy(entities[3]);
+  auto const expectAssertion = [&](auto const& lookUp) {
+    numFailures = 0;
+    EXPECT_FALSE(lookUp(entities[3]));
+    EXPECT_EQ(MOCHI_ASSERT_VERBOSE_ENABLED != 0, numFailures > 0);
+  };
+  expectAssertion([&](ecs::Entity e) { return ecs::Has<CCompA>(reg, e); });
+  expectAssertion([&](ecs::Entity e) { return reg.storage<CCompA>().contains(e); });
+  expectAssertion([&](ecs::Entity e) { return ecs::GetView<CCompA, TagA>(reg).contains(e); });
+}
+
+TEST(EcsRegistry, DestructorsCanLookUpComponents) {
+  int found = 0;
+  {
+    ecs::Registry reg;
+    ecs::Entity const e = reg.create();
+    // It's destroyed first, because its storage is the first one.
+    reg.emplace<std::shared_ptr<void>>(
+        e, nullptr, [&, e](void*) { found = ecs::Get<CCompA>(reg, e).value; });
+    reg.emplace<CCompA>(e, 1);
+  }
+  EXPECT_EQ(1, found);
 }
 
 TEST(EcsRegistry, TablesDontGrowAsEntitiesAreReplaced) {
@@ -559,6 +591,15 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
 
   // So does a lookup, whether or not CCompC has a pool.
   expectWarning([](auto& r, auto const& es) { EXPECT_FALSE(ecs::Has<CCompC>(r, es[0])); });
+
+  // The registry's own lookups are ours too: EnTT's wouldn't warn.
+  expectWarning([](ecs::Registry& r, auto const& es) { EXPECT_FALSE(r.all_of<CCompC>(es[0])); });
+  expectWarning([](ecs::Registry& r, auto const& es) { EXPECT_FALSE(r.any_of<CCompC>(es[0])); });
+  expectWarning([](ecs::Registry& r, auto const& es) { EXPECT_FALSE(r.try_get<CCompC>(es[0])); });
+  expectWarning([](ecs::Registry& r, auto const& es) {
+    auto const& component = r.emplace_or_replace<CCompC>(es[0]);
+    EXPECT_EQ(&component, &r.get<CCompC>(es[0]));
+  });
 }
 
 TEST(EcsRegistry, TryGet) {
