@@ -113,12 +113,17 @@ TEST_F(SleepParamsTest, SceneSwitchShowsNewScene) {
   sceneB->SetSleepParams(kParamsB, test::ExpectOK{});
   StartServer();
   ConnectClient();
+  ClientSelectScene(sceneB->GetHandle());
   ClientSelectScene(sceneA->GetHandle());
-  ASSERT_TRUE(WaitForClientParams({sceneA, sceneB}, kParamsA));
+
+  // Wait until both requests have reached the server, then make B reply first.
+  // The client must ignore B's reply while A is selected.
+  ASSERT_TRUE(_client->ExecuteCommandAndWait("ping").error.empty());
+  ASSERT_TRUE(WaitForClientParams({sceneB, sceneA}, kParamsA));
 
   ClientSelectScene(sceneB->GetHandle());
   EXPECT_EQ(std::nullopt, _client->GetSleepParams()); // Scene A's value is cleared
-  EXPECT_TRUE(WaitForClientParams({sceneA, sceneB}, kParamsB));
+  EXPECT_TRUE(WaitForClientParams({sceneB}, kParamsB));
 }
 
 TEST_F(SleepParamsTest, InvalidSetIsRejectedByServer) {
