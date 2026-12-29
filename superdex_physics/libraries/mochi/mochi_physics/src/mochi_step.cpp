@@ -47,8 +47,6 @@
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/task_scheduler.h>
 
-#include <algorithm>
-
 using namespace mochi;
 
 // Update CBoundingVolume for actor types whose local bounds can change. Rod contact-skin bounds
@@ -526,18 +524,10 @@ UpdateActorContactQueriesAsync(TaskSemaphore const& sem, ecs::Registry& reg, ecs
 void mochi::UpdateIslandContactQueries(ecs::Registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
-  // Contact-derived queries require assembly (see QueryRequiresAssembly), so only actors tagged
-  // with TagQueryRequiresAssembly can have any.
-  auto const needsUpdate = [&](ecs::Entity e) {
-    return ecs::Has<TagQueryRequiresAssembly>(reg, e);
-  };
-  if (std::ranges::none_of(descendants.actors, needsUpdate)) {
-    return;
-  }
-
   TaskSemaphore sem;
   for (auto e : descendants.actors) {
-    if (needsUpdate(e)) {
+    // Contact-derived queries require assembly (see QueryRequiresAssembly).
+    if (ecs::Has<TagQueryRequiresAssembly>(reg, e)) {
       UpdateActorContactQueriesAsync(sem, reg, e);
     }
   }

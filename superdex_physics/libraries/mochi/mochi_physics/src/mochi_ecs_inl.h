@@ -1367,39 +1367,6 @@ struct InvokerImpl {
   }
 };
 
-// Extends Invoker_Impl with helpers for InvokeForEach and friends
-template <typename PolicyList, typename... ExternalT>
-struct ForEachInvokerImpl : InvokerImpl<PolicyList, ExternalT...> {
-  using BaseClass = InvokerImpl<PolicyList, ExternalT...>;
-  using BaseClass::InvokerImpl;
-
-  // Invoke for each entities in the view that satisfies the system's requirements
-  template <typename SystemT>
-  void InvokeForEachEntityInView(SystemT system, ecs::Registry& reg) const {
-    static_assert(BaseClass::EnforcePerEntitySystemPolicies(SystemT{}));
-    auto const view = BaseClass::GetViewFromSystemIfNotEmpty(system, reg);
-    if (!view) {
-      return;
-    }
-    for (ecs::Entity e : *view) {
-      BaseClass::InvokeOnEntityInView(system, reg, *view, e);
-    }
-  }
-
-  // Invoke for each entity in the set which satisfies the system's requirements
-  template <typename SystemT, typename EntitySetT>
-  void InvokeForEachEntityInSet(SystemT system, ecs::Registry& reg, EntitySetT const& entitySet)
-      const {
-    static_assert(BaseClass::EnforcePerEntitySystemPolicies(SystemT{}));
-    for (ecs::Entity e : entitySet) {
-      MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
-      if (BaseClass::CanInvokeOnEntity(system, reg, e)) {
-        BaseClass::InvokeOnEntity(system, reg, e);
-      }
-    }
-  }
-};
-
 /**************************************************************************************************
   Invoking Systems
 */
@@ -1443,8 +1410,6 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
     ecs::Entity e,
     ExternalT... extParams) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
-  // The task fetches through the registry: holding a view would make it outgrow std::function's
-  // small buffer in some standard libraries, which costs an allocation per task.
   if (InvokerT::CanInvokeOnEntity(system, reg, e)) {
     Schedule(
         sem,
@@ -1458,8 +1423,14 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline void InvokeForEachGlobal(SystemT system, ecs::Registry& reg, ExternalT... extParams) {
-  auto invoker = ForEachInvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
-  invoker.InvokeForEachEntityInView(system, reg);
+  auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
+  auto const view = invoker.GetViewFromSystemIfNotEmpty(system, reg);
+  if (!view) {
+    return;
+  }
+  for (ecs::Entity e : *view) {
+    invoker.InvokeOnEntityInView(system, reg, *view, e);
+  }
 }
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
@@ -1501,9 +1472,11 @@ MOCHI_FORCE_INLINE void InvokeForEach(
     ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
-  if (std::size(entitySet) > 0) {
-    auto invoker = ForEachInvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
-    invoker.InvokeForEachEntityInSet(system, reg, entitySet);
+  auto const invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
+  for (ecs::Entity e : entitySet) {
+    if (invoker.CanInvokeOnEntity(system, reg, e)) {
+      invoker.InvokeOnEntity(system, reg, e);
+    }
   }
 }
 
@@ -1516,8 +1489,8 @@ inline void ScheduleInvokeForEachImpl(
     ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
-  auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
-  static_assert(invoker.EnforcePerEntitySystemPolicies(SystemT{})); // no exceptions
+  using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
+  static_assert(InvokerT::EnforcePerEntitySystemPolicies(SystemT{})); // no exceptions
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // Paranoid checks for invalid and duplicate entities. Note that entitySet does not have to be a
   // set. It could be any forward iterable container.
@@ -1534,17 +1507,12 @@ inline void ScheduleInvokeForEachImpl(
   // A view finds all of the system's pools up front. A single entity doesn't need them all: its
   // check stops at the first component that rules it out.
   if (std::size(entitySet) == 1) {
-    ecs::Entity const e = *std::begin(entitySet);
-    // The task fetches through the registry, as in TryScheduleInvokeOnEntity.
-    if (invoker.CanInvokeOnEntity(system, reg, e)) {
-      Schedule(sem, debugLabel, [invoker, system, &reg, e]() MOCHI_FORCE_INLINE_LAMBDA {
-        invoker.InvokeOnEntity(system, reg, e);
-      });
-    }
+    TryScheduleInvokeOnEntity<Policies...>(
+        sem, debugLabel, system, reg, *std::begin(entitySet), extParams...);
     return;
   }
 
-  using ViewType = typename decltype(invoker.GetViewType(system))::type;
+  using ViewType = typename decltype(InvokerT::GetViewType(system))::type;
   auto const view = NonEmptyView<ViewType, /*kIterable=*/false>::Get(reg);
   if (!view) {
     return;
@@ -1555,7 +1523,7 @@ inline void ScheduleInvokeForEachImpl(
       debugLabel,
       entitySet,
       [&](ecs::Entity e) MOCHI_FORCE_INLINE_LAMBDA { return view->contains(e); },
-      [invoker, system, &reg, view = *view](ecs::Entity e)
+      [invoker = InvokerT{extParams...}, system, &reg, view = *view](ecs::Entity e)
           MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 } // namespace detail

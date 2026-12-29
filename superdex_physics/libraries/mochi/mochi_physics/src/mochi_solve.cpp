@@ -468,13 +468,11 @@ void mochi::solver::SetZeroOnFixedDofs(
     ecs::Registry const& reg,
     Span<ecs::Entity const> actors,
     ColumnVectorView<real> outVector) {
-  auto const view = ecs::GetView<CDirichletBC<real> const, CDofOffset const>(reg);
   for (auto e : actors) {
-    if (view.contains(e)) {
-      auto const& dofIndices = view.get<CDirichletBC<real> const>(e).dofIndices;
-      if (!dofIndices.empty()) {
-        SetZeroOnRows(outVector, dofIndices, view.get<CDofOffset const>(e).dofsOffset);
-      }
+    auto const* dirichlet = ecs::TryGet<CDirichletBC<real> const>(reg, e);
+    if (dirichlet && !dirichlet->dofIndices.empty()) {
+      SetZeroOnRows(
+          outVector, dirichlet->dofIndices, ecs::Get<CDofOffset const>(reg, e).dofsOffset);
     }
   }
 }

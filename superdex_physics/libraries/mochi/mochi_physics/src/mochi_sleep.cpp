@@ -284,13 +284,12 @@ void sleep::GatherWakeRequestsBeforeBroadphase(ecs::Registry& reg) {
   if (HasActorThatCannotSleep(reg, descendants)) {
     return false;
   }
-  auto const& requested = ecs::FindPool<TagSleepRequested>(reg);
   bool hasRequest = false;
   for (ecs::Entity e : descendants.actors) {
     if (ecs::Has<TagCompoundActor>(reg, e) || ecs::Has<TagStaticActor>(reg, e)) {
       continue;
     }
-    if (!requested.contains(e)) {
+    if (!ecs::Has<TagSleepRequested>(reg, e)) {
       return false;
     }
     hasRequest = true;
@@ -349,11 +348,10 @@ static bool HasDynamicStepBounds(ecs::Registry const& reg, ecs::Entity e) {
 
 // Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake.
 static void UntagActorsOfSleepingIslands(ecs::Registry& reg) {
-  auto const& awakeIslands = ecs::FindPool<TagIslandIsAwake>(reg);
   // Removing the current entity does not invalidate the view's iteration.
   for (ecs::Entity e : ecs::GetView<TagActorIsAwake>(reg)) {
     auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
-    if (memberInfo && !awakeIslands.contains(memberInfo->island)) {
+    if (memberInfo && !ecs::Has<TagIslandIsAwake>(reg, memberInfo->island)) {
       PutActorToSleep(reg, e);
       if (HasDynamicStepBounds(reg, e)) {
         ParkConservativeStepBounds(reg, e);
@@ -365,11 +363,11 @@ static void UntagActorsOfSleepingIslands(ecs::Registry& reg) {
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
 void sleep::CheckActorAwakeTags(ecs::Registry const& reg) {
-  auto const& awakeIslands = ecs::FindPool<TagIslandIsAwake>(reg);
   for (auto&& [e, memberInfo] : ecs::GetView<CIslandMemberInfo const>(reg).each()) {
     MOCHI_ASSERT_VERBOSE(
         ecs::Has<TagActorIsAwake>(reg, e) ==
-            (awakeIslands.contains(memberInfo.island) && !compound::IsAutoCompound(reg, e)),
+            (ecs::Has<TagIslandIsAwake>(reg, memberInfo.island) &&
+             !compound::IsAutoCompound(reg, e)),
         "TagActorIsAwake should mark the members of awake islands.");
   }
 }
@@ -772,16 +770,11 @@ static void AppendRestPose(ecs::Registry const& reg, ecs::Entity e, DynamicArray
 template <typename Visit>
 static void
 ForEachJudgedActor(ecs::Registry const& reg, CIslandDescendants const& descendants, Visit&& visit) {
-  auto const& conservativeStepBoundsStorage = ecs::FindPool<CConservativeStepBounds>(reg);
-  auto const& tagStaticActorStorage = ecs::FindPool<TagStaticActor>(reg);
   for (ecs::Entity e : descendants.actors) {
     // Every geometry owner has CConservativeStepBounds. Static articulated links have it too, but
     // their speeds are not updated.
-    auto const* conservativeStepBounds = ecs::TryGet(conservativeStepBoundsStorage, e);
-    if (!conservativeStepBounds || tagStaticActorStorage.contains(e)) {
-      continue;
-    }
-    if (!visit(e, *conservativeStepBounds)) {
+    if (HasDynamicStepBounds(reg, e) &&
+        !visit(e, ecs::Get<CConservativeStepBounds const>(reg, e))) {
       return;
     }
   }
@@ -792,7 +785,6 @@ ForEachJudgedActor(ecs::Registry const& reg, CIslandDescendants const& descendan
     CIslandDescendants const& descendants,
     SleepParamsInternal const& params,
     double timeStep) {
-  auto const& convergenceStatusStorage = ecs::FindPool<CConvergenceStatus>(reg);
   MOCHI_ASSERT_VERBOSE(timeStep > 0.0);
   real const threshold = StaticCast<real>(params.maxRestSpeed);
   // Rounding noise speed [1/s] of a coordinate of 1 m.
@@ -805,7 +797,7 @@ ForEachJudgedActor(ecs::Registry const& reg, CIslandDescendants const& descendan
         // to the rounding noise of the actor's coordinates over one time step. NaN fails every
         // comparison.
         real const speed = GetJudgedSpeed(reg, e, conservativeStepBounds);
-        atRest = WasSolved(convergenceStatusStorage.get(e)) && speed >= 0_r &&
+        atRest = WasSolved(ecs::Get<CConvergenceStatus const>(reg, e)) && speed >= 0_r &&
             (speed <= threshold ||
              speed <= roundingSpeedPerMeter * MaxAbsCoordinate(GetGeometryWorldAabb(reg, e)));
         return atRest;

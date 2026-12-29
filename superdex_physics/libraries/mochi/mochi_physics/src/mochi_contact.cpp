@@ -275,10 +275,8 @@ struct CColliderWorldBounds {
 // Whether some actor's sync conservative potential colliders hold the collider [e]. Async lists
 // need no flag: they hold only static colliders, as DetectCollisionsWithPotentialColliders asserts,
 // and mapped SDFs and spatial hash tables exist only on deformable actors, which are never static.
-[[nodiscard]] static bool IsPotentialSyncCollider(
-    ecs::ComponentStorage<CColliderWorldBounds> const& colliderWorldBounds,
-    ecs::Entity e) {
-  auto const* bounds = ecs::TryGet(colliderWorldBounds, e);
+[[nodiscard]] static bool IsPotentialSyncCollider(ecs::Registry const& reg, ecs::Entity e) {
+  auto const* bounds = ecs::TryGet<CColliderWorldBounds const>(reg, e);
   return bounds && bounds->isPotentialSyncCollider;
 }
 
@@ -1458,7 +1456,6 @@ static void DetectCollisionsWithPotentialColliders(
   // If explicitNormals = true, we also need SDF distance and gradient evaluation at
   // TimeStep::StageStart.
   bool const explicitNormals = reg.ctx<CSimulationParams const>().experimentalEval.explicitNormals;
-  auto const& rootTransforms = ecs::FindPool<CRootTransform>(reg);
 
   // Prepare one narrow-phase output per collider. With one partition, this points directly to the
   // active result. With multiple partitions, it points to an aggregate result that is later
@@ -1487,7 +1484,7 @@ static void DetectCollisionsWithPotentialColliders(
   ParallelForN("DetectCollisionsWithSingleCollider", numPotentialColliders, 1, [&](int c) {
     // Perform collision detection with this collider.
     ecs::Entity const collider = potentialColliders[c];
-    auto const& root = rootTransforms.get(collider);
+    auto const& root = ecs::Get<CRootTransform const>(reg, collider);
     PreciseTransformRT const worldFromCollider =
         GetContactRootTransform<kTimeStep>(intState, reg, collider, root);
 
@@ -1631,34 +1628,23 @@ static MOCHI_FORCE_INLINE void DetectCollisionsIfNeeded(
       "An actor without conservative colliders must have no potential colliders or active collisions after collision detection.");
 }
 
-template <class StorageT>
-[[nodiscard]] static MOCHI_FORCE_INLINE bool HasCollJacs(
-    StorageT const& collJacsStorage,
-    ecs::Entity e) {
-  auto const* collJacs = ecs::TryGet(collJacsStorage, e);
+template <CollRole kRole>
+[[nodiscard]] static MOCHI_FORCE_INLINE bool HasCollJacs(ecs::Registry const& reg, ecs::Entity e) {
+  auto const* collJacs = ecs::TryGet<CCollJacs<kRole> const>(reg, e);
   return collJacs && !collJacs->empty();
-}
-
-template <class StorageT>
-[[nodiscard]] static MOCHI_FORCE_INLINE bool AnyHasCollJacs(
-    StorageT const& collJacsStorage,
-    Span<ecs::Entity const> actors) {
-  return std::ranges::any_of(
-      actors, [&](ecs::Entity e) { return HasCollJacs(collJacsStorage, e); });
 }
 
 // Contact Jacobian setup systems only iterate CCollJacs, so actors without contact Jacobians have
 // nothing to set up.
-template <class StorageT, class SystemT>
+template <CollRole kRole, class SystemT>
 static MOCHI_FORCE_INLINE void ScheduleForActorsWithCollJacs(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
     ecs::Registry& reg,
-    StorageT const& collJacsStorage,
     Span<ecs::Entity const> actors) {
   for (ecs::Entity const e : actors) {
-    if (HasCollJacs(collJacsStorage, e)) {
+    if (HasCollJacs<kRole>(reg, e)) {
       ecs::TryScheduleInvokeOnEntity(sem, debugLabel, system, reg, e);
     }
   }
@@ -1670,78 +1656,72 @@ static void InitCollidingJacobians(
     ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
-  auto const& collidingJacsStorage = ecs::FindPool<CCollJacs<CollRole::Colliding>>(reg);
 
   // Schedule all deforming actors in parallel
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "deformable::SetupCollidingJacobians<TagSoftActor, CFemSurfaceDiscretization>",
       &deformable::SetupCollidingJacobians<TagSoftActor, CFemSurfaceDiscretization>,
       reg,
-      collidingJacsStorage,
       descendants.softActors);
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "deformable::SetupCollidingJacobians<TagShellActor, CFemSurfaceDiscretization>",
       &deformable::SetupCollidingJacobians<TagShellActor, CFemSurfaceDiscretization>,
       reg,
-      collidingJacsStorage,
       descendants.shellActors);
   // Centerline Jacobians for rods without surface contact.
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "deformable::SetupCollidingJacobians<TagRodActor, CFemSegmentDiscretization>",
       &deformable::SetupCollidingJacobians<TagRodActor, CFemSegmentDiscretization>,
       reg,
-      collidingJacsStorage,
       descendants.rodActors);
   std::array<Span<ecs::Entity const>, 3> contactSkinActors = {
       descendants.softActors, descendants.shellActors, descendants.rodActors};
   for (auto actors : contactSkinActors) {
-    ScheduleForActorsWithCollJacs(
+    ScheduleForActorsWithCollJacs<CollRole::Colliding>(
         sem,
         "SetupContactSkinCollidingJacobians",
         &SetupContactSkinCollidingJacobians,
         reg,
-        collidingJacsStorage,
         actors);
   }
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "rom::SetupCollidingJacobians",
       &rom::SetupCollidingJacobians,
       reg,
-      collidingJacsStorage,
       descendants.softActors);
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "articulated::compound::SetupCollidingJacobians",
       &articulated::compound::SetupCollidingJacobians,
       reg,
-      collidingJacsStorage,
       descendants.compoundActors);
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "skinned::SetupCollidingJacobians",
       &skinned::SetupCollidingJacobians,
       reg,
-      collidingJacsStorage,
       descendants.nestedSoftActors);
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Colliding>(
       sem,
       "blended::SetupCollidingJacobians",
       &blended::SetupCollidingJacobians,
       reg,
-      collidingJacsStorage,
       descendants.blendedActors);
 
   // Schedule jointly all the rigid links in an articulated actor
   for (auto e : descendants.compoundActors) {
+    auto const hasCollJacs = [&reg](ecs::Entity link) {
+      return HasCollJacs<CollRole::Colliding>(reg, link);
+    };
     if (ecs::Has<TagArticulatedActor>(reg, e) &&
-        AnyHasCollJacs(collidingJacsStorage, ecs::Get<CGroupMembers const>(reg, e).actors)) {
-      Schedule(sem, "SetupCollidingJacobians_Articulated", [&reg, &collidingJacsStorage, e]() {
+        std::ranges::any_of(ecs::Get<CGroupMembers const>(reg, e).actors, hasCollJacs)) {
+      Schedule(sem, "SetupCollidingJacobians_Articulated", [&reg, hasCollJacs, e]() {
         for (auto link : ecs::Get<CGroupMembers const>(reg, e).actors) {
-          if (HasCollJacs(collidingJacsStorage, link)) {
+          if (hasCollJacs(link)) {
             ecs::TryInvokeOnEntity(
                 &articulated::rigid::SetupCollidingJacobians<kTimeStep>, reg, link);
           }
@@ -1752,7 +1732,7 @@ static void InitCollidingJacobians(
 
   // Rigid actors are pretty cheap. Do them on the calling thread.
   for (auto e : descendants.rigidActors) {
-    if (HasCollJacs(collidingJacsStorage, e)) {
+    if (HasCollJacs<CollRole::Colliding>(reg, e)) {
       ecs::TryInvokeOnEntity(&rigid::SetupCollidingJacobians<kTimeStep>, reg, e);
     }
   }
@@ -2087,43 +2067,38 @@ static void InitColliderJacobians(
     ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
-  auto const& colliderJacsStorage = ecs::FindPool<CCollJacs<CollRole::Collider>>(reg);
 
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Collider>(
       sem,
       "deformable::SetupColliderJacobians (soft)",
       &deformable::SetupColliderJacobians,
       reg,
-      colliderJacsStorage,
       descendants.softActors);
 
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Collider>(
       sem,
       "deformable::SetupColliderJacobians (shell)",
       &deformable::SetupColliderJacobians,
       reg,
-      colliderJacsStorage,
       descendants.shellActors);
 
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Collider>(
       sem,
       "deformable::SetupColliderJacobians (rod)",
       &deformable::SetupColliderJacobians,
       reg,
-      colliderJacsStorage,
       descendants.rodActors);
 
-  ScheduleForActorsWithCollJacs(
+  ScheduleForActorsWithCollJacs<CollRole::Collider>(
       sem,
       "articulated::rigid::SetupColliderJacobians",
       &articulated::rigid::SetupColliderJacobians<kTimeStep>,
       reg,
-      colliderJacsStorage,
       descendants.articulatedLinkActors);
 
   // Rigid actors are pretty cheap. Do them on the calling thread.
   for (auto e : descendants.rigidActors) {
-    if (HasCollJacs(colliderJacsStorage, e)) {
+    if (HasCollJacs<CollRole::Collider>(reg, e)) {
       ecs::TryInvokeOnEntity(&rigid::SetupColliderJacobians<kTimeStep>, reg, e);
     }
   }
@@ -5887,6 +5862,13 @@ struct ContactWork {
 };
 } // namespace
 
+[[nodiscard]] static MOCHI_FORCE_INLINE bool HasConservativePotentialColliders(
+    ecs::Registry const& reg,
+    ecs::Entity e) {
+  return !ecs::Get<CConservativePotentialColliders</*kIsSync*/ false> const>(reg, e).empty() ||
+      !ecs::Get<CConservativePotentialColliders</*kIsSync*/ true> const>(reg, e).empty();
+}
+
 // Candidates are fixed for the step, so the stage-start and current passes select the same actors.
 [[nodiscard]] static ContactWork SelectContactWork(
     ecs::Registry const& reg,
@@ -5894,7 +5876,7 @@ struct ContactWork {
     bool detectCollisions,
     DynamicArray<ecs::Entity>& scratch) {
   ContactWork work;
-  auto const& usesContact = ecs::FindPool<TagUseContact>(reg);
+  auto const usesContact = [&](ecs::Entity e) { return ecs::Has<TagUseContact>(reg, e); };
   size_t const numWithDeformingSurface = descendants.softActors.size() +
       descendants.compoundActors.size() + descendants.shellActors.size() +
       descendants.rodActors.size();
@@ -5909,8 +5891,7 @@ struct ContactWork {
       return work;
     }
 
-    if (std::ranges::all_of(
-            descendants.rigidActors, [&](auto e) { return usesContact.contains(e); })) {
+    if (std::ranges::all_of(descendants.rigidActors, usesContact)) {
       work.detectOnlyActors = descendants.rigidActors;
       return work;
     }
@@ -5920,11 +5901,6 @@ struct ContactWork {
   scratch.clear();
   scratch.resize_noinit(
       numWithDeformingSurface + (detectCollisions ? descendants.rigidActors.size() : 0));
-  auto const& colliderWorldBounds = ecs::FindPool<CColliderWorldBounds>(reg);
-  auto const& asyncConservative =
-      ecs::FindPool<CConservativePotentialColliders</*kIsSync*/ false>>(reg);
-  auto const& syncConservative =
-      ecs::FindPool<CConservativePotentialColliders</*kIsSync*/ true>>(reg);
 
   // Pack the typed geometry ranges from the front and the remaining colliding actors from the
   // back. Each input contributes at most one entry.
@@ -5933,12 +5909,11 @@ struct ContactWork {
   auto const select = [&](Span<ecs::Entity const> actors) MOCHI_FORCE_INLINE_LAMBDA {
     size_t const begin = front;
     for (auto e : actors) {
-      bool const isColliding = usesContact.contains(e);
+      bool const isColliding = usesContact(e);
       // Detection reads this geometry for the actor's own candidates, or when another actor's sync
       // list holds it. Async lists hold only static colliders, which never deform.
-      if ((isColliding &&
-           (!asyncConservative.get(e).empty() || !syncConservative.get(e).empty())) ||
-          IsPotentialSyncCollider(colliderWorldBounds, e)) {
+      if ((isColliding && HasConservativePotentialColliders(reg, e)) ||
+          IsPotentialSyncCollider(reg, e)) {
         scratch[front++] = e;
       } else if (isColliding && detectCollisions) {
         scratch[--back] = e;
@@ -5953,7 +5928,7 @@ struct ContactWork {
   work.rodActors = select(descendants.rodActors);
   if (detectCollisions) {
     for (auto e : descendants.rigidActors) {
-      if (usesContact.contains(e)) {
+      if (usesContact(e)) {
         scratch[--back] = e;
       }
     }
@@ -5990,9 +5965,8 @@ void mochi::UpdateStageStartDataPipeline(
     ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   // Update the stage-start maps that collision detection reads (see CSdfMapping).
-  auto const& colliderWorldBounds = ecs::FindPool<CColliderWorldBounds>(reg);
   for (ecs::Entity const e : descendants.softActors) {
-    if (IsPotentialSyncCollider(colliderWorldBounds, e)) {
+    if (IsPotentialSyncCollider(reg, e)) {
       ecs::TryInvokeOnEntity(&soft::UpdateMap<TimeStep::StageStart>, reg, e);
       ecs::TryInvokeOnEntity(&rom::UpdateMap<TimeStep::StageStart>, reg, e);
     }
@@ -6104,23 +6078,17 @@ static void SetupContactNormalsAndAnchorOffsets(
 // touch them.
 template <TimeStep kTimeStep>
 static void UpdateIslandColliderWorldBounds(ecs::Registry& reg, Span<ecs::Entity const> actors) {
-  auto& colliderWorldBounds = ecs::FindPool<CColliderWorldBounds>(reg);
-  auto const isPotentialSyncCollider = [&](ecs::Entity e) {
-    return IsPotentialSyncCollider(colliderWorldBounds, e);
-  };
-  if (std::ranges::none_of(actors, isPotentialSyncCollider)) {
-    return;
-  }
-  auto const& roots = ecs::FindPool<CRootTransform>(reg);
-  auto const& intStates = ecs::FindPool<CTimeIntegratorState>(reg);
-  auto const& boundingVolumes = ecs::FindPool<CBoundingVolume>(reg);
-  auto const& contactParams = ecs::FindPool<CContactParams>(reg);
   for (ecs::Entity const e : actors) {
-    if (isPotentialSyncCollider(e)) {
-      colliderWorldBounds.get(e).shape = ComputeColliderWorldBounds(
-          ToTransformRT(GetContactRootTransform<kTimeStep>(intStates.get(e), reg, e, roots.get(e))),
-          boundingVolumes.get(e),
-          contactParams.get(e));
+    if (IsPotentialSyncCollider(reg, e)) {
+      ecs::Get<CColliderWorldBounds>(reg, e).shape = ComputeColliderWorldBounds(
+          ToTransformRT(
+              GetContactRootTransform<kTimeStep>(
+                  ecs::Get<CTimeIntegratorState const>(reg, e),
+                  reg,
+                  e,
+                  ecs::Get<CRootTransform const>(reg, e))),
+          ecs::Get<CBoundingVolume const>(reg, e),
+          ecs::Get<CContactParams const>(reg, e));
     }
   }
 }
@@ -6182,13 +6150,11 @@ void mochi::CollisionDetectionPipeline(ecs::Registry& reg, CIslandDescendants co
         sem, "rod::UpdateBounds", &rod::UpdateBounds<kTimeStep>, reg, work.rodActors);
   }
 
-  auto const& colliderWorldBounds = ecs::FindPool<CColliderWorldBounds>(reg);
-
   // Update the mapped SDFs that collision detection reads (see CSdfMapping).
   {
     MOCHI_PROFILE_SCOPE_N("UpdateMap");
     for (ecs::Entity const e : descendants.softActors) {
-      if (IsPotentialSyncCollider(colliderWorldBounds, e)) {
+      if (IsPotentialSyncCollider(reg, e)) {
         ecs::TryScheduleInvokeOnEntity(
             sem, "soft::UpdateMap<kTimeStep>", &soft::UpdateMap<kTimeStep>, reg, e);
         ecs::TryScheduleInvokeOnEntity(
@@ -6208,7 +6174,7 @@ void mochi::CollisionDetectionPipeline(ecs::Registry& reg, CIslandDescendants co
         "UpdateSpatialHashTable",
         actors,
         [&](ecs::Entity e) {
-          return IsPotentialSyncCollider(colliderWorldBounds, e) &&
+          return IsPotentialSyncCollider(reg, e) &&
               ecs::CanInvokeOnEntity(&UpdateSpatialHashTable<kTimeStep>, reg, e);
         },
         [&reg](ecs::Entity e) { ecs::InvokeOnEntity(&UpdateSpatialHashTable<kTimeStep>, reg, e); });
@@ -6284,9 +6250,8 @@ void mochi::CollisionDetectionPipeline(ecs::Registry& reg, CIslandDescendants co
     return true;
   };
 
-  auto const& usesContact = ecs::FindPool<TagUseContact>(reg);
   for (auto e : work.geometryActors) {
-    if (!usesContact.contains(e)) {
+    if (!ecs::Has<TagUseContact>(reg, e)) {
       continue; // Collider only.
     }
 
@@ -6315,8 +6280,7 @@ void mochi::CollisionDetectionPipeline(ecs::Registry& reg, CIslandDescendants co
         ecs::Entity const e = work.detectOnlyActors[i / 2];
         MOCHI_ASSERT_VERBOSE(
             ecs::Has<TagRigidActor>(reg, e) ||
-                (!IsPotentialSyncCollider(colliderWorldBounds, e) &&
-                 asyncConservative.get(e).empty() && syncConservative.get(e).empty()),
+                (!IsPotentialSyncCollider(reg, e) && !HasConservativePotentialColliders(reg, e)),
             "Cannot skip geometry for a deformable actor in a candidate pair.");
         if (i % 2 == 0) {
           asyncCollisionAndResponse(e);

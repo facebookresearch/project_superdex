@@ -122,7 +122,7 @@ class ComponentTable {
   }
 
   // Finds the entity's component, or null if it has none. Tags have the address of their storage.
-  [[nodiscard]] void* TryGet(Entity e) const {
+  [[nodiscard]] MOCHI_FORCE_INLINE void* TryGet(Entity e) const {
     MOCHI_ASSERT_VERBOSE(IsValid(e), "Invalid entity.");
     size_t const i = ToIndex(e);
     size_t const page = i / kPageSize;
@@ -135,7 +135,7 @@ class ComponentTable {
   }
 
   // Like TryGet, but the entity must have the component.
-  [[nodiscard]] void* Get(Entity e) const {
+  [[nodiscard]] MOCHI_FORCE_INLINE void* Get(Entity e) const {
     MOCHI_ASSERT_VERBOSE(IsValid(e), "Invalid entity.");
     MOCHI_ASSERT_VERBOSE(TryGet(e) != nullptr, "The entity doesn't have the component.");
     size_t const i = ToIndex(e);
