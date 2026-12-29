@@ -591,18 +591,27 @@ struct AutoCompleteReply : net::Message {
   MOCHI_STRUCT_END()
 };
 
-/// @brief [S-->C] First message sent from the server to the client. The client does not consider
-/// themselves to be fully connected until this arrives.
+/// @brief [S-->C] Space for all scene data. The server sends it before Welcome on each
+/// connection and when the space changes.
+struct CoordinateSpaceMessage : net::Message {
+  CoordinateSpace space = CoordinateSpace::Filament();
+
+  MOCHI_STRUCT_BEGIN(mochi::dbg::protocol::CoordinateSpaceMessage)
+  MOCHI_BASE_CLASS(net::Message)
+  MOCHI_FIELD(space)
+  MOCHI_STRUCT_END()
+};
+
+/// @brief [S-->C] Lists the scenes and features. The client marks the connection ready
+/// when this arrives.
 struct WelcomeMessage : net::Message {
   DbgDrawFeatures debugDraw; ///< Debug draw feature catalog; enable fields are initially false.
   SceneList scenes; ///< Information about all scenes that already exist.
-  CoordinateSpace coordinateSpace = {}; ///< The server's coordinate space convention.
 
   MOCHI_STRUCT_BEGIN(mochi::dbg::protocol::WelcomeMessage)
   MOCHI_BASE_CLASS(net::Message)
   MOCHI_FIELD(debugDraw)
   MOCHI_FIELD(scenes)
-  MOCHI_FIELD(coordinateSpace)
   MOCHI_STRUCT_END()
 };
 

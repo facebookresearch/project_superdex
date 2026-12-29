@@ -293,6 +293,7 @@ TEST_F(SceneListTest, RemovalNotificationCanAddScenes) {
   auto& messages = server->GetMessageServer_ForTestingOnly();
   std::atomic<bool> sawRemoval = false;
   net::MessageClient client;
+  client.Register<protocol::CoordinateSpaceMessage>();
   client.Register<protocol::WelcomeMessage>();
   client.Register<protocol::LogMessage>();
   client.Register<protocol::SceneAddRemove>([&](auto&& msg) {

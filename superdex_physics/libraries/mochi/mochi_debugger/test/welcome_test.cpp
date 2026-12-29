@@ -75,21 +75,74 @@ TEST_F(WelcomeTest, ReconnectRepeatsTheHandshake) {
 }
 
 TEST_F(WelcomeTest, DefaultCoordinateSpace) {
+  [[maybe_unused]] Scene* scene = _context->CreateScene("MyScene");
   StartServer();
   ConnectClient();
   // Default matches Filament and OpenGL (Mochi's historical coordinate space).
+  EXPECT_EQ(
+      CoordinateSpace::Filament(), _client->GetCoordinateSpace().value_or(CoordinateSpace::ROS()));
+}
+
+TEST_F(WelcomeTest, NoSceneStillReportsCoordinateSpace) {
+  StartServer();
+  ConnectClient();
   EXPECT_EQ(CoordinateSpace::Filament(), _client->GetCoordinateSpace());
 }
 
 TEST_F(WelcomeTest, ServerCoordinateSpaceReachesTheClient) {
   _server->SetCoordinateSpace(CoordinateSpace::Unreal());
+  [[maybe_unused]] Scene* scene = _context->CreateScene("MyScene");
   StartServer();
   ConnectClient();
-  EXPECT_EQ(CoordinateSpace::Unreal(), _client->GetCoordinateSpace());
+  EXPECT_EQ(
+      CoordinateSpace::Unreal(), _client->GetCoordinateSpace().value_or(CoordinateSpace::ROS()));
 
   // It is re-sent on reconnect, not just remembered from the first handshake.
   DisconnectClient();
+  EXPECT_FALSE(_client->GetCoordinateSpace().has_value());
+  ConnectClient();
+  EXPECT_EQ(
+      CoordinateSpace::Unreal(), _client->GetCoordinateSpace().value_or(CoordinateSpace::ROS()));
+}
+
+TEST_F(WelcomeTest, LateSetCoordinateSpaceReachesAlreadyConnectedClient) {
+  // With auto-start, the client can get a space update before the app creates its first scene.
+  StartServer();
+  ConnectClient();
   EXPECT_EQ(CoordinateSpace::Filament(), _client->GetCoordinateSpace());
+  _server->SetCoordinateSpace(CoordinateSpace::Unreal());
+  test::WaitUntil([&] { return _client->GetCoordinateSpace() == CoordinateSpace::Unreal(); });
+  [[maybe_unused]] Scene* scene = _context->CreateScene("MyScene");
+  test::WaitUntil([&] { return GetNumClientScenes() == 1; });
+  EXPECT_EQ(
+      CoordinateSpace::Unreal(), _client->GetCoordinateSpace().value_or(CoordinateSpace::ROS()));
+}
+
+TEST_F(WelcomeTest, CoordinateSpaceCanChangeWithExistingScenes) {
+  _server->SetCoordinateSpace(CoordinateSpace::Unreal());
+  [[maybe_unused]] Scene* scene = _context->CreateScene("MyScene");
+  StartServer();
+  ConnectClient();
+  EXPECT_EQ(
+      CoordinateSpace::Unreal(), _client->GetCoordinateSpace().value_or(CoordinateSpace::ROS()));
+  for (CoordinateSpace const space :
+       {CoordinateSpace::ROS(), CoordinateSpace::Filament(), CoordinateSpace::Unreal()}) {
+    _server->SetCoordinateSpace(space);
+    test::WaitUntil([&] { return _client->GetCoordinateSpace() == space; });
+    _server->SetCoordinateSpace(space);
+    EXPECT_EQ(space, _client->GetCoordinateSpace());
+  }
+  DisconnectClient();
+  _server->SetCoordinateSpace(CoordinateSpace::ROS());
+  ConnectClient();
+  EXPECT_EQ(CoordinateSpace::ROS(), _client->GetCoordinateSpace());
+}
+
+TEST_F(WelcomeTest, CoordinateSpaceCanBeSetAfterSceneCreationBeforeServerStart) {
+  [[maybe_unused]] Scene* scene = _context->CreateScene("MyScene");
+  _server->SetCoordinateSpace(CoordinateSpace::Unreal());
+  StartServer();
   ConnectClient();
   EXPECT_EQ(CoordinateSpace::Unreal(), _client->GetCoordinateSpace());
+  EXPECT_EQ(1, GetNumClientScenes());
 }

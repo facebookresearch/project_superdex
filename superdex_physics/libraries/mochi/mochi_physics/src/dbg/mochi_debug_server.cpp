@@ -346,9 +346,15 @@ uint16_t DebugServerImpl::GetPort() const {
 void DebugServerImpl::SetCoordinateSpace(CoordinateSpace const& space) {
   space.Validate(ErrorAssert{});
   _state.Mutate([&](auto& state) {
-    MOCHI_ASSERT(
-        !state.hasStarted, "DebugServer::SetCoordinateSpace must be called before Start().");
+    if (state.coordinateSpace == space) {
+      return;
+    }
     state.coordinateSpace = space;
+    if (state.client != 0) {
+      protocol::CoordinateSpaceMessage message;
+      message.space = space;
+      _server.SendTo(state.client, message);
+    }
   });
 }
 
@@ -418,6 +424,9 @@ void DebugServerImpl::OnClientConnect(net::ClientId client) {
       ReleaseClient(state);
     }
     state.client = client;
+    protocol::CoordinateSpaceMessage coordinateSpace;
+    coordinateSpace.space = state.coordinateSpace;
+    _server.SendTo(client, coordinateSpace);
 
     for (auto& sceneInfo : state.scenes) {
       AttachSceneDebuggerForClient(sceneInfo, client, _server);
@@ -432,7 +441,6 @@ void DebugServerImpl::OnClientConnect(net::ClientId client) {
     // messages in order, keeping the client's list consistent.
     protocol::WelcomeMessage welcome;
     FillSceneList(state, welcome.scenes);
-    welcome.coordinateSpace = state.coordinateSpace;
     FillDbgDrawFeatures(welcome.debugDraw);
     _server.SendTo(client, welcome);
     _logClient.store(client);
@@ -522,6 +530,7 @@ void DebugServerImpl::RegisterProtocol() {
   RegisterSceneRequest<protocol::SceneSyncRequest>();
   _server.Register<protocol::SleepParamsReply>();
   RegisterSceneRequest<protocol::SleepParamsRequest>();
+  _server.Register<protocol::CoordinateSpaceMessage>();
   _server.Register<protocol::WelcomeMessage>();
 
   // Set version so connection will be refused if the client does not register exactly the

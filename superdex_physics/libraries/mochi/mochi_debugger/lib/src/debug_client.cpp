@@ -18,6 +18,7 @@
 #include <mochi_core/net/message_server.h>
 #include <mochi_core/net/server_list.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/error.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/span_utils.h>
 #include <mochi_core/utils/string_utils.h>
@@ -200,7 +201,7 @@ void DebugClient::ResetConnectionState() {
     ++state.connectionGeneration;
 
     state.scenes.clear();
-    state.coordinateSpace = CoordinateSpace::Filament(); // Matches server's default
+    state.coordinateSpace.reset();
     state.selectedScene = {};
     state.meshCache.clear();
     if (state.syncData != SceneSyncData{}) {
@@ -398,6 +399,17 @@ void DebugClient::InitProtocol() {
   _socket.Register<protocol::SleepParamsReply>(
       [this](auto&& msg) { OnSleepParamsReply(std::forward<decltype(msg)>(msg)); });
   _socket.Register<protocol::SleepParamsRequest>();
+  _socket.Register<protocol::CoordinateSpaceMessage>([this](auto&& msg) {
+    Error error;
+    msg.space.Validate(error);
+    if (!error.IsOK()) {
+      MOCHI_LOG_WARNING(
+          "Invalid coordinate space convention received from the server: %s",
+          error.GetDescription());
+      return;
+    }
+    _state.Mutate([&](auto& state) { state.coordinateSpace = msg.space; });
+  });
   _socket.Register<protocol::WelcomeMessage>(
       [this](auto&& msg) { OnWelcomeMessage(std::forward<decltype(msg)>(msg)); });
 
@@ -425,7 +437,6 @@ void DebugClient::OnWelcomeMessage(protocol::WelcomeMessage&& msg) {
 
     MOCHI_ASSERT_VERBOSE(
         state.scenes.empty(), "We should not track scenes until the WelcomeMessage arrives.");
-    state.coordinateSpace = msg.coordinateSpace;
     state.debugDraw = ReconcileDebugDrawFeatures(std::move(msg.debugDraw), state.debugDraw);
     state.scenes.reserve(scenes.handles.size());
     for (int i = 0; i < isize(scenes.handles); ++i) {
@@ -667,7 +678,7 @@ SceneHandle DebugClient::GetSelectedScene() const {
   return _state.Read(&State::selectedScene);
 }
 
-CoordinateSpace DebugClient::GetCoordinateSpace() const {
+std::optional<CoordinateSpace> DebugClient::GetCoordinateSpace() const {
   return _state.Read(&State::coordinateSpace);
 }
 

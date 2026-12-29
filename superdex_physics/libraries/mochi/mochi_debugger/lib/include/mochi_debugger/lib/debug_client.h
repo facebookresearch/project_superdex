@@ -338,13 +338,12 @@ class DebugClient {
   [[nodiscard]] SceneHandle GetSelectedScene() const;
 
   /**
-   * @brief Return the coordinate space the server's scene data is expressed in.
+   * @brief Get the server's space.
    *
-   * @details Reported by the server in its @ref protocol::WelcomeMessage, so this is only
-   * meaningful once this client is fully connected. Reports @ref CoordinateSpace::Filament when
-   * not connected, matching the Debug Server default.
+   * @details Sent before Welcome and on each change, even with no scenes.
+   * Returns nullopt before the first update and after disconnect.
    */
-  [[nodiscard]] CoordinateSpace GetCoordinateSpace() const;
+  [[nodiscard]] std::optional<CoordinateSpace> GetCoordinateSpace() const;
 
   /**
    * @brief Get the current settings.
@@ -562,7 +561,7 @@ class DebugClient {
     std::string cmdPath = "/"; // Canonical absolute console working directory
     size_t consoleLineWidth = 0;
     DynamicArray<SceneInfo> scenes; // Cached list of scenes, kept in sync with the server
-    CoordinateSpace coordinateSpace = CoordinateSpace::Filament(); // Synced from the server
+    std::optional<CoordinateSpace> coordinateSpace;
     protocol::DbgDrawFeatures debugDraw; // Feature catalog plus the client's desired enable state
     SceneHandle selectedScene; // Currently selected scene (if any)
     SceneSyncData syncData; // Latest sync data received from the server.

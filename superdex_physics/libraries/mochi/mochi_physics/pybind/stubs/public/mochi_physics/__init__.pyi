@@ -16873,7 +16873,9 @@ class DebugServer:
                 application's scenes.
 
         Note:
-            Must be called before :meth:`~superdex.physics.DebugServer.start`.
+            May be called before or after scene creation, server start, or client
+            connection. A change is sent to the client immediately and applies to all
+            existing scenes.
 
         See Also:
             :meth:`~superdex.physics.DebugServer.start`

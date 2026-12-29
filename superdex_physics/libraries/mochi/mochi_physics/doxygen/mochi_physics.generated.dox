@@ -7347,7 +7347,7 @@
 ///
 /// @param[in] space Coordinate space convention and unit scale of this application's scenes.
 ///
-/// @note Must be called before @ref mochi::DebugServer::Start "Start".
+/// @note May be called before or after scene creation, server start, or client connection. A change is sent to the client immediately and applies to all existing scenes.
 ///
 /// @see @ref mochi::DebugServer::Start "Start"
 ///

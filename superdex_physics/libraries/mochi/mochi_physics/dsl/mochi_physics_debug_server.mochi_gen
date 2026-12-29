@@ -69,7 +69,8 @@ class DebugServer [no_init, no_destruct] {
   //
   // @param[in] space Coordinate space convention and unit scale of this application's scenes.
   //
-  // @note Must be called before @ref Start.
+  // @note May be called before or after scene creation, server start, or client connection.
+  // A change is sent to the client immediately and applies to all existing scenes.
   //
   // @see Start
   fn SetCoordinateSpace(CoordinateSpace const& space) -> void [pure, virtual, no_reflection];

@@ -34,8 +34,6 @@
 #include <mochi_core/utils/console.h>
 #include <mochi_core/utils/coordinate_space.h>
 #include <mochi_core/utils/dynamic_array.h>
-#include <mochi_core/utils/error.h>
-#include <mochi_core/utils/log.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/quaternion.h>
@@ -223,8 +221,6 @@ void MochiDebuggerApp::ProcessCommandLine(CommandLine const& commandLine) {
   }
 }
 
-// Monitor connection status: optionally auto-reconnect if disconnected, and pick up the server's
-// coordinate space on each new connection.
 void MochiDebuggerApp::UpdateConnectionState() {
   net::SocketStatus const status = _client->GetStatus();
   bool const justLost =
@@ -232,12 +228,10 @@ void MochiDebuggerApp::UpdateConnectionState() {
   if (_uiState.connection.autoReconnect && justLost && !_uiState.connection.address.empty()) {
     ConnectTo(_uiState, _uiState.connection.address, _uiState.connection.port);
   }
-  bool const justConnected =
-      (status == net::SocketStatus::Connected) && (_prevStatus != net::SocketStatus::Connected);
-  if (justConnected) {
-    // The space is meaningful only while connected; at any other time GetCoordinateSpace() reports
-    // Filament().
-    AdoptCoordinateSpace(_client->GetCoordinateSpace());
+  if (status == net::SocketStatus::Connected) {
+    if (auto const space = _client->GetCoordinateSpace()) {
+      AdoptCoordinateSpace(*space);
+    }
   }
   _prevStatus = status;
 }
@@ -246,13 +240,6 @@ void MochiDebuggerApp::UpdateConnectionState() {
 // while disconnected, so reconnecting to the same server is a no-op here — reframing the camera
 // would be an unwelcome surprise.
 void MochiDebuggerApp::AdoptCoordinateSpace(CoordinateSpace const& space) {
-  Error error;
-  space.Validate(error);
-  if (!error.IsOK()) {
-    MOCHI_LOG_WARNING(
-        "Invalid coordinate space convention received from the server: %s", error.GetDescription());
-    return;
-  }
   if (space == _renderScene->GetCoordinateSpace()) {
     return;
   }

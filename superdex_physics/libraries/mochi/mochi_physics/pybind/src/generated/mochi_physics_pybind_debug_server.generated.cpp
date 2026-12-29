@@ -60,7 +60,7 @@ MOCHI_NO_INLINE void Define_DebugServer(PybindRegistry& registry) {
     )
     .def("set_coordinate_space", &mochi::DebugServer::SetCoordinateSpace
       , nb::arg("space")
-      , "Declare the coordinate space this application's scene data is expressed in.\n\nSent to the debugger client so it can render the scene in the correct\norientation. This is purely descriptive metadata: it does not affect simulation.\nThe default is X-right, Y-up, Z-backward.\n\nArgs:\n    space (CoordinateSpace): Coordinate space convention and unit scale of this\n        application's scenes.\n\nNote:\n    Must be called before :meth:`~superdex.physics.DebugServer.start`.\n\nSee Also:\n    :meth:`~superdex.physics.DebugServer.start`"
+      , "Declare the coordinate space this application's scene data is expressed in.\n\nSent to the debugger client so it can render the scene in the correct\norientation. This is purely descriptive metadata: it does not affect simulation.\nThe default is X-right, Y-up, Z-backward.\n\nArgs:\n    space (CoordinateSpace): Coordinate space convention and unit scale of this\n        application's scenes.\n\nNote:\n    May be called before or after scene creation, server start, or client\n    connection. A change is sent to the client immediately and applies to all\n    existing scenes.\n\nSee Also:\n    :meth:`~superdex.physics.DebugServer.start`"
     )
   ;
 
