@@ -961,8 +961,9 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     tag_rank_logs(rank, world_size)
     line_buffered_output()
     dump_stacks_on_sigusr1()
-    envs_all = sum(rank_num_envs(args.num_envs, r) for r in range(world_size))
-    args.num_envs = rank_num_envs(args.num_envs, rank)
+    envs_by_rank = [rank_num_envs(args.num_envs, r) for r in range(world_size)]
+    envs_all = sum(envs_by_rank)
+    args.num_envs = envs_by_rank[rank]
     if args.threads == -1:
         local_ranks = int(os.environ.get("LOCAL_WORLD_SIZE", "1"))
         args.threads = max(1, cpu_count() // local_ranks)
@@ -1078,6 +1079,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                     {
                         **training.provenance(run_cfg),
                         "logical_training_streams": run_cfg.logical_training_streams,
+                        "num_envs_per_rank": envs_by_rank,
                     },
                 )
             built = time.time()
