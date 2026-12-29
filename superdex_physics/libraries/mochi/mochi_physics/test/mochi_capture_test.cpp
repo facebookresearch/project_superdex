@@ -211,7 +211,7 @@ class MochiCapture : public testing::Test {
     ecs::FinalizeComponentRegistration(reg);
   }
 
-  entt::registry reg;
+  ecs::Registry reg;
 };
 
 } // namespace

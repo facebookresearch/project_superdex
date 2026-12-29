@@ -314,7 +314,7 @@ class SceneImpl final : public Scene {
   uint64_t const _sceneId;
   std::atomic<bool> _ownershipClaimed = false;
   // Scene thread only, ctx included: functions marked thread-safe must not access the registry.
-  entt::registry _registry;
+  ecs::Registry _registry;
   PerformanceStats _lastPerformanceStats;
   SolverStats _lastSolverStats;
   experimental::DebugStats _lastDebugStats;

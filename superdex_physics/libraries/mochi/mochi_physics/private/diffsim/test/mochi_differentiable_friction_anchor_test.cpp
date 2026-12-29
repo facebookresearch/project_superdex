@@ -180,7 +180,7 @@ TEST(FrictionAnchorAdjoints, ReverseEveryCombinationOfDrops) {
   for (DynamicArray<FrictionAnchor> const& previous :
        {fivePrevious, DynamicArray<FrictionAnchor>{}}) {
     for (int mask = 0; mask < (1 << isize(previous)); ++mask) {
-      entt::registry reg;
+      ecs::Registry reg;
       entt::entity const e = reg.create();
       auto& active = reg.emplace<CFrictionAnchors<AnchorSet::Active>>(e);
       reg.emplace<CFrictionAnchors<AnchorSet::Pending>>(e).anchors = previous;

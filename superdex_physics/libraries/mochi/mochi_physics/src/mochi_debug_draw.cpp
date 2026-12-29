@@ -760,7 +760,7 @@ std::unique_ptr<DebugDrawInternal> DebugDrawInternal::Create(
 
 DynamicArray<DebugDrawFeatureInfo> GetDebugDrawFeatureCatalog() {
   // Build a throwaway DebugDraw on a scratch registry just to enumerate the features.
-  entt::registry registry;
+  ecs::Registry registry;
   auto* scheduler = TaskScheduler::TryGet();
   std::unique_ptr<TaskScheduler> ownedScheduler;
   if (scheduler == nullptr) {

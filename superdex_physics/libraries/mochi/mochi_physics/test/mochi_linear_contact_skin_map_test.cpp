@@ -115,7 +115,7 @@ TEST(CLinearContactSkinElementMap, AppliesDofOffsetOnlyWhenBuildingScalarAndBsr3
   CLinearContactSkinElementMap map = fixture.Build(ActorBoundaryElementType::P1Q3);
   EXPECT_SPAN_EQ(MakeConstSpan(std::array{0, 1, 2}), map.PhysicsNodeIndices(0));
 
-  entt::registry reg;
+  ecs::Registry reg;
   entt::entity const actor = reg.create();
   reg.emplace<CLinearContactSkinElementMap>(actor, std::move(map));
   auto& dofOffset = reg.emplace<CDofOffset>(actor);
@@ -169,7 +169,7 @@ TEST(CLinearContactSkinElementMap, AppliesDofOffsetOnlyWhenBuildingScalarAndBsr3
 // have one DoF block each for both contacts, and the third one a DoF block per contact.
 TEST(CLinearContactSkinElementMap, CouplesEachSyncContactWithItsColliderDofs) {
   LinearMapFixture fixture;
-  entt::registry reg;
+  ecs::Registry reg;
   entt::entity const actor = reg.create();
   reg.emplace<CLinearContactSkinElementMap>(actor, fixture.Build(ActorBoundaryElementType::P1Q1));
   reg.emplace<CDofOffset>(actor);

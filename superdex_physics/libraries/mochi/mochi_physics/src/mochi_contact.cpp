@@ -276,7 +276,7 @@ struct CColliderWorldBounds {
 // need no flag: they hold only static colliders, as DetectCollisionsWithPotentialColliders asserts,
 // and mapped SDFs and spatial hash tables exist only on deformable actors, which are never static.
 [[nodiscard]] static bool IsPotentialSyncCollider(
-    entt::storage<CColliderWorldBounds> const& colliderWorldBounds,
+    ecs::ComponentStorage<CColliderWorldBounds> const& colliderWorldBounds,
     entt::entity e) {
   auto const* bounds = ecs::TryGet(colliderWorldBounds, e);
   return bounds && bounds->isPotentialSyncCollider;
@@ -1599,9 +1599,9 @@ static void DetectCollisionsWithPotentialColliders(
 // potential colliders and active collisions that earlier passes left.
 template <bool kIsSync, TimeStep kTimeStep>
 [[nodiscard]] static MOCHI_FORCE_INLINE bool NeedsCollisionDetection(
-    entt::storage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
-    entt::storage<CPotentialColliders<kIsSync>> const& potentialColliders,
-    entt::storage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
+    ecs::ComponentStorage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
+    ecs::ComponentStorage<CPotentialColliders<kIsSync>> const& potentialColliders,
+    ecs::ComponentStorage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
     entt::entity e) {
   return !conservativeColliders.get(e).empty() || !potentialColliders.get(e).empty() ||
       activeCollisions.get(e).HasColliders();
@@ -1611,9 +1611,9 @@ template <bool kIsSync, TimeStep kTimeStep>
 template <bool kIsSync, TimeStep kTimeStep>
 static MOCHI_FORCE_INLINE void DetectCollisionsIfNeeded(
     entt::registry& reg,
-    entt::storage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
-    entt::storage<CPotentialColliders<kIsSync>> const& potentialColliders,
-    entt::storage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
+    ecs::ComponentStorage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
+    ecs::ComponentStorage<CPotentialColliders<kIsSync>> const& potentialColliders,
+    ecs::ComponentStorage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
     entt::entity e) {
   if (NeedsCollisionDetection(conservativeColliders, potentialColliders, activeCollisions, e)) {
     // Cull potential colliders using the updated Aabb and determine active contact components.
@@ -6084,7 +6084,7 @@ static void FillActorFrictionAnchorOffsets(
 template <bool kIsSync>
 static void SetupContactNormalsAndAnchorOffsets(
     entt::registry& reg,
-    entt::storage<CActiveCollisions<kIsSync, TimeStep::Current>> const& activeCollisions,
+    ecs::ComponentStorage<CActiveCollisions<kIsSync, TimeStep::Current>> const& activeCollisions,
     entt::entity e,
     bool elastoPlasticFriction) {
   MOCHI_PROFILE_SCOPE();

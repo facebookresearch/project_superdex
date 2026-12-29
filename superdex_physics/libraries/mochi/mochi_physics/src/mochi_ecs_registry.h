@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "mochi_component_storage.h"
+
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_core/utils/span.h>
@@ -129,14 +131,11 @@ class ComponentTypeInfo {
 };
 
 /** @brief Call this once before any components are registered. */
-void InitializeComponentRegistryOnce(entt::registry& reg);
+void InitializeComponentRegistryOnce(Registry& reg);
 
 /**
  * @brief Call RegisterComponent<YourComponentClass> once on startup for each component type.
  * @note This is typically done in a function called "InitializeOnce".
- * @note Component access is faster when every registry registers the same components in the same
- * order. Every scene does, whatever it simulates, since it registers all component types when it is
- * created. Any order is correct.
  * @warning All component types must be registered before stepping a scene. Failure to do so will
  * result in UNDEFINED BEHAVIOR and may trigger ASAN failures in CI.
  * @tparam ComponentT - Your ECS component type.

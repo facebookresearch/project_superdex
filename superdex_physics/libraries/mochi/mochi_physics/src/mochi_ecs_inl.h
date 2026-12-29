@@ -22,7 +22,6 @@
 #include <mochi_core/utils/reflection.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <iterator>
@@ -139,37 +138,23 @@ MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] entt::registry const
 #endif // MOCHI_DEBUG
 }
 
-namespace detail {
-
-// FindPool's search through the registry, out of line so that its call sites only inline the check
-// of the recorded position.
-template <typename ComponentT>
-[[nodiscard]] MOCHI_NO_INLINE PoolT<ComponentT> const& FindPoolInRegistry(
-    entt::registry const& reg) {
-  WarnIfUnregistered<ComponentT>(reg);
-  return reg.storage<ComponentT>();
+// Finds the registry's table of components T, empty if it has no pool. In debug builds, it also
+// warns by name about an unregistered component, which DetectUnregisteredComponents can't do.
+template <typename T>
+[[nodiscard]] MOCHI_FORCE_INLINE ComponentTable const& FindTable(entt::registry const& reg) {
+  WarnIfUnregistered<std::remove_const_t<T>>(reg);
+  return Registry::From(reg).GetTable<T>();
 }
 
-} // namespace detail
-
-// Finds the registry's pool of component T at the position RegisterComponent last recorded for it,
-// and otherwise through the const registry, which unlike the mutable one never inserts a pool. For
-// a missing pool, it returns EnTT's empty placeholder, a static shared by all registries, which
-// callers must only read, as views do. In debug builds, the search through the registry also warns
-// about an unregistered component, even one without a pool, which DetectUnregisteredComponents
-// can't count.
+// Finds the registry's pool of component T. If there is none, it returns EnTT's empty placeholder,
+// a static shared by all registries, which callers must only read, as views do. Unlike the mutable
+// registry, it never inserts a pool.
 template <typename T>
 [[nodiscard]] MOCHI_FORCE_INLINE PoolT<T> const& FindPool(entt::registry const& reg) {
-  using ComponentT = std::remove_const_t<T>;
-  auto const pools = reg.storage();
-  auto const hint = detail::g_poolHint<ComponentT>.load(std::memory_order_relaxed);
-  if (hint.position < static_cast<std::size_t>(pools.end() - pools.begin())) MOCHI_LIKELY {
-    auto const [id, pool] = pools.begin()[hint.position];
-    if (id == hint.id) MOCHI_LIKELY {
-      return static_cast<PoolT<T> const&>(pool);
-    }
+  if (auto const* pool = FindTable<T>(reg).GetStorage()) MOCHI_LIKELY {
+    return static_cast<PoolT<T> const&>(*pool);
   }
-  return detail::FindPoolInRegistry<ComponentT>(reg);
+  return reg.storage<std::remove_const_t<T>>();
 }
 
 template <typename T>
@@ -189,13 +174,14 @@ template <class StorageT>
 template <typename T, typename RegistryT>
 using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
 
-// Like entt::registry::all_of, get and try_get for a single component, but faster, since they find
-// the pool with FindPool. Prefer them over the registry's members. Empty components (tags) have no
-// value to get: use Has.
+// Like entt::registry::all_of, get and try_get for a single component, but faster, since they look
+// it up in its table. Prefer them over the registry's members. Empty components (tags) have no
+// value to get: use Has. The entity must exist: the components found for a destroyed one can be
+// those of the entity that reuses its index.
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, entt::entity e) {
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
-  return FindPool<T>(reg).contains(e);
+  return FindTable<T>(reg).TryGet(e) != nullptr;
 }
 
 template <typename T, typename RegistryT>
@@ -204,7 +190,7 @@ template <typename T, typename RegistryT>
     entt::entity e) {
   static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
-  return FindPool<T>(reg).get(e);
+  return *static_cast<std::remove_const_t<T>*>(FindTable<T>(reg).Get(e));
 }
 
 template <typename T, typename RegistryT>
@@ -213,10 +199,10 @@ template <typename T, typename RegistryT>
     entt::entity e) {
   static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
-  return TryGet(FindPool<T>(reg), e);
+  return static_cast<std::remove_const_t<T>*>(FindTable<T>(reg).TryGet(e));
 }
 
-// Like entt::registry::all_of and any_of for several components, but on the pools of FindPool.
+// Like entt::registry::all_of and any_of for several components, but faster, like Has.
 template <typename... T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasAll(RegistryT& reg, entt::entity e) {
   return (Has<T>(reg, e) && ...);
@@ -1100,13 +1086,6 @@ template <typename... IncludeT, typename... ExcludeT>
 struct ViewFromTypeLists<entt::type_list<IncludeT...>, entt::type_list<ExcludeT...>> {
   static_assert(sizeof...(IncludeT) != 0, "A view must always include at least one type");
   using type = ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>;
-
-  MOCHI_FORCE_INLINE static auto Get(entt::registry& reg) {
-    WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
-    // Excluded pools come from the mutable registry, which creates a missing one, so that a
-    // component added during the invocation still excludes its entity.
-    return type{FindPool<IncludeT>(reg)..., reg.storage<std::remove_const_t<ExcludeT>>()...};
-  }
 };
 
 /**************************************************************************
@@ -1160,45 +1139,10 @@ struct IsEntityInView;
 
 template <typename... IncludeT, typename... ExcludeT>
 struct IsEntityInView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
-  static bool Test(entt::registry& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static bool Test(entt::registry& reg, entt::entity e) {
     WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
     // Entity must have all of the component types in IncludeT and none in ExcludeT
     return (Has<IncludeT>(reg, e) && ...) && !(Has<ExcludeT>(reg, e) || ...);
-  }
-};
-
-// Builds a view of the given type for a single entity, if the entity is in it. Like IsEntityInView,
-// it stops at the first pool that rules the entity out, and the view it returns holds the pools it
-// looked up, so fetching the entity's components through it looks up no pool again.
-template <typename ViewT>
-struct ViewOfEntity;
-
-template <typename... IncludeT, typename... ExcludeT>
-struct ViewOfEntity<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
-  using ViewT = ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>;
-
-  MOCHI_FORCE_INLINE static std::optional<ViewT> Get(entt::registry& reg, entt::entity e) {
-    WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
-    return Get(
-        reg, e, std::index_sequence_for<IncludeT...>{}, std::index_sequence_for<ExcludeT...>{});
-  }
-
- private:
-  // Keeps the pools by position: several of the view's types can share a pool type, like C and
-  // C const, or a type excluded twice.
-  template <std::size_t... I, std::size_t... J>
-  MOCHI_FORCE_INLINE static std::optional<ViewT>
-  Get(entt::registry& reg, entt::entity e, std::index_sequence<I...>, std::index_sequence<J...>) {
-    MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
-    std::tuple<PoolT<IncludeT>*...> includes{};
-    std::tuple<PoolT<ExcludeT>*...> excludes{};
-    bool const isInView =
-        ((std::get<I>(includes) = &FindPool<IncludeT>(reg))->contains(e) && ...) &&
-        (!(std::get<J>(excludes) = &FindPool<ExcludeT>(reg))->contains(e) && ...);
-    if (!isInView) {
-      return std::nullopt;
-    }
-    return ViewT{*std::get<I>(includes)..., *std::get<J>(excludes)...};
   }
 };
 
@@ -1228,7 +1172,8 @@ struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kItera
   }
 
  private:
-  // Keeps the pools by position, like ViewOfEntity.
+  // Keeps the pools by position: several of the view's types can share a pool type, like C and
+  // C const.
   template <std::size_t... I>
   MOCHI_FORCE_INLINE static std::optional<ViewT> Get(
       entt::registry& reg,
@@ -1237,7 +1182,8 @@ struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kItera
     if (((std::get<I>(includes) = &FindPool<IncludeT>(reg))->empty() || ...)) {
       return std::nullopt;
     }
-    // Excluded pools come from the mutable registry, as in ViewFromTypeLists.
+    // Excluded pools come from the mutable registry, which creates a missing one, so that a
+    // component added during the invocation still excludes its entity.
     return ViewT{*std::get<I>(includes)..., reg.storage<std::remove_const_t<ExcludeT>>()...};
   }
 };
@@ -1282,10 +1228,10 @@ struct InvokerImpl {
     return true;
   };
 
+  // Only used in decltype, to get the type of the view of the system's entities.
   template <typename... LookupT>
-  MOCHI_FORCE_INLINE static auto GetViewFromSystem(
-      void (* /*system*/)(typename InvokerUnwrap<ExternalT>::result..., LookupT...),
-      entt::registry& reg) {
+  static auto GetViewType(
+      void (* /*system*/)(typename InvokerUnwrap<ExternalT>::result..., LookupT...)) {
     // A view looks its pools up by type, so each required type may appear only once.
     using IncludeList =
         entt::type_list_unique_t<IncludeInViewFilter_t<entt::type_list<LookupT...>>>;
@@ -1295,27 +1241,21 @@ struct InvokerImpl {
         "They cannot all be optional argument. Also, they cannot all be things like CtxGlobal, "
         "View, or PartialRegistry, because those things do not change per entity.");
     using ExcludeList = ExcludeFromViewFilter_t<entt::type_list<LookupT...>>;
-    return ViewFromTypeLists<IncludeList, ExcludeList>::Get(reg);
+    return ViewFromTypeLists<IncludeList, ExcludeList>{};
   }
 
   // Return true if it the system can be invoked on the given entity
   template <typename... ArgsT>
-  static bool
+  MOCHI_FORCE_INLINE static bool
   CanInvokeOnEntity(void (*system)(ArgsT...), entt::registry& reg, entt::entity entity) {
-    using ViewType = decltype(GetViewFromSystem(system, reg));
+    using ViewType = typename decltype(GetViewType(system))::type;
     return IsEntityInView<ViewType>::Test(reg, entity);
-  }
-
-  template <typename SystemT>
-  MOCHI_FORCE_INLINE static auto
-  GetViewFromSystemIfContains(SystemT system, entt::registry& reg, entt::entity entity) {
-    return ViewOfEntity<decltype(GetViewFromSystem(system, reg))>::Get(reg, entity);
   }
 
   // Returns nothing if an included pool is empty. The view it returns may still be empty.
   template <typename SystemT>
   MOCHI_FORCE_INLINE static auto GetViewFromSystemIfNotEmpty(SystemT system, entt::registry& reg) {
-    return NonEmptyView<decltype(GetViewFromSystem(system, reg))>::Get(reg);
+    return NonEmptyView<typename decltype(GetViewType(system))::type>::Get(reg);
   }
 
   // Invokes the system as a single-entity system using a view
@@ -1381,20 +1321,10 @@ struct ForEachInvokerImpl : InvokerImpl<PolicyList, ExternalT...> {
   void InvokeForEachEntityInSet(SystemT system, entt::registry& reg, EntitySetT const& entitySet)
       const {
     static_assert(BaseClass::EnforcePerEntitySystemPolicies(SystemT{}));
-    // A view looks up all of the system's pools up front, which only pays off across entities. A
-    // single entity stops at the first pool that rules it out.
-    if (std::size(entitySet) == 1) {
-      entt::entity const e = *std::begin(entitySet);
-      if (auto const view = BaseClass::GetViewFromSystemIfContains(system, reg, e)) {
-        BaseClass::InvokeOnEntityInView(system, reg, *view, e);
-      }
-      return;
-    }
-    auto view = BaseClass::GetViewFromSystem(system, reg);
     for (entt::entity e : entitySet) {
       MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
-      if (view.contains(e)) {
-        BaseClass::InvokeOnEntityInView(system, reg, view, e);
+      if (BaseClass::CanInvokeOnEntity(system, reg, e)) {
+        BaseClass::InvokeOnEntity(system, reg, e);
       }
     }
   }
@@ -1427,9 +1357,8 @@ template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE bool
 TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
-  if (auto const view = InvokerT::GetViewFromSystemIfContains(system, reg, e)) {
-    auto invoker = InvokerT{extParams...};
-    invoker.InvokeOnEntityInView(system, reg, *view, e);
+  if (InvokerT::CanInvokeOnEntity(system, reg, e)) {
+    InvokerT{extParams...}.InvokeOnEntity(system, reg, e);
     return true;
   }
   return false;
@@ -1544,7 +1473,7 @@ inline void ScheduleInvokeForEachImpl(
     return;
   }
 
-  using ViewType = decltype(invoker.GetViewFromSystem(system, reg));
+  using ViewType = typename decltype(invoker.GetViewType(system))::type;
   auto const view = NonEmptyView<ViewType, /*kIterable=*/false>::Get(reg);
   if (!view) {
     return;

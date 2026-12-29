@@ -777,7 +777,7 @@ TEST_F(MochiIsland, ForceSingleIsland) {
 }
 
 TEST_F(MochiIsland, ShouldRunSingleThreaded) {
-  entt::registry reg;
+  ecs::Registry reg;
   entt::entity const islandEntity = reg.create();
   reg.emplace<TagIsland>(islandEntity);
   auto& dofInfo = reg.emplace<CIslandDofInfo>(islandEntity);

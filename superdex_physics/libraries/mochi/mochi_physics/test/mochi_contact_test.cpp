@@ -1528,7 +1528,7 @@ struct TestParams {
 } // namespace
 
 TEST(MochiContact, MakeContactGraphWithFiveContactJacobians) {
-  entt::registry reg;
+  ecs::Registry reg;
   auto const colliding = reg.create();
   auto const collider = reg.create();
 

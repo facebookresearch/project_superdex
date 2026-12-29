@@ -280,7 +280,7 @@ class PolicyScenario {
     expectEligibleActors(_descendants.shellActors);
   }
 
-  entt::registry _reg;
+  ecs::Registry _reg;
   entt::entity _island = entt::null;
   CIslandDescendants _descendants;
   KrylovSolverParams _linearParams;

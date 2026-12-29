@@ -384,7 +384,7 @@ template <MethodToTest kMethod>
 static void TestInvokeForEachLocal() {
   // This function tests per-entity systems that use an entity list.
   // It focuses on the affect of the list. It does not re-test all the argument combinations.
-  entt::registry reg;
+  ecs::Registry reg;
 
   // CtxGlobal with the sneaky ability to collect results. Don't actually do this.
   struct MutableResult {
@@ -503,7 +503,7 @@ static void TestInvokeForEach() {
   // ParallelInvokeForEach, etc...). It also tests both the global and local overloads of these
   // methods. In all cases, the system will be invoked for each matching entity in the registry.
   // That way, we know what outcomes to expect.
-  entt::registry reg;
+  ecs::Registry reg;
 
   auto e1 = reg.create();
   auto e2 = reg.create();
@@ -812,7 +812,7 @@ TEST(EcsSystem, TestAccessTokens) {
 }
 
 TEST(EcsSystem, PartialRegistry) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   auto e1 = reg.create();
   auto e2 = reg.create();
@@ -862,7 +862,7 @@ TEST(EcsSystem, PartialRegistry) {
 }
 
 TEST(EcsSystem, PartialRegistryCasting) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Compile-time test
   PartialRegistry<WildcardWrite> preg(reg);
@@ -879,7 +879,7 @@ TEST(EcsSystem, PartialRegistryCasting) {
 }
 
 TEST(EcsSystem, PartialRegistryCallFunctions) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   auto e = reg.create();
 

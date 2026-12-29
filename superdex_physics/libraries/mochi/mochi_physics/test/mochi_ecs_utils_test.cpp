@@ -159,14 +159,14 @@ TEST(HandleUtils, ConstraintHandleBelongsToScene) {
 }
 
 TEST(HandleUtils, GetActorEntityRejectsDifferentScene) {
-  entt::registry reg;
+  ecs::Registry reg;
   reg.set<CSceneHandle>(SceneHandle{20});
   ActorHandle handle = GetActorHandle(reg.create(), SceneHandle{10});
   EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetActorEntityRejectsDestroyedEntity) {
-  entt::registry reg;
+  ecs::Registry reg;
   SceneHandle scene{10};
   reg.set<CSceneHandle>(scene);
   entt::entity entity = reg.create();
@@ -176,7 +176,7 @@ TEST(HandleUtils, GetActorEntityRejectsDestroyedEntity) {
 }
 
 TEST(HandleUtils, GetActorEntityReturnsEarlyForPresetError) {
-  entt::registry reg;
+  ecs::Registry reg;
   Error error;
   MOCHI_ERROR_SET(error, "Pre-set error.");
 
@@ -184,14 +184,14 @@ TEST(HandleUtils, GetActorEntityReturnsEarlyForPresetError) {
 }
 
 TEST(HandleUtils, GetConstraintEntityRejectsDifferentScene) {
-  entt::registry reg;
+  ecs::Registry reg;
   reg.set<CSceneHandle>(SceneHandle{20});
   ConstraintHandle handle = GetConstraintHandle(reg.create(), SceneHandle{10});
   EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetConstraintEntityRejectsDestroyedEntity) {
-  entt::registry reg;
+  ecs::Registry reg;
   SceneHandle scene{10};
   reg.set<CSceneHandle>(scene);
   entt::entity entity = reg.create();
@@ -201,7 +201,7 @@ TEST(HandleUtils, GetConstraintEntityRejectsDestroyedEntity) {
 }
 
 TEST(HandleUtils, GetConstraintEntityReturnsEarlyForPresetError) {
-  entt::registry reg;
+  ecs::Registry reg;
   Error error;
   MOCHI_ERROR_SET(error, "Pre-set error.");
 

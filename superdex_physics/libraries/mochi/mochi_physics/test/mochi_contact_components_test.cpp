@@ -216,7 +216,7 @@ TEST(ContactPairParams, CollidingPaddingAppliesToDetectionAndForceThresholdsAlik
   for (ColliderCase const& colliderCase : colliderCases) {
     for (ColliderType const collidingType : collidingTypes) {
       for (real const collidingPadding : {0_r, kCollidingPadding}) {
-        entt::registry reg;
+        ecs::Registry reg;
         entt::entity const colliding = reg.create();
         entt::entity const collider = reg.create();
         ContactParams collidingParams = MakeCollidingContactParams();
@@ -442,7 +442,7 @@ TEST(ContactPairParams, PenaltyOverridePrecedesBothDimensionalCorrections) {
 }
 
 TEST(ContactPairParams, RegistryLookupAppliesPairOverrideAndFallsBackForAbsentPair) {
-  entt::registry reg;
+  ecs::Registry reg;
   entt::entity const colliding = reg.create();
   entt::entity const otherColliding = reg.create();
   entt::entity const collider = reg.create();

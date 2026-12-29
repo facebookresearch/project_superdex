@@ -16,6 +16,7 @@
 
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_physics/src/mochi_ecs.h>
 #include <mochi_physics/src/mochi_ecs_registry.h>
@@ -23,6 +24,7 @@
 #include <mochi_physics/mochi_physics.h>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -118,7 +120,7 @@ struct CCompD {
 using namespace ecs_registry_test;
 
 TEST(EcsRegistry, NoComponents) {
-  entt::registry reg;
+  ecs::Registry reg;
   ecs::InitializeComponentRegistryOnce(reg);
   ecs::FinalizeComponentRegistration(reg);
   EXPECT_EQ(0, ecs::GetAllComponentTypes(reg).size());
@@ -164,7 +166,7 @@ void ExpectComponentInfo(
 }
 
 TEST(EcsRegistry, RegisterComponent) {
-  entt::registry reg;
+  ecs::Registry reg;
   ecs::InitializeComponentRegistryOnce(reg);
   ecs::RegisterComponent<TagA>(reg);
   ecs::RegisterComponent<CCompA>(reg);
@@ -188,27 +190,18 @@ TEST(EcsRegistry, RegisterComponent) {
 }
 
 TEST(EcsRegistry, FindPool) {
-  // Registries that register their components in different orders keep their pools at different
-  // positions. Each must find its own pools, whichever of them registered last.
-  entt::registry regAB;
+  // Each registry must find its own pools, even if it creates them in another order.
+  ecs::Registry regAB;
   ecs::InitializeComponentRegistryOnce(regAB);
   ecs::RegisterComponent<CCompA>(regAB);
   ecs::RegisterComponent<CCompB>(regAB);
   ecs::FinalizeComponentRegistration(regAB);
 
-  entt::registry regBA;
+  ecs::Registry regBA;
   ecs::InitializeComponentRegistryOnce(regBA);
   ecs::RegisterComponent<CCompB>(regBA);
   ecs::RegisterComponent<CCompA>(regBA);
   ecs::FinalizeComponentRegistration(regBA);
-
-  // The hints hold regBA's positions, so regAB's lookups fall back to EnTT's, which mustn't warn
-  // about these registered components.
-  using ecs::detail::PoolHint;
-  EXPECT_EQ(
-      (PoolHint{1, entt::type_hash<CCompA>::value()}), ecs::detail::g_poolHint<CCompA>.load());
-  EXPECT_EQ(
-      (PoolHint{0, entt::type_hash<CCompB>::value()}), ecs::detail::g_poolHint<CCompB>.load());
 
   for (entt::registry* reg : {&regAB, &regBA}) {
     entt::entity const e = reg->create();
@@ -227,16 +220,110 @@ TEST(EcsRegistry, FindPool) {
   static_assert(
       std::is_same_v<decltype(ecs::TryGet<CCompA>(std::as_const(regAB), {})), CCompA const*>);
 
-  // Without a pool, the lookup falls back to EnTT's empty placeholder and creates no pool, whether
-  // the hinted position is past the end of the pool list (CCompA) or at its end (CCompB).
-  entt::registry unregistered;
+  // Without a pool, the lookup returns EnTT's empty placeholder and creates no pool.
+  ecs::Registry unregistered;
   EXPECT_TRUE(ecs::FindPool<CCompA>(unregistered).empty());
   EXPECT_TRUE(ecs::FindPool<CCompB>(unregistered).empty());
   EXPECT_TRUE(unregistered.storage().begin() == unregistered.storage().end());
 }
 
+// Lookups must match EnTT's own data however components are added, moved and removed, and the
+// tables must only have the pages that they need.
+TEST(EcsRegistry, LookupsMatchEntt) {
+  ecs::Registry reg;
+  constexpr auto kPageSize = ecs::ComponentTable::kPageSize;
+  DynamicArray<entt::entity> all(4 * kPageSize);
+  reg.create(all.begin(), all.end());
+  // Only the second and the third share a page of the tables.
+  std::array entities{
+      all[kPageSize - 1],
+      all[kPageSize],
+      all[kPageSize + 1],
+      all[2 * kPageSize],
+      all[3 * kPageSize]};
+
+  auto const expectMatch = [&](DynamicArray<int> const& values, int numPages) {
+    auto const& pool = reg.storage<CCompA>();
+    entt::basic_storage<entt::entity, CCompA> const& components = pool;
+    entt::sparse_set const& tags = reg.storage<TagA>();
+    DynamicArray<int> found;
+    for (entt::entity const e : entities) {
+      ASSERT_EQ(components.contains(e), ecs::Has<CCompA>(reg, e));
+      EXPECT_EQ(tags.contains(e), ecs::Has<TagA>(reg, e));
+      if (components.contains(e)) {
+        EXPECT_EQ(&components.get(e), &ecs::Get<CCompA>(reg, e));
+        EXPECT_EQ(&components.get(e), &pool.get(e));
+        found.push_back(ecs::Get<CCompA>(reg, e).value);
+      }
+    }
+    EXPECT_EQ(values, found);
+    EXPECT_EQ(numPages, reg.GetTable<CCompA>().GetNumPages());
+  };
+
+  expectMatch({}, 0);
+  reg.emplace<CCompA>(entities[2], 1);
+  expectMatch({1}, 1);
+  reg.emplace<CCompA>(entities[4], 5);
+  reg.insert<TagA>(entities.begin(), entities.end());
+  // A second pass over this view would miss the inserted entities.
+  auto const missing = reg.view<TagA>(entt::exclude<CCompA>);
+  reg.insert<CCompA>(missing.begin(), missing.end(), CCompA{1});
+  expectMatch({1, 1, 1, 1, 5}, 4);
+  reg.get<CCompA>(entities[1]).value = 2;
+  expectMatch({1, 2, 1, 1, 5}, 4);
+  reg.sort<CCompA>([](CCompA const& a, CCompA const& b) { return a.value > b.value; });
+  expectMatch({1, 2, 1, 1, 5}, 4);
+  reg.erase<CCompA>(entities[0]);
+  expectMatch({2, 1, 1, 5}, 3);
+
+  // The new entity reuses the index of the destroyed one.
+  entt::entity const destroyed = entities[1];
+  reg.destroy(destroyed);
+  entities[1] = reg.create();
+  EXPECT_EQ(entt::to_entity(destroyed), entt::to_entity(entities[1]));
+  expectMatch({1, 1, 5}, 3);
+  entt::sparse_set& untypedStorage = reg.storage<CCompA>();
+  untypedStorage.emplace(entities[1]);
+  expectMatch({0, 1, 1, 5}, 3);
+  reg.erase<CCompA>(entities[2]); // The last component, which takes its place, is in the same page
+  expectMatch({0, 1, 5}, 3);
+  reg.clear<CCompA>();
+  expectMatch({}, 0);
+  EXPECT_EQ(0, reg.GetTable<CCompA>().GetPageListCapacity());
+  reg.remove<TagA>(entities.begin() + 1, entities.end()); // Only the first page is left
+  EXPECT_EQ(1, reg.GetTable<TagA>().GetPageListCapacity());
+
+  // Verbose builds detect a component that was added without updating the table.
+  entt::basic_storage<entt::entity, CCompA>& enttStorage = reg.storage<CCompA>();
+  enttStorage.emplace(entities[0]);
+  int numFailures = 0;
+  auto const prevAssertFn = GetAssertionFailureCallback();
+  SetAssertionFailureCallback([&](char const*, char const*, char const*, int) {
+    ++numFailures;
+    return false;
+  });
+  MOCHI_DEFER(SetAssertionFailureCallback(prevAssertFn));
+  EXPECT_FALSE(ecs::Has<CCompA>(reg, entities[0]));
+  EXPECT_EQ(MOCHI_ASSERT_VERBOSE_ENABLED ? 1 : 0, numFailures);
+}
+
+TEST(EcsRegistry, TablesDontGrowAsEntitiesAreReplaced) {
+  ecs::Registry reg;
+  entt::entity e = reg.create();
+  reg.emplace<CCompA>(e);
+  auto const& table = reg.GetTable<CCompA>();
+  int const capacity = table.GetPageListCapacity();
+
+  for (int i = 0; i < 10'000; ++i) {
+    reg.destroy(e);
+    e = reg.create();
+    reg.emplace<CCompA>(e);
+  }
+  EXPECT_EQ(capacity, table.GetPageListCapacity());
+}
+
 TEST(EcsRegistry, HasAllAndHasAny) {
-  entt::registry reg;
+  ecs::Registry reg;
   ecs::InitializeComponentRegistryOnce(reg);
   ecs::RegisterComponent<CCompA>(reg);
   ecs::RegisterComponent<CCompB>(reg);
@@ -267,7 +354,7 @@ TEST(EcsRegistry, HasAllAndHasAny) {
 }
 
 TEST(EcsRegistry, EnumerateComponentTypesForEntity) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Collect components via callback
   DynamicArray<ecs::ComponentTypeInfo const*> types;
@@ -310,7 +397,7 @@ TEST(EcsRegistry, EnumerateComponentTypesForEntity) {
 }
 
 TEST(EcsRegistry, EnumerateComponentsWithAttribute) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Collect components via callback
   DynamicArray<ecs::ComponentTypeInfo const*> types;
@@ -348,7 +435,7 @@ TEST(EcsRegistry, EnumerateComponentsWithAttribute) {
 }
 
 TEST(EcsRegistry, TryGetComponentTypeInfo) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Components
   ecs::InitializeComponentRegistryOnce(reg);
@@ -407,11 +494,11 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
     }
   });
 
-  // Each case gets its own registry, since a registry warns at most once. Without entitiesHaveA,
-  // every check stops early at CCompA. With it, none does, and another entity has CCompC.
+  // Each case gets its own registry, since a registry warns at most once. Without entitiesHaveA, a
+  // check can stop early at CCompA. With it, none does, and another entity has CCompC.
   auto const expectWarning = [&](auto const& invoke) {
     for (bool const entitiesHaveA : {false, true}) {
-      entt::registry reg;
+      ecs::Registry reg;
       ecs::InitializeComponentRegistryOnce(reg);
       ecs::RegisterComponent<CCompA>(reg);
       ecs::FinalizeComponentRegistration(reg);
@@ -436,8 +523,8 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
     }
   };
 
-  // Global, list and single-entity invocations, and CanInvokeOnEntity, which build or test the
-  // system's view in each of its four ways.
+  // Global, list and single-entity invocations, and CanInvokeOnEntity, which build the system's
+  // view or test entities against it.
   auto const expectWarningFromEveryInvocation = [&](auto system) {
     expectWarning([&](auto& r, auto const&) { ecs::InvokeForEachGlobal(system, r); });
     expectWarning([&](auto& r, auto const& es) { ecs::InvokeForEach(system, r, es); });
@@ -447,18 +534,12 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
   expectWarningFromEveryInvocation(+[](CCompA const&, CCompC const&) {});
   expectWarningFromEveryInvocation(+[](CCompA const&, ecs::Excluded<CCompC>) {});
 
-  // A lookup that creates no pool, which DetectUnregisteredComponents can't count, warns the same
-  // way. CCompC has no pool, so its lookup always reaches the search that warns.
-  entt::registry reg;
-  ecs::InitializeComponentRegistryOnce(reg);
-  ecs::FinalizeComponentRegistration(reg);
-  warnings.clear();
-  EXPECT_EQ(nullptr, ecs::TryGet<CCompC const>(std::as_const(reg), reg.create()));
-  EXPECT_EQ(MOCHI_DEBUG != 0, warnings.find("ecs_registry_test::CCompC") != std::string::npos);
+  // So does a lookup, whether or not CCompC has a pool.
+  expectWarning([](auto& r, auto const& es) { EXPECT_FALSE(ecs::Has<CCompC>(r, es[0])); });
 }
 
 TEST(EcsRegistry, TryGet) {
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Components
   ecs::InitializeComponentRegistryOnce(reg);
@@ -563,7 +644,7 @@ TEST(EcsRegistry, TryGet) {
 TEST(EcsRegistry, TryGetPageTable) {
   // EnTT stores component memory in fixed-size pages. This is useful to know for bulk operations
   // (e.g. memcpy) on POD types. However, it is a detail of EnTT that could change, so we test it.
-  entt::registry reg;
+  ecs::Registry reg;
 
   // Components
   ecs::InitializeComponentRegistryOnce(reg);
@@ -595,7 +676,7 @@ TEST(EcsRegistry, TryGetPageTable) {
 }
 
 TEST(EcsRegistry, TryCtx) {
-  entt::registry reg;
+  ecs::Registry reg;
   entt::registry const& creg = reg;
 
   // Components
@@ -635,7 +716,7 @@ TEST(EcsRegistry, TryCtx) {
 }
 
 TEST(EcsRegistry, EnumerateGlobalCtxComponentTypes) {
-  entt::registry reg;
+  ecs::Registry reg;
   entt::registry const& creg = reg;
 
   // Components

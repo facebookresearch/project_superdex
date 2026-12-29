@@ -1609,24 +1609,6 @@ TEST(Context, DestroyContextWhileSceneDestructionCreatesAScene) {
   EXPECT_EQ(numCreated, 2);
 }
 
-// Component lookups first check where the last registration recorded each pool, so every scene must
-// create its ECS pools in the same order, which scene creation checks in verbose-assert builds.
-// Scenes with every actor type or none and two integrators, each created after the earlier ones
-// have stepped, in two contexts in turn, must all pass that check.
-TEST_IF(MOCHI_HDF5_AND_INTERNAL, Context, ScenesShareEcsPoolLayout) {
-  for (int i = 0; i < 2; ++i) {
-    Context* const context = CreateContext(/*numWorkerThreads*/ 0);
-    for (IntegrationMethod const method :
-         {IntegrationMethod::BackwardEuler, IntegrationMethod::BDF2}) {
-      Scene* const actorTypes =
-          std::get<Scene*>(test::CreateSceneActorTypes(context, "ActorTypes", method));
-      test::AdvanceScene(actorTypes, 2);
-      test::AdvanceScene(context->CreateScene("Empty"), 2);
-    }
-    DestroyContext(context);
-  }
-}
-
 TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, CreateSceneMultithreaded) {
   // Create and destroy scenes from multiple threads
   auto fn = [&]() {

@@ -161,7 +161,7 @@ TEST(AddRigidContactJacobians, MatchesFiniteDifferenceWithLocalRotation) {
   // Decoys the helper must ignore: the root's stored translation, about 230 km from the origin, as
   // it takes the root's pose in the colliding frame instead; posColliding (a reference position, as
   // from a mapped SDF query); and sample 0.
-  entt::registry reg;
+  ecs::Registry reg;
   entt::entity const e = reg.create();
   reg.emplace<TagRomActor>(e);
   reg.emplace<CRootTransform>(e, TransformRT(Real3{131072_r, -131072_r, 131072_r}) * rootXf);

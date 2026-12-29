@@ -39,6 +39,8 @@
 using namespace mochi;
 using namespace mochi::ecs;
 
+int ecs::details::g_numComponentTypes = 1;
+
 #if MOCHI_USE_GNU_NAME_DEMANGLING
 // Helper function to demangle C++ type names on GCC/Clang
 static std::string DemangleTypeName(char const* mangledName) {
@@ -75,8 +77,7 @@ static std::string GetRttiTypeName(std::type_info const& stdInfo) {
 #endif
 }
 
-// NOTE: If we had a wrapper for entt::registry, then we could extend its features.
-// Instead, this file adds features and data is stored in this global context component.
+// Data about the registry's component types, stored in a global context component.
 namespace {
 struct CComponentMetadata {
   CComponentMetadata() = default;
@@ -122,7 +123,7 @@ ecs::ComponentTypeInfo::ComponentTypeInfo(
       _compactAndGetRawStorage(std::move(compactAndGetRawStorage)),
       _tryCtx(std::move(tryCtx)) {};
 
-void ecs::InitializeComponentRegistryOnce(entt::registry& reg) {
+void ecs::InitializeComponentRegistryOnce(Registry& reg) {
   MOCHI_ASSERT(
       !reg.try_ctx<CComponentMetadata>(), "Redundant call to InitializeComponentRegistryOnce");
   reg.set<CComponentMetadata>();
@@ -148,7 +149,6 @@ void ecs::detail::RegisterComponentImpl(
     SReflect::TypeInfo const* reflectionInfo,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo,
-    std::atomic<PoolHint>& poolHint,
     std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
     std::function<void*(entt::registry::base_type& storage, entt::entity e)>&& getComponent,
     std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
@@ -164,22 +164,6 @@ void ecs::detail::RegisterComponentImpl(
   // time the type is accessed. That initialization is not thread-safe, so we force it to happen
   // early.
   getStorage(reg);
-
-  // Remember where the pool is in the registry's pool list, for FindPool. A new pool is the last.
-  // An unchanged hint isn't stored again, so creating a scene doesn't invalidate the hints in the
-  // caches of threads stepping other scenes.
-  auto const pools = std::as_const(reg).storage();
-  for (auto it = pools.end(); it != pools.begin();) {
-    --it;
-    if ((*it).first == enttInfo.hash()) {
-      PoolHint const hint{
-          .position = static_cast<uint32_t>(it - pools.begin()), .id = enttInfo.hash()};
-      if (poolHint.load(std::memory_order_relaxed) != hint) {
-        poolHint.store(hint, std::memory_order_relaxed);
-      }
-      break;
-    }
-  }
 
   // We store information on a global ctx component
   auto& metadata = GetComponentMetadata(reg, false /*finalOnly*/);
