@@ -18,14 +18,18 @@
 
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_debugger/lib/process.h>
 #include <mochi_debugger/lib/terminal_text.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <utility>
 
 #if MOCHI_PLATFORM_WINDOWS
@@ -34,7 +38,10 @@
 #endif
 #include <Windows.h>
 #include <io.h>
+#include <iostream>
 #else
+#include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -79,6 +86,8 @@ static std::string_view GetSuggestionStyle() {
   return "\x1b[2m";
 }
 
+static void TerminateRunChild();
+
 // Writes text to stdout without flushing. Callers flush once per logical operation (see Flush).
 void Terminal::WriteRaw(std::string_view text) const {
   if (!text.empty()) {
@@ -120,13 +129,17 @@ void Terminal::WriteRaw(std::string_view text) const {
       return;
     }
 #endif
-    std::fwrite(text.data(), 1, text.size(), _output);
+    if (std::fwrite(text.data(), 1, text.size(), _output) != text.size() && errno == EPIPE) {
+      TerminateRunChild();
+    }
   }
 }
 
 // Flushes buffered stdout so pending output becomes visible.
 void Terminal::Flush() const {
-  std::fflush(_output);
+  if (std::fflush(_output) != 0 && errno == EPIPE) {
+    TerminateRunChild();
+  }
 }
 
 // Emits a 24-bit (truecolor) foreground escape for the given RGBA color (alpha is ignored).
@@ -187,21 +200,83 @@ struct Terminal::InputReader {
   bool EnableRawMode();
   void DisableRawMode();
   // Restore the original terminal settings before re-raising a terminating signal.
-  void RestoreOnSignals() const;
-  static void StopRestoringOnSignals();
+  void RestoreOnSignals(bool restoreTerminal) const;
 
   // Read unbuffered input without terminal echo. Fails when input is not a terminal.
   bool DisableEcho();
   void RestoreEcho();
 
   // The caller holds readMutex while reading.
-#if MOCHI_PLATFORM_WINDOWS
-  int ReadCharBlocking();
-#else
-  int ReadCharBlocking() const;
-#endif
-  Key ReadKey();
+  int ReadChar(std::function<bool()> const& shouldStop);
+  Key ReadKey(std::function<bool()> const& shouldStop);
 };
+
+#if !MOCHI_PLATFORM_WINDOWS
+// Clearing the registration waits for callers that may still be using the child.
+static std::atomic<ChildProcess*> gRunChildProcess{nullptr};
+static std::atomic<unsigned> gRunChildUsers{0};
+static_assert(std::atomic<ChildProcess*>::is_always_lock_free);
+static_assert(std::atomic<unsigned>::is_always_lock_free);
+
+static sigset_t TerminationSignals() {
+  sigset_t signals;
+  sigemptyset(&signals);
+  for (int signal : {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGPIPE}) {
+    sigaddset(&signals, signal);
+  }
+  return signals;
+}
+#endif
+
+ScopedTerminationSignalBlock::ScopedTerminationSignalBlock() {
+#if !MOCHI_PLATFORM_WINDOWS
+  sigset_t const signals = TerminationSignals();
+  _blocked = pthread_sigmask(SIG_BLOCK, &signals, &_previousMask) == 0;
+#endif
+}
+
+ScopedTerminationSignalBlock::~ScopedTerminationSignalBlock() {
+  Restore();
+}
+
+void ScopedTerminationSignalBlock::Restore() {
+#if !MOCHI_PLATFORM_WINDOWS
+  if (_blocked) {
+    pthread_sigmask(SIG_SETMASK, &_previousMask, nullptr);
+    _blocked = false;
+  }
+#endif
+}
+
+void ClearRunChildProcessGroup() {
+#if MOCHI_PLATFORM_WINDOWS
+  // No hook exists on Windows.
+#else
+  gRunChildProcess.store(nullptr);
+  while (gRunChildUsers.load() != 0) {
+    std::this_thread::yield();
+  }
+#endif
+}
+
+void SetRunChildProcessGroup(ChildProcess& child) {
+#if MOCHI_PLATFORM_WINDOWS
+  // No hook needed: the job object reaps the child tree when this process dies.
+  (void)child;
+#else
+  gRunChildProcess.store(&child);
+#endif
+}
+
+static void TerminateRunChild() {
+#if !MOCHI_PLATFORM_WINDOWS
+  gRunChildUsers.fetch_add(1);
+  if (auto* child = gRunChildProcess.load()) {
+    child->Terminate();
+  }
+  gRunChildUsers.fetch_sub(1);
+#endif
+}
 
 #if MOCHI_PLATFORM_WINDOWS
 
@@ -281,14 +356,14 @@ void Terminal::InputReader::DisableRawMode() {
   gConsoleRestore.output.Restore();
 }
 
-void Terminal::InputReader::RestoreOnSignals() const {
+void Terminal::InputReader::RestoreOnSignals(bool) const {
   AcquireSRWLockExclusive(&gConsoleRestoreLock);
   MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
   gConsoleRestore = {};
   gConsoleRestore.registered = SetConsoleCtrlHandler(RestoreConsoleOnControlEvent, TRUE) != FALSE;
 }
 
-void Terminal::InputReader::StopRestoringOnSignals() {
+static void StopRestoringOnSignals() {
   bool registered = false;
   {
     AcquireSRWLockExclusive(&gConsoleRestoreLock);
@@ -328,7 +403,7 @@ void Terminal::InputReader::RestoreEcho() {
 }
 
 // Read a UTF-8 byte, blocking. The console read buffer can hold a complete code point.
-int Terminal::InputReader::ReadCharBlocking() {
+int Terminal::InputReader::ReadChar(std::function<bool()> const&) {
   HANDLE const in = InputHandle();
   if (readBegin == readEnd) {
     DWORD bytesRead = 0;
@@ -409,10 +484,12 @@ SignalRestore gSignalRestores[] = {
     {.signal = SIGHUP},
     {.signal = SIGINT},
     {.signal = SIGQUIT},
-    {.signal = SIGTERM}};
+    {.signal = SIGTERM},
+    {.signal = SIGPIPE}};
 struct TerminalRestore {
   int inputFd = STDIN_FILENO;
   termios settings{};
+  bool enabled = false;
 };
 TerminalRestore gTermiosToRestore{};
 
@@ -420,17 +497,18 @@ TerminalRestore gTermiosToRestore{};
 
 // Uses only async-signal-safe calls.
 static void RestoreTerminalAndReraise(int signal) {
-  tcsetattr(gTermiosToRestore.inputFd, TCSANOW, &gTermiosToRestore.settings);
+  TerminateRunChild();
+  if (gTermiosToRestore.enabled) {
+    tcsetattr(gTermiosToRestore.inputFd, TCSANOW, &gTermiosToRestore.settings);
+  }
   raise(signal); // SA_RESETHAND restored the default action, which ends the process.
 }
 
-void Terminal::InputReader::RestoreOnSignals() const {
-  gTermiosToRestore.inputFd = inputFd;
-  gTermiosToRestore.settings = originalTermios;
+static void InstallTerminationSignalHandlers() {
   struct sigaction action{};
   action.sa_handler = RestoreTerminalAndReraise;
   action.sa_flags = SA_RESETHAND;
-  sigemptyset(&action.sa_mask);
+  action.sa_mask = TerminationSignals();
   for (auto& restore : gSignalRestores) {
     struct sigaction previous{};
     // A signal the parent ignores, such as SIGHUP under nohup, stays ignored.
@@ -441,7 +519,14 @@ void Terminal::InputReader::RestoreOnSignals() const {
   }
 }
 
-void Terminal::InputReader::StopRestoringOnSignals() {
+void Terminal::InputReader::RestoreOnSignals(bool restoreTerminal) const {
+  gTermiosToRestore.inputFd = inputFd;
+  gTermiosToRestore.settings = originalTermios;
+  gTermiosToRestore.enabled = restoreTerminal;
+  InstallTerminationSignalHandlers();
+}
+
+static void StopRestoringOnSignals() {
   for (auto& restore : gSignalRestores) {
     if (restore.isInstalled) {
       sigaction(restore.signal, &restore.previous, nullptr);
@@ -459,16 +544,28 @@ void Terminal::InputReader::RestoreEcho() {
 }
 
 // Read a single character, blocking. Returns -1 on EOF/error.
-int Terminal::InputReader::ReadCharBlocking() const {
-  unsigned char c = 0;
-  ssize_t n = 0;
-  do {
-    n = read(inputFd, &c, 1);
-  } while (n < 0 && errno == EINTR);
-  if (n <= 0) {
-    return -1;
+int Terminal::InputReader::ReadChar(std::function<bool()> const& shouldStop) {
+  for (;;) {
+    if (shouldStop) {
+      if (shouldStop() || inputFd < 0) {
+        return -1;
+      }
+      pollfd input{.fd = inputFd, .events = POLLIN, .revents = 0};
+      int const ready = poll(&input, 1, 100);
+      if (ready == 0 || (ready < 0 && errno == EINTR)) {
+        continue;
+      }
+      if (ready < 0) {
+        return -1;
+      }
+    }
+    unsigned char c = 0;
+    ssize_t const n = read(inputFd, &c, 1);
+    if (n < 0 && errno == EINTR) {
+      continue;
+    }
+    return n == 1 ? c : -1;
   }
-  return c;
 }
 
 #endif
@@ -514,8 +611,8 @@ static bool IsUtf8ContinuationByte(int byte) {
 
 // Reads and decodes one keypress, blocking. Performs no locking, so async output (Print) may
 // run between keystrokes. Terminal escape sequences may include modifier parameters.
-Key Terminal::InputReader::ReadKey() {
-  int const c = pending >= 0 ? std::exchange(pending, -1) : ReadCharBlocking();
+Key Terminal::InputReader::ReadKey(std::function<bool()> const& shouldStop) {
+  int const c = pending >= 0 ? std::exchange(pending, -1) : ReadChar(shouldStop);
   if (c < 0) {
     return {KeyType::Eof, 0};
   }
@@ -550,7 +647,7 @@ Key Terminal::InputReader::ReadKey() {
     return {KeyType::Right, 0};
   }
   if (c == 27) { // ESC: Meta key or terminal escape sequence
-    int const c1 = ReadCharBlocking();
+    int const c1 = ReadChar(shouldStop);
     if (c1 < 0) {
       return {KeyType::Eof, 0};
     }
@@ -569,7 +666,7 @@ Key Terminal::InputReader::ReadKey() {
     }
     std::string params;
     while (params.size() < 32) {
-      int const c2 = ReadCharBlocking();
+      int const c2 = ReadChar(shouldStop);
       if (c2 < 0) {
         return {KeyType::Eof, 0};
       }
@@ -621,7 +718,7 @@ Key Terminal::InputReader::ReadKey() {
     std::string text(1, static_cast<char>(c));
     size_t const bytes = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
     while (text.size() < bytes) {
-      int const byte = ReadCharBlocking();
+      int const byte = ReadChar(shouldStop);
       if (byte < 0) {
         return {KeyType::Eof, 0};
       }
@@ -666,48 +763,59 @@ static size_t NextCharacter(std::string_view text, size_t cursor) {
   return cursor;
 }
 
+ScopedRunSignalHandlers::ScopedRunSignalHandlers() {
+#if !MOCHI_PLATFORM_WINDOWS
+  gTermiosToRestore.enabled = false;
+  InstallTerminationSignalHandlers();
+#endif
+}
+
+ScopedRunSignalHandlers::~ScopedRunSignalHandlers() {
+#if !MOCHI_PLATFORM_WINDOWS
+  StopRestoringOnSignals();
+#endif
+}
+
 Terminal::Terminal(bool plain, FILE* input, FILE* output)
     : _output(output),
       _input(std::make_unique<InputReader>(input, output)),
       _suggestionStyle(GetSuggestionStyle()) {
 #if MOCHI_PLATFORM_WINDOWS
-  _input->RestoreOnSignals();
+  _input->RestoreOnSignals(false);
 #endif
   bool const enabled = !plain && _input->EnableRawMode();
-#if !MOCHI_PLATFORM_WINDOWS
-  if (enabled) {
-    _input->RestoreOnSignals();
-  }
-#endif
   _plain = !enabled;
   // Plain mode echoes each line after its prompt, so a terminal must not echo it as it is typed.
   _isEchoDisabled = _plain && _input->DisableEcho();
 #if !MOCHI_PLATFORM_WINDOWS
-  if (_isEchoDisabled) {
-    _input->RestoreOnSignals();
-  }
+  _input->RestoreOnSignals(enabled || _isEchoDisabled);
 #endif
   _state.Mutate([enabled](State& state) { state.rawModeEnabled = enabled; });
 }
 
 Terminal::~Terminal() {
+#if !MOCHI_PLATFORM_WINDOWS
+  if (!_plain) {
+    _input->DisableRawMode();
+  }
+  if (_isEchoDisabled) {
+    _input->RestoreEcho();
+  }
+  StopRestoringOnSignals();
+#endif
   if (_state.LoadMemberObject(&State::rawModeEnabled)) {
     // The cursor is on the pinned prompt, which output printed during shutdown has redrawn.
     WriteRaw(kClearLine);
     Flush();
+#if MOCHI_PLATFORM_WINDOWS
     _input->DisableRawMode();
-#if !MOCHI_PLATFORM_WINDOWS
-    InputReader::StopRestoringOnSignals();
-#endif
-  }
-  if (_isEchoDisabled) {
-    _input->RestoreEcho();
-#if !MOCHI_PLATFORM_WINDOWS
-    InputReader::StopRestoringOnSignals();
 #endif
   }
 #if MOCHI_PLATFORM_WINDOWS
-  InputReader::StopRestoringOnSignals();
+  if (_isEchoDisabled) {
+    _input->RestoreEcho();
+  }
+  StopRestoringOnSignals();
 #endif
 }
 
@@ -842,7 +950,7 @@ void Terminal::SetSuggestion(
   });
 }
 
-bool Terminal::ReadPlainLine(std::string& line) {
+bool Terminal::ReadPlainLine(std::string& line, std::function<bool()> const& shouldStop) {
   std::lock_guard const inputLock(_input->readMutex);
   _state.Mutate([&](State& state) {
     WriteRaw(state.prompt + "> ");
@@ -855,7 +963,7 @@ bool Terminal::ReadPlainLine(std::string& line) {
   int c = 0;
   while (true) {
     if (_isEchoDisabled) {
-      Key const key = _input->ReadKey();
+      Key const key = _input->ReadKey(shouldStop);
       if (key.type == KeyType::Eof || key.type == KeyType::Enter ||
           (key.type == KeyType::DeleteOrEof && text.empty())) {
         c = key.type == KeyType::Eof ? -1 : key.type == KeyType::DeleteOrEof ? 4 : '\n';
@@ -900,7 +1008,7 @@ bool Terminal::ReadPlainLine(std::string& line) {
       }
       continue;
     }
-    c = _input->ReadCharBlocking();
+    c = _input->ReadChar(shouldStop);
     if (c < 0 || c == '\n') {
       break;
     }
@@ -921,10 +1029,69 @@ bool Terminal::ReadPlainLine(std::string& line) {
   return isLine;
 }
 
-bool Terminal::ReadLine(std::string& line) {
-  if (_plain) {
-    return ReadPlainLine(line);
+// ReadConsoleW can block on a partial line even when its console handle is ready.
+template <class Read>
+static bool ReadWithCancellation(std::function<bool()> const& shouldStop, Read read) {
+#if MOCHI_PLATFORM_WINDOWS
+  if (shouldStop) {
+    HANDLE thread = nullptr;
+    HANDLE const process = GetCurrentProcess();
+    if (DuplicateHandle(
+            process, GetCurrentThread(), process, &thread, THREAD_TERMINATE, FALSE, 0)) {
+      MOCHI_DEFER(CloseHandle(thread));
+      HANDLE const finished = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+      if (!finished) {
+        return read();
+      }
+      MOCHI_DEFER(CloseHandle(finished));
+      std::thread watcher([&] {
+        bool canceled = false;
+        do {
+          canceled = canceled || shouldStop();
+          if (canceled) {
+            // Retry if the reader had not yet entered the OS call.
+            CancelSynchronousIo(thread);
+          }
+        } while (WaitForSingleObject(finished, 100) == WAIT_TIMEOUT);
+      });
+      MOCHI_DEFER({
+        SetEvent(finished);
+        watcher.join();
+      });
+      return read();
+    }
   }
+#else
+  (void)shouldStop;
+#endif
+  return read();
+}
+
+bool Terminal::ReadInputLine(std::string& line, std::function<bool()> const& shouldStop) {
+#if MOCHI_PLATFORM_WINDOWS
+  bool const gotLine =
+      ReadWithCancellation(shouldStop, [&] { return bool(std::getline(std::cin, line)); });
+  return gotLine && (!shouldStop || !shouldStop());
+#else
+  InputReader input(stdin, stdout);
+  line.clear();
+  for (int c = input.ReadChar(shouldStop); c >= 0; c = input.ReadChar(shouldStop)) {
+    if (c == '\n') {
+      return true;
+    }
+    line += static_cast<char>(c);
+  }
+  return !line.empty() && (!shouldStop || !shouldStop());
+#endif
+}
+
+bool Terminal::ReadLine(std::string& line, std::function<bool()> const& shouldStop) {
+  return ReadWithCancellation(shouldStop, [&] {
+    return _plain ? ReadPlainLine(line, shouldStop) : ReadEditedLine(line, shouldStop);
+  });
+}
+
+bool Terminal::ReadEditedLine(std::string& line, std::function<bool()> const& shouldStop) {
   std::lock_guard const inputLock(_input->readMutex);
   _state.Mutate([&](State& state) {
     state.buffer.clear();
@@ -943,7 +1110,7 @@ bool Terminal::ReadLine(std::string& line) {
 
   while (true) {
     // The state lock is not held while reading, so async Print can run.
-    Key const key = _input->ReadKey();
+    Key const key = _input->ReadKey(shouldStop);
     if (key.type == KeyType::Eof ||
         (key.type == KeyType::DeleteOrEof &&
          _state.Read([](State const& state) { return state.buffer.empty(); }))) {

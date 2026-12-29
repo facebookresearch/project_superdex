@@ -17,6 +17,7 @@
 #include "agent_session.h"
 
 #include <mochi_core/utils/string_utils.h>
+#include <mochi_debugger/lib/terminal.h>
 #include <simple_reflection/simple_reflection_console.h>
 
 #include <algorithm>
@@ -269,9 +270,10 @@ void AgentSession::StartupFailed(std::string_view reason) {
        {"logs", picojson::value(tail)}});
 }
 
-std::optional<std::string> AgentSession::ReadCommand() {
+std::optional<std::string> AgentSession::ReadCommand(std::function<bool()> const& shouldStop) {
   std::string line;
-  while (std::getline(std::cin, line)) {
+  while (shouldStop ? Terminal::ReadInputLine(line, shouldStop)
+                    : bool(std::getline(std::cin, line))) {
     auto const text = Trim(line);
     auto const firstWord = text.substr(0, text.find_first_of(" \t\r\n"));
     if (firstWord != "logs") {

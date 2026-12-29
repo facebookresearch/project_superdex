@@ -44,10 +44,10 @@ using namespace mochi::net;
 // Transport selection
 // -------------------------------------------------------------------------------------------------
 
-// MOCHI_TEST_REAL_SOCKETS selects TCP (1) or in-process (0) for the shared test helpers.
+// MOCHI_ENABLE_TCP_TESTS selects TCP (1) or in-process (0) for the shared test helpers.
 // The default is zero because CI machines may have restricted network privileges.
-#ifndef MOCHI_TEST_REAL_SOCKETS
-#define MOCHI_TEST_REAL_SOCKETS 0
+#ifndef MOCHI_ENABLE_TCP_TESTS
+#define MOCHI_ENABLE_TCP_TESTS 0
 #endif
 
 // -------------------------------------------------------------------------------------------------
@@ -116,7 +116,7 @@ static bool PollUntil(Predicate&& pred, float timeoutSec = 60.0f) {
 static void StartServer(ServerSocket& server, Sink& sink, int maxClients = 4) {
   server.SetReceiveCallback(
       [&sink](ClientId id, void const* data, size_t size) { sink.Append(id, data, size); });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   // Tests may run in parallel on a single machine. Therefore, they cannot all use the same port.
   // Port 0 is specified here, which means "any available port".
   server.Start(/*preferredPort*/ 0, maxClients, "TestServer");
@@ -128,7 +128,7 @@ static void StartServer(ServerSocket& server, Sink& sink, int maxClients = 4) {
 // Initiate a connection without asserting the outcome.
 static void InitiateConnect(ClientSocket& client, ServerSocket& server, Sink& sink) {
   client.SetReceiveCallback([&sink](void const* data, size_t size) { sink.Append(0, data, size); });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -377,7 +377,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ClientSendsFromStatusCallback) {
       EXPECT_TRUE(client.Send(payload.data(), payload.size()));
     }
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -407,7 +407,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, MultipleSendsFromCallbackPreserveFifoOrder) {
       EXPECT_TRUE(client.Send(p2.data(), p2.size()));
     }
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -436,7 +436,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ClientSendsFromReceiveCallbackWithoutReentry) {
     }
     serverSink.Append(id, d, n);
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   server.Start(0, 4, "TestServer");
 #else
   server.StartInProc(4, "TestServer");
@@ -451,7 +451,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ClientSendsFromReceiveCallbackWithoutReentry) {
     EXPECT_TRUE(client.Send(reply.data(), reply.size()));
     clientCbThread.Store({});
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -484,7 +484,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsToFromReceiveCallbackWithoutReentry) 
     EXPECT_TRUE(server.SendTo(id, echo.data(), echo.size()));
     serverCbThread.Store({});
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   server.Start(0, 4, "TestServer");
 #else
   server.StartInProc(4, "TestServer");
@@ -499,7 +499,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsToFromReceiveCallbackWithoutReentry) 
     }
     clientSink.Append(0, d, n);
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -531,7 +531,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerBroadcastsFromReceiveCallbackWithoutReentr
     server.Broadcast(echo.data(), echo.size());
     serverCbThread.Store({});
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   server.Start(0, 4, "TestServer");
 #else
   server.StartInProc(4, "TestServer");
@@ -555,7 +555,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerBroadcastsFromReceiveCallbackWithoutReentr
     observeReentry();
     sink2.Append(0, d, n);
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client1.Connect("127.0.0.1", server.GetPort());
   client2.Connect("127.0.0.1", server.GetPort());
 #else
@@ -592,7 +592,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsFromClientEventCallback) {
       EXPECT_TRUE(server.SendTo(id, greeting.data(), greeting.size()));
     }
   });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   server.Start(0, 4, "TestServer");
 #else
   server.StartInProc(4, "TestServer");
@@ -601,7 +601,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsFromClientEventCallback) {
   ClientSocket client;
   Sink clientSink;
   client.SetReceiveCallback([&clientSink](void const* d, size_t n) { clientSink.Append(0, d, n); });
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   client.Connect("127.0.0.1", server.GetPort());
 #else
   client.ConnectInProc(server);
@@ -898,7 +898,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, TwoServersRouting) {
   EXPECT_EQ(sinkA.Get(0).data, payloadA);
   EXPECT_EQ(sinkB.Get(0).data, payloadB);
 
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
   // Real-socket servers bind distinct TCP ports.
   EXPECT_NE(serverA.GetPort(), 0);
   EXPECT_NE(serverB.GetPort(), 0);
@@ -1069,7 +1069,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ReconnectAfterDisconnect) {
   client.SetReceiveCallback([&clientSink](void const* d, size_t n) { clientSink.Append(0, d, n); });
 
   auto const connect = [&](ServerSocket& server) {
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
     client.Connect("127.0.0.1", server.GetPort());
 #else
     client.ConnectInProc(server);
@@ -1332,11 +1332,11 @@ TEST(Net, ServerInfoJsonRoundTrip) {
 // These tests exercise behavior that is meaningful only on the asynchronous real-socket transport
 // (a Pending connect state, outbound queueing before connect, UDP discovery, the sender-side frame
 // cap, IPv4-literal parsing, and reconnect after a server restart). They are compiled and run only
-// when MOCHI_TEST_REAL_SOCKETS is enabled, and they still go exclusively through net.h's public API
+// when MOCHI_ENABLE_TCP_TESTS is enabled, and they still go exclusively through net.h's public API
 // — no raw sockets.
 // -------------------------------------------------------------------------------------------------
 
-#if MOCHI_TEST_REAL_SOCKETS
+#if MOCHI_ENABLE_TCP_TESTS
 
 namespace {
 
@@ -1823,4 +1823,4 @@ TEST(Net, ServerList) {
   EXPECT_FALSE(foundOnOtherPort);
 }
 
-#endif // MOCHI_TEST_REAL_SOCKETS
+#endif // MOCHI_ENABLE_TCP_TESTS

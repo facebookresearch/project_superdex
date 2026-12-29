@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,7 +41,7 @@ class AgentSession {
   void CaptureOutput(std::string_view source, std::string_view stream, std::string text);
   void Ready(bool connected);
   void StartupFailed(std::string_view reason);
-  std::optional<std::string> ReadCommand();
+  std::optional<std::string> ReadCommand(std::function<bool()> const& shouldStop = {});
   void Reply(protocol::CommandReply const& reply);
 
  private:

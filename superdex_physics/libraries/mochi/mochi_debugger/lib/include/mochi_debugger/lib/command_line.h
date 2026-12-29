@@ -67,6 +67,8 @@ struct MdbCommandLine {
   static constexpr std::string_view kWaitArg = "--wait";
   static constexpr std::string_view kAgentArg = "--agent";
   static constexpr std::string_view kHelpArg = "--help";
+  static constexpr std::string_view kRunArg = "--run";
+  static constexpr std::string_view kCwdArg = "--cwd";
 
   /// Empty means the default, which is the local machine on the default port.
   std::string address{};
@@ -79,6 +81,13 @@ struct MdbCommandLine {
   bool noConnect = false;
   bool listServers = false;
   bool help = false;
+  /// Launch a debuggable target as a child process, then connect to it. Holds the
+  /// remainder of the command line: `--run` must come last, after all mdb options.
+  bool run = false;
+  DynamicArray<std::string> runArgs;
+  /// Working directory for the launched target (and its warmup build).
+  /// Empty inherits mdb's current working directory.
+  std::string runCwd;
 
   /**
    * @brief Parse a list of command line arguments.

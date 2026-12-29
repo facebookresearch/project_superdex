@@ -21,6 +21,7 @@
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/span.h>
+#include <mochi_debugger/lib/process.h>
 
 #include <cstddef>
 #include <cstdio>
@@ -30,7 +31,40 @@
 #include <string>
 #include <string_view>
 
+#if !MOCHI_PLATFORM_WINDOWS
+#include <signal.h>
+#endif
+
 namespace mochi::dbg {
+
+/// Register a launched child for interrupt cleanup while termination signals are blocked.
+/// Keep it alive until ClearRunChildProcessGroup returns.
+void SetRunChildProcessGroup(ChildProcess& child);
+
+/// Unregister the child and wait for any signal handler still using it.
+void ClearRunChildProcessGroup();
+
+class ScopedTerminationSignalBlock {
+ public:
+  ScopedTerminationSignalBlock();
+  ~ScopedTerminationSignalBlock();
+  MOCHI_DECLARE_NO_COPY_NO_MOVE(ScopedTerminationSignalBlock);
+  void Restore();
+
+ private:
+#if !MOCHI_PLATFORM_WINDOWS
+  sigset_t _previousMask{};
+  bool _blocked = false;
+#endif
+};
+
+/** @brief Clean up a run child on termination in sessions without a Terminal. */
+class ScopedRunSignalHandlers {
+ public:
+  ScopedRunSignalHandlers();
+  ~ScopedRunSignalHandlers();
+  MOCHI_DECLARE_NO_COPY_NO_MOVE(ScopedRunSignalHandlers);
+};
 
 /**
  * @brief A small cross-platform, readline-style terminal with a pinned input prompt.
@@ -118,9 +152,14 @@ class Terminal final {
    * command has finished.
    *
    * @param[out] line The submitted line (without the trailing newline).
-   * @return False if input was closed (EOF / error), true otherwise.
+   * @param shouldStop Optional predicate checked while waiting for input. On Windows it can run
+   * on another thread.
+   * @return False if input was closed or interrupted, true otherwise.
    */
-  bool ReadLine(std::string& line);
+  bool ReadLine(std::string& line, std::function<bool()> const& shouldStop = {});
+
+  /// Read stdin without a prompt or line editing, with the same cancellation as ReadLine.
+  static bool ReadInputLine(std::string& line, std::function<bool()> const& shouldStop);
 
  private:
   /** @brief Prompt, editable line and history state, guarded by @ref _state. */
@@ -154,7 +193,8 @@ class Terminal final {
   void HistoryDown(State& state) const;
 
   // Plain versions of ReadLine and Print.
-  bool ReadPlainLine(std::string& line);
+  bool ReadPlainLine(std::string& line, std::function<bool()> const& shouldStop);
+  bool ReadEditedLine(std::string& line, std::function<bool()> const& shouldStop);
   void PrintPlain(std::string_view text);
 
   FILE* _output = stdout;

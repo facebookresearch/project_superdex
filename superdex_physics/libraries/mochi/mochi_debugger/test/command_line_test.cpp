@@ -174,10 +174,86 @@ TEST(MdbCommandLine, Wait) {
     EXPECT_FALSE(cli.waitSeconds);
     EXPECT_STREQ("", error.c_str());
   }
-  for (std::string const time : {"0", "-1", "abc", "1s", "inf"}) {
+  for (std::string const time : {"0", "-1", "abc", "1s", "inf", "nan", ""}) {
     auto [cli, error] = ParseMdb({"--wait", time});
     EXPECT_EQ(MdbCommandLine{}, cli) << time;
     EXPECT_EQ("Invalid wait time: " + time, error) << time;
+  }
+}
+
+TEST(MdbCommandLine, ImplicitBuckRunConsumesRemainingArguments) {
+  for (std::string const buck : {"buck", "buck2", "/tools/buck2", "buck2.exe"}) {
+    DynamicArray<std::string> const command{
+        buck, "run", "@mode/opt", "examples:soft_duck", "--", "", "--wait"};
+    auto [cli, error] = ParseMdb(command);
+    EXPECT_TRUE(error.empty()) << error;
+    EXPECT_TRUE(cli.run);
+    EXPECT_EQ(command, cli.runArgs);
+  }
+}
+
+TEST(MdbCommandLine, WaitBeforeLaunch) {
+  for (auto const& command :
+       {DynamicArray<std::string>{"buck", "run", "target"},
+        DynamicArray<std::string>{"buck2", "run", "target"},
+        DynamicArray<std::string>{"run", "program"},
+        DynamicArray<std::string>{"--run", "program"}}) {
+    for (bool bounded : {false, true}) {
+      DynamicArray<std::string> args{"--wait"};
+      if (bounded) {
+        args.push_back("2.5");
+      }
+      args.append(command);
+      auto [cli, error] = ParseMdb(args);
+      EXPECT_TRUE(error.empty()) << error;
+      EXPECT_TRUE(cli.run);
+      EXPECT_TRUE(cli.wait);
+      EXPECT_EQ(bounded ? std::optional{2.5} : std::nullopt, cli.waitSeconds);
+    }
+  }
+}
+
+TEST(MdbCommandLine, ConnectConflictsWithLaunch) {
+  for (auto const& args :
+       {DynamicArray<std::string>{"--connect", "buck", "run", "target"},
+        DynamicArray<std::string>{"--connect", "1234", "buck2", "run", "target"},
+        DynamicArray<std::string>{"--connect", "--run", "program"},
+        DynamicArray<std::string>{"--connect", "127.0.0.1:1234", "--run", "program"}}) {
+    auto [cli, error] = ParseMdb(args);
+    EXPECT_EQ(MdbCommandLine{}, cli);
+    EXPECT_EQ("--connect cannot be combined with --run", error);
+  }
+}
+
+TEST(MdbCommandLine, BuckRequiresRunSubcommand) {
+  for (auto const& args :
+       {DynamicArray<std::string>{"buck"},
+        DynamicArray<std::string>{"buck", "build", "target"},
+        DynamicArray<std::string>{"--run", "buck2", "test", "target"}}) {
+    auto [cli, error] = ParseMdb(args);
+    EXPECT_EQ(MdbCommandLine{}, cli);
+    EXPECT_EQ("Only buck run or buck2 run can be used to launch a Buck target", error);
+  }
+}
+
+TEST(MdbCommandLine, Cwd) {
+  {
+    auto [cli, error] = ParseMdb({"--cwd", "/tmp/proj", "--run", "prog"});
+    EXPECT_EQ("/tmp/proj", cli.runCwd);
+    EXPECT_TRUE(cli.run);
+    EXPECT_STREQ("", error.c_str());
+  }
+  {
+    // Last occurrence wins.
+    auto [cli, error] = ParseMdb({"--cwd", "/a", "--cwd", "/b", "--run", "prog"});
+    EXPECT_EQ("/b", cli.runCwd);
+    EXPECT_STREQ("", error.c_str());
+  }
+  for (auto const& args :
+       {DynamicArray<std::string>{"--cwd"}, DynamicArray<std::string>{"--cwd", "--help"}}) {
+    auto [cli, error] = ParseMdb(args);
+    EXPECT_EQ(MdbCommandLine{}, cli);
+    EXPECT_EQ("--cwd needs a directory", error);
   }
 }
 
@@ -203,4 +279,45 @@ TEST(MdbCommandLine, UnknownArg) {
   auto [cli, error] = ParseMdb({"--singleton"});
   EXPECT_EQ(MdbCommandLine{}, cli);
   EXPECT_STREQ("Unknown argument: --singleton", error.c_str());
+}
+
+TEST(MdbCommandLine, RunConsumesTheRest) {
+  for (auto const& command :
+       {DynamicArray<std::string>{"my prog", "--weird", "", "--wait"},
+        DynamicArray<std::string>{"my_prog", "--connect", "1.2.3.4", "--wait", "3"},
+        DynamicArray<std::string>{
+            "buck2", "run", "@mode/opt", "//some:target", "--", "--scene", "foo"}}) {
+    for (auto const* spelling : {"--run", "run"}) {
+      DynamicArray<std::string> args{spelling};
+      args.append(command);
+      auto [cli, error] = ParseMdb(args);
+      EXPECT_TRUE(error.empty()) << error;
+      EXPECT_TRUE(cli.run);
+      EXPECT_FALSE(cli.wait);
+      EXPECT_TRUE(cli.address.empty());
+      EXPECT_TRUE(cli.runCwd.empty());
+      EXPECT_EQ(command, cli.runArgs);
+    }
+  }
+}
+
+TEST(MdbCommandLine, RunNeedsATarget) {
+  for (std::string const option : {"--run", "run"}) {
+    auto [cli, error] = ParseMdb({option});
+    EXPECT_EQ(MdbCommandLine{}, cli);
+    EXPECT_STREQ("--run needs a command to launch", error.c_str());
+  }
+}
+
+TEST(MdbCommandLine, BuckMustExecuteTarget) {
+  for (char const* option :
+       {"--emit-shell", "--command-args-file", "--command-args-file=command.txt"}) {
+    auto [cli, error] =
+        MdbCommandLine::Parse(DynamicArray<std::string>{"buck2", "run", option, "target"});
+    EXPECT_FALSE(error.empty());
+    auto [forwarded, forwardError] =
+        MdbCommandLine::Parse(DynamicArray<std::string>{"buck2", "run", "target", "--", option});
+    EXPECT_TRUE(forwardError.empty());
+    EXPECT_TRUE(forwarded.run);
+  }
 }

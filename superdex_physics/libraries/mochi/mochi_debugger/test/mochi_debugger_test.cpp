@@ -30,6 +30,9 @@ void MochiDebuggerTest::SetUp() {
 
   // Capture DebugClient logging.
   _client = std::make_unique<DebugClient>();
+  if (_server->HasStarted()) {
+    GTEST_SKIP() << "The host started a debug server during Context initialization.";
+  }
   _client->SetPrintFunction(
       [this](LogChannel channel, char const* message, char const* file, int line) {
         _clientLogs.Mutate([&](auto& list) {

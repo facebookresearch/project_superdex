@@ -33,6 +33,9 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/guarded.h>
+#include <mochi_debugger/lib/debug_client.h>
+#include <mochi_debugger/lib/executable_path.h>
+#include <mochi_debugger/lib/run_session.h>
 
 #include <barrier>
 #include <cerrno>
@@ -647,6 +650,87 @@ TEST(ChildProcess, OutputReaderStartupFailureSetsError) {
   options.outputCallback = FailSecondCopy{copies};
   EXPECT_EQ(nullptr, SpawnChildProcess(options, test::ExpectNotOK{}));
   EXPECT_EQ(2, copies);
+}
+
+TEST(RunSession, BuckBuildsWithTheRunConfigurationAndStopsOnFailure) {
+  DynamicArray<DynamicArray<std::string>> spawned;
+  int released = 0;
+  dbg::DebugClient client;
+  dbg::RunSession::Options options;
+  options.runArgs = {"/bin/buck2", "run", "@mode/opt", "--chdir", "dir", "//x:y", "--", "arg"};
+  options.labelPrefix = "test";
+  options.spawn = [&](ChildProcessOptions const& build, Error& error) {
+#if MOCHI_PLATFORM_WINDOWS
+    EXPECT_TRUE(build.preserveDescendantsOnExit);
+#endif
+    spawned.push_back(build.arguments);
+    return SpawnChildProcess(MakeRunOptions("exit", {"17"}), error);
+  };
+  options.release = [&](ChildProcess&) { ++released; };
+  dbg::RunSession session(client, std::move(options));
+  using State = dbg::RunSession::State;
+  ASSERT_TRUE(test::WaitUntil([&] { return session.Poll() != State::Building; }));
+  EXPECT_EQ(State::Failed, session.Poll());
+  EXPECT_NE(std::string::npos, session.GetError().find("Build failed with exit code 17"));
+  DynamicArray<DynamicArray<std::string>> const expected = {
+      {"--client-metadata", "id=mdb", "build", "--no-interactive-console", "@mode/opt", "//x:y"}};
+  EXPECT_EQ(expected, spawned);
+  EXPECT_EQ(1, released);
+}
+
+TEST(RunSession, CancellingDuringDiscoveryStopsOwnedTarget) {
+  test::ChildInput input;
+  ASSERT_TRUE(input.IsOpen());
+  Guarded<Output> output;
+  int64_t releasedPid = 0;
+  dbg::DebugClient client;
+  dbg::RunSession::Options options;
+  options.runArgs = {"./target"};
+  options.labelPrefix = "test";
+  options.spawn = [&](ChildProcessOptions const&, Error& error) {
+    auto helper = MakeRunOptions("hold");
+    helper.outputCallback = Capture(output);
+    return SpawnChildProcess(helper, error);
+  };
+  options.release = [&](ChildProcess& child) { releasedPid = child.GetProcessId(); };
+  std::optional<dbg::RunSession> session(std::in_place, client, std::move(options));
+  ASSERT_EQ(dbg::RunSession::State::Discovering, session->GetState()) << session->GetError();
+  int64_t pid = 0;
+  ASSERT_TRUE(WaitForPid(output, pid));
+  ASSERT_FALSE(session->WaitForExit(0).has_value());
+#if MOCHI_PLATFORM_WINDOWS
+  HANDLE const process = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+  ASSERT_NE(nullptr, process);
+  MOCHI_DEFER(CloseHandle(process));
+#endif
+
+  // Cancel before the first Poll sends a UDP probe. The input pipe stays open throughout.
+  session.reset();
+  EXPECT_EQ(pid, releasedPid);
+#if MOCHI_PLATFORM_WINDOWS
+  EXPECT_EQ(WAIT_OBJECT_0, WaitForSingleObject(process, 0));
+#else
+  auto const result = waitpid(static_cast<pid_t>(pid), nullptr, WNOHANG);
+  auto const savedErrno = errno;
+  EXPECT_EQ(-1, result);
+  EXPECT_EQ(ECHILD, savedErrno);
+#endif
+}
+
+TEST(RunSession, BuckCommandsMustRunTheTarget) {
+  EXPECT_FALSE(dbg::IsBuckExecutable("tools/buck.py"));
+  int spawned = 0;
+  dbg::DebugClient client;
+  dbg::RunSession::Options options;
+  options.runArgs = {"/bin/buck2", "build", "//x:y"};
+  options.spawn = [&](ChildProcessOptions const&, Error& error) {
+    ++spawned;
+    return SpawnChildProcess(MakeRunOptions("exit", {"0"}), error);
+  };
+  dbg::RunSession session(client, std::move(options));
+  EXPECT_EQ(dbg::RunSession::State::Failed, session.GetState());
+  EXPECT_TRUE(session.GetError().starts_with("Only buck run")) << session.GetError();
+  EXPECT_EQ(0, spawned);
 }
 
 #endif // Desktop child-process tests

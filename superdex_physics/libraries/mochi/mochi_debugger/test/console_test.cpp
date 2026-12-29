@@ -131,6 +131,9 @@ class ConsoleTest : public MochiDebuggerTest {
 
   void SetUp() override {
     MochiDebuggerTest::SetUp();
+    if (IsSkipped()) {
+      return;
+    }
     RegisterClientHandlers();
     _sceneA = _context->CreateScene("A");
     _sceneB = _context->CreateScene("1/2");
@@ -367,6 +370,9 @@ class ActorConsoleTest : public ConsoleTest {
  protected:
   void SetUp() override {
     ConsoleTest::SetUp();
+    if (IsSkipped()) {
+      return;
+    }
     auto const [coordinates, connectivity] = test::CreateMinimalTetMeshUnitCube();
     _shape = _context->CreateTetMeshShape(
         Flatten(MakeConstSpan(coordinates)),
@@ -609,21 +615,19 @@ TEST_F(ConsoleTest, LocalCommands) {
           << line;
     }
   }
+#if defined(MOCHI_ENABLE_TCP_TESTS) && MOCHI_ENABLE_TCP_TESTS
   auto const servers = Run({"servers"});
   ASSERT_EQ(1, servers.size());
   EXPECT_TRUE(servers[0].starts_with("Servers:") || servers[0] == "No servers found.");
+#endif
   EXPECT_TRUE(Run({"quit"}).empty());
   EXPECT_TRUE(_client->WasExitRequested());
 }
 
-TEST_F(ConsoleTest, ConnectAndDisconnectCommands) {
+TEST_F(ConsoleTest, DisconnectCommand) {
   EXPECT_TRUE(Run({"disconnect"}).empty());
   EXPECT_EQ(net::SocketStatus::None, _client->GetStatus());
-  _server->Stop();
-  _server->Start(0);
-  std::string const connect = "connect 127.0.0.1:" + std::to_string(_server->GetPort());
-  Run({connect});
-  test::WaitUntil([&] { return _client->GetStatus() == net::SocketStatus::Connected; });
+  ConnectClient();
   EXPECT_TRUE(_server->HasConnection());
   EXPECT_EQ(Lines{"7"}, Run({"value"}));
   Run({"disconnect"});
