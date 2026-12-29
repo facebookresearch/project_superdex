@@ -318,7 +318,16 @@ TEST(EcsRegistry, LookupsMatchEntt) {
   ecs::Clear<CCompA>(reg);
   expectMatch({}, 0);
   EXPECT_EQ(0, reg.GetTable<CCompA>().GetPageListCapacity());
+
+  // A component that comes and goes keeps the list of pages. It's only trimmed after losing as many
+  // pages as it's long, 4.
+  reg.emplace<CCompA>(entities[4]);
+  reg.erase<CCompA>(entities[4]);
+  EXPECT_LE(4, reg.GetTable<CCompA>().GetPageListCapacity());
   reg.remove<TagA>(entities.begin() + 1, entities.end()); // Only the first page is left
+  EXPECT_LE(4, reg.GetTable<TagA>().GetPageListCapacity());
+  reg.emplace<TagA>(entities[1]);
+  reg.erase<TagA>(entities[1]);
   EXPECT_EQ(1, reg.GetTable<TagA>().GetPageListCapacity());
 
   // Verbose builds detect a component that was added without updating the table.

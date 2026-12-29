@@ -103,8 +103,9 @@ namespace mochi::ecs {
  * @brief Addresses of a registry's components of a type, by entity. Entities must be valid.
  *
  * They are in pages of entities, which only exist while some entity in them has the component. The
- * list of pages reaches up to the highest index with the component. EnTT reuses the indices of
- * destroyed entities, so its length is bounded by the most entities that existed at the same time.
+ * list of pages reaches up to the highest index that had the component since it was last trimmed.
+ * EnTT reuses the indices of destroyed entities, so its length is bounded by the most entities that
+ * existed at the same time.
  *
  * As with EnTT's storages, while a thread adds or removes components of a type, no other thread may
  * look up components of that type in the same registry.
@@ -223,6 +224,13 @@ class ComponentTable {
 
   MOCHI_NO_INLINE void RemovePage(size_t pageIndex) {
     _pages[pageIndex].reset();
+
+    // Trimming the list and growing it again takes time proportional to its length. So it's only
+    // trimmed after losing that many pages, in case the component comes back.
+    if (++_numRemovedPages < _pages.size()) {
+      return;
+    }
+    _numRemovedPages = 0;
     while (!_pages.empty() && _pages.back() == nullptr) {
       _pages.pop_back();
     }
@@ -237,6 +245,7 @@ class ComponentTable {
   entt::basic_registry<Entity> const* _registry = nullptr;
 #endif
   DynamicArray<std::unique_ptr<Page>> _pages;
+  size_t _numRemovedPages = 0; // Since the list was last trimmed
 };
 
 namespace details {
