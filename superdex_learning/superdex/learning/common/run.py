@@ -515,6 +515,16 @@ class PendingUpdates(Protocol):
 
 
 @runtime_checkable
+class SupportsOverlapUpdate(Protocol):
+    """An algorithm that can run ``learn`` while the Collector gathers the next window
+    (``--overlap_update``)."""
+
+    def check_overlap_update(self) -> None:
+        """Raises ``ValueError`` when this algorithm cannot overlap updates with collection."""
+        ...
+
+
+@runtime_checkable
 class PreparesWindow(Protocol):
     """Prepare this iteration before the collector receives its policy."""
 
@@ -662,6 +672,12 @@ class CheckpointIoHook(Protocol):
         ...
 
 
+def _check_overlap_update(algorithm: Algorithm) -> None:
+    if not isinstance(algorithm, SupportsOverlapUpdate):
+        raise ValueError(f"{type(algorithm).__name__} does not support overlap_update")
+    algorithm.check_overlap_update()
+
+
 class Runner:
     checkpoint_hook: CheckpointIoHook | None = None
     """Brackets the run's checkpoint saves and its resume (the trainer sets it)."""
@@ -729,6 +745,8 @@ class Runner:
         evaluate, save) without progress that long dumps the stacks, once, and the run goes on
         (see common/hang.py); 0 for never. `close_timeout_s`: how long a `CloseableAlgorithm`
         gets to close when a run ends (see `close`)."""
+        if overlap_update:
+            _check_overlap_update(algorithm)
         self.task, self.cfg, self.collector = task, cfg, collector
         if eval_envs is None:
             eval_envs = min(cfg.eval_envs, cfg.eval_episodes)
@@ -743,7 +761,7 @@ class Runner:
         self.rollout_view = view
         self.algorithm, self.num_envs, self.out = algorithm, num_envs, out_dir
         self.rank, self.world_size, self.budget = rank, world_size, budget
-        self.overlap_update = overlap_update
+        self._overlap_update = overlap_update
         self.event_timeout_s = event_timeout_s
         self.hang_dump_s = hang_dump_s
         # Under a budget a fast rank may take up to twice its share, and streams advance level
@@ -787,6 +805,17 @@ class Runner:
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
         self._logged: list[Future[None]] = []
         """The logging thread's work not yet waited for, in the order it runs."""
+
+    @property
+    def overlap_update(self) -> bool:
+        """Whether each update runs while the next window is collected."""
+        return self._overlap_update
+
+    @overlap_update.setter
+    def overlap_update(self, enabled: bool) -> None:
+        if enabled:
+            _check_overlap_update(self.algorithm)
+        self._overlap_update = enabled
 
     @property
     def _background(self) -> ThreadPoolExecutor:
@@ -1635,6 +1664,8 @@ class Runner:
             raise RuntimeError(
                 "the runner has closed its algorithm: it cannot run again"
             )
+        if self.overlap_update:
+            _check_overlap_update(self.algorithm)
         early = False
         self.preempted, self.stop_reason = False, StopReason.NONE
         self.stop_requested = False

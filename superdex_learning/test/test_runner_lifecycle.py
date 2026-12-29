@@ -27,6 +27,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
+import numpy as np
 import superdex.lab as sdl
 import torch
 import torch.distributed as dist
@@ -39,8 +40,10 @@ from superdex.learning.common.run import (
     RunConfig,
     Runner,
     StopReason,
+    SupportsOverlapUpdate,
     write_zero_policy,
 )
+from superdex.learning.ppo.ppo import default_config, Ppo
 
 from .test_evaluation import run_two_ranks
 from .test_trainer import asset, LAB
@@ -55,6 +58,9 @@ class LifecycleAlgorithm:
         self.events: list[tuple[str, int]] = []
         self.policy_follows: list[tuple[str, int]] = []
         self.snapshot_error: Exception | None = None
+
+    def check_overlap_update(self) -> None:
+        pass
 
     def begin_iteration(self, iteration: int) -> None:
         self.iteration = iteration
@@ -446,3 +452,123 @@ class TwoRankAgreementTest(unittest.TestCase):
             self.assertEqual(out[rank][:2], (True, StopReason.PREEMPTED.name))
             learned = [e for e in out[rank][2] if e[0] == "learn"]
             self.assertEqual(learned, [("learn", 0)])
+
+
+class SupportsOverlapUpdateTest(unittest.TestCase):
+    def test_runner_enforces_supports_overlap_update_and_real_ppo_opts_in(self) -> None:
+        class PlainAlg:
+            def policy(self, path: str, explore: bool) -> Policy:
+                return Policy(path)
+
+            def learn(self, w: Window) -> dict[str, float]:
+                return {}
+
+            def state_dict(self) -> dict[str, Any]:
+                return {}
+
+            def load_state_dict(self, state: dict[str, Any]) -> None:
+                pass
+
+        class RefusingAlg(PlainAlg):
+            def check_overlap_update(self) -> None:
+                raise ValueError("refused overlap")
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spy = mock.MagicMock(wraps=collector)
+            plain = PlainAlg()
+            self.assertNotIsInstance(plain, SupportsOverlapUpdate)
+            with self.assertRaisesRegex(ValueError, "does not support overlap_update"):
+                Runner(
+                    "t",
+                    RunConfig(),
+                    spy,
+                    plain,
+                    2,
+                    2,
+                    d,
+                    overlap_update=True,
+                    eval_envs=2,
+                )
+            spy.set_eval_envs.assert_not_called()
+            spy.open_stream.assert_not_called()
+
+            refusing = RefusingAlg()
+            self.assertIsInstance(refusing, SupportsOverlapUpdate)
+            with self.assertRaisesRegex(ValueError, "refused overlap"):
+                Runner(
+                    "t",
+                    RunConfig(),
+                    spy,
+                    refusing,
+                    2,
+                    2,
+                    d,
+                    overlap_update=True,
+                    eval_envs=2,
+                )
+            spy.set_eval_envs.assert_not_called()
+
+            spec = EnvSpec.of(collector)
+            cfg = default_config()
+            cfg["num_steps_per_env"] = 4
+            cfg["actor"]["hidden_dims"] = [16]
+            cfg["critic"]["hidden_dims"] = [16]
+            ppo = Ppo(spec, cfg, np.ones(spec.action_dim), num_envs=2)
+            self.assertIsInstance(ppo, SupportsOverlapUpdate)
+            runner = Runner(
+                "t", RunConfig(), collector, ppo, 2, 4, d, overlap_update=True
+            )
+            self.assertTrue(runner.overlap_update)
+
+    def test_run_checks_an_algorithm_replaced_under_overlap(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            runner = Runner(
+                "t",
+                RunConfig(),
+                collector,
+                LifecycleAlgorithm(spec),
+                2,
+                2,
+                d,
+                overlap_update=True,
+            )
+            replaced = LifecycleAlgorithm(spec)
+            runner.algorithm = replaced
+            with (
+                mock.patch.object(
+                    replaced,
+                    "check_overlap_update",
+                    side_effect=ValueError("refused overlap"),
+                ),
+                self.assertRaisesRegex(ValueError, "refused overlap"),
+            ):
+                runner.run(range(2), 10)
+            self.assertEqual(replaced.events, [])
+            self.assertFalse(runner.stream_open)
+
+    def test_enabling_overlap_after_construction_is_checked_too(self) -> None:
+        class RefusingAlgorithm(LifecycleAlgorithm):
+            def check_overlap_update(self) -> None:
+                raise ValueError("refused overlap")
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            runner = Runner(
+                "t", RunConfig(), collector, RefusingAlgorithm(spec), 2, 2, d
+            )
+            with self.assertRaisesRegex(ValueError, "refused overlap"):
+                runner.overlap_update = True
+            self.assertFalse(runner.overlap_update)
+            runner.algorithm = LifecycleAlgorithm(spec)
+            runner.overlap_update = True
+            self.assertTrue(runner.overlap_update)

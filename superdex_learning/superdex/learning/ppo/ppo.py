@@ -257,6 +257,9 @@ class Ppo:
         if self.std_schedule:
             self.std_schedule.attach(alg.actor.distribution)
 
+    def check_overlap_update(self) -> None:
+        """Ppo copies each window before updating, so updates can overlap collection."""
+
     def begin_iteration(self, iteration: int) -> None:
         """Sets the scheduled std (see StdSchedule) for the iteration's window and update."""
         self.iteration = iteration
