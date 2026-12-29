@@ -30,7 +30,9 @@ import torch.distributed as dist
 from superdex.lab import SUCCESS
 from superdex.learning.common.evaluation import (
     canonical_eval_contexts,
+    check_evaluation_count,
     EVAL_FIRST,
+    EvalCounts,
     evaluation_shard,
     EvaluationRound,
     periodic_metrics,
@@ -204,12 +206,12 @@ class EvaluationStoreTest(unittest.TestCase):
         store = dist.HashStore()
         initial_keys = store.num_keys()
 
-        def evaluate(rank: int) -> list[tuple[int, int]]:
+        def evaluate(rank: int) -> list[EvalCounts]:
             with EvaluationRound(
                 rank, 2, setup_timeout_s=5.0, event_timeout_s=5.0
             ) as progress:
                 progress.plan((0, "lab"), 2, True)
-                result = progress.results((rank, 1), [1, 1])
+                result = progress.results(EvalCounts(rank, 1), [1, 1])
                 progress.commit()
                 return result
 
@@ -221,7 +223,8 @@ class EvaluationStoreTest(unittest.TestCase):
         ):
             for _ in range(3):
                 self.assertEqual(
-                    list(ranks.map(evaluate, range(2))), [[(0, 1), (1, 1)]] * 2
+                    list(ranks.map(evaluate, range(2))),
+                    [[EvalCounts(0, 1), EvalCounts(1, 1)]] * 2,
                 )
                 self.assertEqual(store.num_keys(), initial_keys + 2)
 
@@ -482,7 +485,12 @@ class EvaluationTest(unittest.TestCase):
     def test_metrics_weight_episodes_and_distinguish_option_contexts(self) -> None:
         a, b, c = (0, "a"), (1, "b"), (0, "variant")
         contexts = [a, b, a, c]
-        results = [(2, 2), (0, 3), (0, 1), (3, 3)]
+        results = [
+            EvalCounts(2, 2),
+            EvalCounts(0, 3),
+            EvalCounts(0, 1),
+            EvalCounts(3, 3),
+        ]
         self.assertEqual(evaluation_shard(contexts, 3, 3), (EVAL_FIRST, 3))
         low, high = wilson(5, 9)
         self.assertEqual(
@@ -500,13 +508,21 @@ class EvaluationTest(unittest.TestCase):
     def test_labs_whose_episodes_cannot_succeed_report_no_success_rate(self) -> None:
         a, b = (0, "a"), (1, "b")
         self.assertEqual(
-            periodic_metrics([a, b], [(0, 2), (0, 3)], ["reach", "walk"], ["", ""]),
+            periodic_metrics(
+                [a, b],
+                [EvalCounts(0, 2), EvalCounts(0, 3)],
+                ["reach", "walk"],
+                ["", ""],
+            ),
             {},
         )
         low, high = wilson(1, 2)
         self.assertEqual(
             periodic_metrics(
-                [a, b], [(1, 2), (0, 3)], ["lift", "walk"], ["metric", ""]
+                [a, b],
+                [EvalCounts(1, 2), EvalCounts(0, 3)],
+                ["lift", "walk"],
+                ["metric", ""],
             ),
             {
                 "eval/success_reset": 0.5,
@@ -563,7 +579,99 @@ class EvaluationTest(unittest.TestCase):
     ) -> None:
         runner, collector = self._single_rank_runner(["metric"])
         collector.eval_summary.side_effect = OverflowError("a mean is not finite")
-        with self.assertLogs("superdex.learning.common.run", "WARNING") as logs:
+        with self.assertLogs("superdex.learning.common.evaluation", "WARNING") as logs:
             metrics = runner.evaluate()
         self.assertEqual(metrics["eval/success_reset"], 0.25)
         self.assertIn("counts Success outcomes", logs.output[0])
+
+    def test_sharded_metric_lab_falls_back_to_outcomes_across_all_shards(
+        self,
+    ) -> None:
+        def run_rank(rank: int, directory: str) -> dict[str, float]:
+            runner = object.__new__(Runner)
+            runner.rank, runner.world_size = rank, 2
+            runner.out, runner.lab_index = directory, 0
+            runner.lab_names, runner.success_sources = ["lift"], ["metric"]
+            runner.cfg = RunConfig(eval_episodes=12, eval_shard=True)
+            runner.event_timeout_s = 2.0
+            runner.eval_setup_timeout_s = 6.0
+            runner.algorithm = mock.Mock()
+            runner.algorithm.policy.return_value = Policy("")
+            runner.collector = collector = mock.Mock(evaluation_context=["{}"])
+            collector.pop_event.return_value = {
+                "kind": "complete",
+                "status": "complete",
+                "episodes": 6,
+                "outcome_counts": {SUCCESS: 1 if rank == 0 else 2},
+            }
+            if rank == 0:
+                collector.eval_summary.return_value = (
+                    json.dumps(
+                        {
+                            "episodes": 6,
+                            "successRate": 5 / 6,
+                            "successSource": "metric:lift/ok",
+                        }
+                    ),
+                    [],
+                )
+            else:
+                collector.eval_summary.side_effect = OverflowError(
+                    "a mean is not finite"
+                )
+            return runner.evaluate()
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(
+                dist.distributed_c10d,
+                "_get_default_store",
+                return_value=dist.HashStore(),
+            ),
+            self.assertLogs("superdex.learning.common.evaluation", "WARNING") as logs,
+            ThreadPoolExecutor(max_workers=2) as ranks,
+        ):
+            results = list(ranks.map(lambda r: run_rank(r, directory), range(2)))
+        low, high = wilson(3, 12)
+        expected = {
+            "eval/success_reset": 0.25,
+            "eval/success_reset_low": low,
+            "eval/success_reset_high": high,
+        }
+        self.assertEqual(results, [expected, expected])
+        self.assertTrue(
+            any("lift" in line and "outcomes" in line for line in logs.output)
+        )
+
+    def test_periodic_metrics_falls_back_per_lab_and_ignores_idle_shards(
+        self,
+    ) -> None:
+        lift, place = (0, "lift"), (1, "place")
+        with self.assertLogs("superdex.learning.common.evaluation", "WARNING") as logs:
+            out = periodic_metrics(
+                [lift, lift, place, place],
+                [
+                    EvalCounts(1, 6, 5),
+                    EvalCounts(2, 6),
+                    EvalCounts(0, 4, 4),
+                    EvalCounts(0, 0),
+                ],
+                ["lift", "place"],
+                ["metric", "metric"],
+            )
+        low, high = wilson(7, 16)
+        self.assertEqual(
+            out,
+            {
+                "eval/success_reset": 7 / 16,
+                "eval/success_reset_low": low,
+                "eval/success_reset_high": high,
+                "eval/success_reset/lift": 0.25,
+                "eval/success_reset/place": 1.0,
+            },
+        )
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("lift", logs.output[0])
+        self.assertNotIn("place", logs.output[0])
+        with self.assertRaisesRegex(ValueError, "returned 5 successes in 4 episodes"):
+            check_evaluation_count(0, EvalCounts(1, 4, 5), 4)

@@ -22,6 +22,7 @@ import math
 import time
 from collections.abc import Mapping, Sequence
 from types import TracebackType
+from typing import NamedTuple
 
 import torch.distributed as dist
 from superdex.lab import SUCCESS
@@ -31,6 +32,12 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 
 EvalContext = tuple[int, str]
+
+
+class EvalCounts(NamedTuple):
+    outcomes: int
+    count: int
+    metric: int | None = None
 
 
 def canonical_eval_contexts(contexts: Sequence[EvalContext]) -> list[EvalContext]:
@@ -168,11 +175,11 @@ class EvaluationRound:
 
     def results(
         self,
-        local: tuple[int, int],
+        local: EvalCounts,
         expected_counts: Sequence[int],
         *,
         scores: Mapping[str, float] | None = None,
-    ) -> list[tuple[int, int]]:
+    ) -> list[EvalCounts]:
         self._check()
         check_evaluation_count(self._rank, local, expected_counts[self._rank])
         self._store.set(
@@ -180,12 +187,12 @@ class EvaluationRound:
         )
         self._store.set(self._states[self._rank], "done")
         self._wait_for_results()
-        results = []
+        results: list[EvalCounts] = []
         self.result_scores = []
         for rank, payload in enumerate(self._store.multi_get(self._results)):
-            successes, count, reported_scores = json.loads(payload)
+            outcomes, count, metric, reported_scores = json.loads(payload)
             self.result_scores.append(reported_scores)
-            result = (successes, count)
+            result = EvalCounts(outcomes, count, metric)
             check_evaluation_count(rank, result, expected_counts[rank])
             results.append(result)
         return results
@@ -217,13 +224,17 @@ class EvaluationRound:
         self._check(self._store.compare_set("decision", "", "ok"))
 
 
-def check_evaluation_count(rank: int, result: tuple[int, int], expected: int) -> None:
-    successes, count = result
-    if count != expected or not 0 <= successes <= count:
-        raise ValueError(
-            f"evaluation rank {rank} returned {successes} successes in {count} episodes "
-            f"(expected {expected} episodes)"
-        )
+def check_evaluation_count(rank: int, result: EvalCounts, expected: int) -> None:
+    if result.count != expected or not 0 <= result.outcomes <= result.count:
+        reported = result.outcomes
+    elif result.metric is not None and not 0 <= result.metric <= result.count:
+        reported = result.metric
+    else:
+        return
+    raise ValueError(
+        f"evaluation rank {rank} returned {reported} successes in {result.count} episodes "
+        f"(expected {expected} episodes)"
+    )
 
 
 def evaluation_shard(
@@ -241,19 +252,37 @@ def evaluation_shard(
 
 def periodic_metrics(
     contexts: Sequence[EvalContext],
-    results: Sequence[tuple[int, int]],
+    results: Sequence[EvalCounts],
     lab_names: Sequence[str],
     sources: Sequence[str] | None = None,
 ) -> dict[str, float]:
     """Pool integer episode counts, not rates, and report each distinct lab context. With
     `sources` (each lab's `lab_files.success_source`), only the labs whose episodes can succeed
-    count, and there is no report when none of them can (the rate would read 0 for any policy)."""
-    labs: dict[EvalContext, tuple[int, int]] = {}
-    for context, (successes, count) in zip(contexts, results, strict=True):
+    count, and there is no report when none of them can (the rate would read 0 for any policy).
+    If any active shard of a metric lab has no metric count, all shards of that lab use outcome
+    counts instead."""
+    grouped: dict[EvalContext, list[EvalCounts]] = {}
+    for context, result in zip(contexts, results, strict=True):
         if sources is not None and not sources[context[0]]:
             continue
-        s, n = labs.get(context, (0, 0))
-        labs[context] = (s + successes, n + count)
+        grouped.setdefault(context, []).append(result)
+    labs: dict[EvalContext, tuple[int, int]] = {}
+    for context, shard_results in grouped.items():
+        active = [r for r in shard_results if r.count > 0]
+        n = sum(r.count for r in active)
+        if sources is not None and sources[context[0]] == "metric":
+            if all(r.metric is not None for r in active):
+                labs[context] = (
+                    sum(r.metric for r in active if r.metric is not None),
+                    n,
+                )
+                continue
+            logger.warning(
+                "lab %s evaluation counts Success outcomes across all shards: "
+                "a shard lacked a successMetric rate",
+                lab_names[context[0]],
+            )
+        labs[context] = (sum(r.outcomes for r in active), n)
     if sources is not None and not labs:
         return {}
     successes = sum(s for s, _ in labs.values())

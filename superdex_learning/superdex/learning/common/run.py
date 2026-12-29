@@ -84,6 +84,7 @@ from superdex.learning.common.evaluation import (
     EVAL_FIRST,
     EVAL_SETUP_TIMEOUT_S,
     EvalContext,
+    EvalCounts,
     evaluation_shard,
     EvaluationRound,
     periodic_metrics,
@@ -1262,7 +1263,11 @@ class Runner:
                 )[1]
                 for r in range(self.world_size)
             ]
-            local = self._evaluate_shard(first, count, progress) if count else (0, 0)
+            local = (
+                self._evaluate_shard(first, count, progress)
+                if count
+                else EvalCounts(0, 0)
+            )
             # Preserve the detailed scores for the legacy single-lab evaluation. In split mode
             # each rank has only a shard, not the complete score summary.
             scores = (
@@ -1283,7 +1288,7 @@ class Runner:
 
     def _evaluate_shard(
         self, first: int, count: int, progress: EvaluationRound | None = None
-    ) -> tuple[int, int]:
+    ) -> EvalCounts:
         if progress is not None:
             progress.check_setup()
         policy = self.algorithm.policy(
@@ -1314,29 +1319,30 @@ class Runner:
             raise RuntimeError(
                 f"evaluation completed {event['episodes']} of {count} episodes"
             )
-        successes = int(event["outcome_counts"][sdl.SUCCESS])
-        if self.success_sources and self.success_sources[self.lab_index] == "metric":
-            successes = self._metric_successes(count, successes)
-        return successes, count
+        outcomes = int(event["outcome_counts"][sdl.SUCCESS])
+        metric = (
+            self._metric_successes(count)
+            if self.success_sources and self.success_sources[self.lab_index] == "metric"
+            else None
+        )
+        return EvalCounts(outcomes, count, metric)
 
-    def _metric_successes(self, count: int, outcomes: int) -> int:
-        """The evaluation's successes by its lab's successMetric, as superdex_eval counts them:
-        the score summary's successRate over its `count` episodes. When the scorer gives no such
-        rate (a metric mean that is not finite, or pool labs with different rules), a warning and
-        the `outcomes` (Success outcomes) instead."""
+    def _metric_successes(self, count: int) -> int | None:
+        """Successes by the lab's successMetric over `count` episodes, or None when the scorer
+        gives no rate."""
         try:
             summary = json.loads(self.collector.eval_summary()[0])
         except (OverflowError, sdl.Error) as e:
-            logger.warning("evaluation success counts Success outcomes: %s", e)
-            return outcomes
+            logger.warning(
+                "rank %d: evaluation successMetric unavailable, returning None "
+                "for per-lab outcome fallback: %s",
+                self.rank,
+                e,
+            )
+            return None
         source = str(summary.get("successSource", ""))
         if summary.get("episodes") != count or not source.startswith("metric:"):
-            logger.warning(
-                "evaluation success counts Success outcomes: the scorer gives no "
-                "successMetric rate for these %d episodes",
-                count,
-            )
-            return outcomes
+            return None
         return round(float(summary["successRate"]) * count)
 
     def _eval_scores(self) -> dict[str, float]:
