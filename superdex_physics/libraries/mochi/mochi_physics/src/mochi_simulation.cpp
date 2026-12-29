@@ -38,8 +38,8 @@
 using namespace mochi;
 
 void mochi::GetIslandNewtonParams(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     NewtonSolverParams& outNewtonParams) {
   MOCHI_PROFILE_SCOPE();
   int const numDofs = ecs::Get<CIslandDofInfo const>(reg, island).dofsSize;
@@ -139,7 +139,7 @@ void mochi::SetDirichletBCs(
   }
 }
 
-void mochi::InvalidateActorStepHistory(entt::registry& reg, entt::entity actor) {
+void mochi::InvalidateActorStepHistory(ecs::Registry& reg, ecs::Entity actor) {
   // For multi-step integrators, clear previous step data.
   integration::ClearMultiStepIntegrationData(reg, actor);
 
@@ -159,7 +159,7 @@ void mochi::InvalidateActorStepHistory(entt::registry& reg, entt::entity actor) 
 }
 
 namespace mochi::simulation {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CActorConvergenceWeights>(reg);
   ecs::RegisterComponent<CActorDofInfo>(reg);
   ecs::RegisterComponent<CDirichletBC<real>>(reg);
@@ -178,7 +178,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagUseStress>(reg);
 
   // Tag only actors with BCs so empty components take no space in the snapshot.
-  capture::RegisterPreCaptureCallback(reg, [](entt::registry& registry) {
+  capture::RegisterPreCaptureCallback(reg, [](ecs::Registry& registry) {
     registry.clear<TagCapturedDofPositionsBC>();
     for (auto&& [e, bc] : registry.view<CDofPositionsBC const>().each()) {
       if (!bc.dofIndices.empty()) {

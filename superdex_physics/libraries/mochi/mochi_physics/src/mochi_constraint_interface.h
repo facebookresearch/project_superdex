@@ -39,6 +39,6 @@ using ConstraintInterfacePtr = std::unique_ptr<ConstraintInterface>;
 
 // Create an object that implements mochi::Constraint to satisfy the public interface.
 ConstraintInterfacePtr
-CreateConstraintInterface(entt::registry& reg, entt::entity e, SceneImpl* scene);
+CreateConstraintInterface(ecs::Registry& reg, ecs::Entity e, SceneImpl* scene);
 
 } // namespace mochi

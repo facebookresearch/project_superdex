@@ -145,7 +145,7 @@ class ScopedActorCreationRollback {
 } // namespace
 
 static void
-DestroyAllItemsInArticulatedActor(SceneImpl& scene, entt::registry& registry, entt::entity e) {
+DestroyAllItemsInArticulatedActor(SceneImpl& scene, ecs::Registry& registry, ecs::Entity e) {
   MOCHI_ASSERT(
       registry.valid(e) && ecs::Has<TagArticulatedActor>(registry, e),
       "Not a valid articulated actor.");
@@ -161,8 +161,8 @@ DestroyAllItemsInArticulatedActor(SceneImpl& scene, entt::registry& registry, en
   }
 
   auto& groupMembers = ecs::Get<CGroupMembers>(registry, e);
-  std::vector<entt::entity> memberActorsCopy = groupMembers.actors;
-  std::vector<entt::entity> memberConstraintsCopy = groupMembers.constraints;
+  std::vector<ecs::Entity> memberActorsCopy = groupMembers.actors;
+  std::vector<ecs::Entity> memberConstraintsCopy = groupMembers.constraints;
 
   // Destroy constraints in the articulation.
   for (auto const& constraint : memberConstraintsCopy) {
@@ -182,14 +182,14 @@ DestroyAllItemsInArticulatedActor(SceneImpl& scene, entt::registry& registry, en
   }
 }
 
-static void DestroyActorEntity(SceneImpl& scene, entt::registry& registry, entt::entity e) {
+static void DestroyActorEntity(SceneImpl& scene, ecs::Registry& registry, ecs::Entity e) {
   // Wake any islands affected by this actor.
   sleep::WakeUp(registry, e);
 
   // If this actor was affected by constraint, then destroy those constraints.
   if (auto* constraintMemberInfo = ecs::TryGet<CConstraintMemberInfo>(registry, e)) {
     auto constraintsCopy = constraintMemberInfo->constraints;
-    for (entt::entity c : constraintsCopy) {
+    for (ecs::Entity c : constraintsCopy) {
       ecs::Get<CConstraintInfo>(registry, c).isActorOwned = false;
       scene.DestroyConstraint(GetConstraintHandle(c, scene.GetHandle()));
     }
@@ -225,7 +225,7 @@ template <typename EnumT>
 
 // Captured states never contain ROM state, so restoring one into a scene with ROM actors would
 // silently mix full-order state into them.
-static void CheckStateCaptureAndRestoreSupported(entt::registry const& reg, Error& error) {
+static void CheckStateCaptureAndRestoreSupported(ecs::Registry const& reg, Error& error) {
   MOCHI_ERROR_IF(
       !ecs::FindPool<TagRomActor>(reg).empty() ||
           !ecs::FindPool<CRomFomSwitchingParams>(reg).empty(),
@@ -266,7 +266,7 @@ static void CheckStateCaptureAndRestoreSupported(entt::registry const& reg, Erro
 }
 
 static void CollectActorContactHandles(
-    entt::registry const& registry,
+    ecs::Registry const& registry,
     Scene const& scene,
     ActorHandle handle,
     IncludeNestedActors includeNestedActors,
@@ -292,7 +292,7 @@ static void CollectActorContactHandles(
 
 // Helper function to compute the aggregate solver stats for a step.
 static void ComputeAggregateSolverSceneStats(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SolverStats& outStats,
     DebugStats& outDebugStats) {
   // Aggregate solver statistics across all awake islands in the scene. We compute:
@@ -332,7 +332,7 @@ static void ComputeAggregateSolverSceneStats(
 
 // Helper function to compute the aggregate backprop solver stats for a step.
 static void ComputeAggregateBackPropSolverSceneStats(
-    entt::registry& reg,
+    ecs::Registry& reg,
     diffsim::BackPropagationSceneStats& outStats) {
   double sqrResNorm = 0.0;
   outStats.maxOuterIters = 0;
@@ -381,7 +381,7 @@ struct CConstraintInterface {
   ConstraintInterfacePtr ptr;
 };
 
-// Detect premature destruction of the entity with entt::entity value zero.
+// Detect premature destruction of the entity with ecs::Entity value zero.
 using ZeroEntityWatchdogPtr = std::unique_ptr<ZeroEntityWatchdog>;
 } // namespace
 
@@ -407,8 +407,8 @@ SceneImpl::SceneImpl(ContextImpl* context, std::string_view name, uint64_t uniqu
   // The first entity created by the EnTT registry will have an identifier value of zero, but the
   // Mochi public API handle's assume that zero will always be an invalid value. We can make that
   // assumption true by claiming ID zero now, and never releasing it.
-  entt::entity zeroEntity = _registry.create();
-  MOCHI_ASSERT((int)zeroEntity == 0, "Expected the first call to registry::create to return zero");
+  ecs::Entity zeroEntity = _registry.create();
+  MOCHI_ASSERT((int)zeroEntity == 0, "Expected the registry's first entity to have ID zero");
 
   // Detect premature destruction of zeroEntity
   _registry.emplace<ZeroEntityWatchdogPtr>(zeroEntity, std::make_unique<ZeroEntityWatchdog>());
@@ -445,7 +445,7 @@ SceneImpl::~SceneImpl() {
   _registry.clear<CSdfColliderPending>();
 
   // Indicate that it is now OK to destroy the entity with ID zero
-  ecs::Get<ZeroEntityWatchdogPtr>(_registry, (entt::entity)0)->isShuttingDown = true;
+  ecs::Get<ZeroEntityWatchdogPtr>(_registry, (ecs::Entity)0)->isShuttingDown = true;
 
   // Destroy all remaining entities and components
   _registry.clear();
@@ -769,7 +769,7 @@ void SceneImpl::Step(double timeStepSec) {
       // quasistatic step.
       auto& sceneTime = _registry.ctx<CSceneTime>();
       if (IsFinite(timeStepSec) && !IsFinite(sceneTime.DeltaTime())) {
-        for (entt::entity const e : _registry.view<CTimeIntegratorState const>()) {
+        for (ecs::Entity const e : _registry.view<CTimeIntegratorState const>()) {
           integration::ClearMultiStepIntegrationData(_registry, e);
         }
       }
@@ -859,8 +859,8 @@ void SceneImpl::Step(double timeStepSec) {
   }
 
 #if MOCHI_DEBUG
-  // Log a warning if any ECS component types have been used with the entt::registry, which were not
-  // registered up front via ecs::RegistryComponent.
+  // Log a warning if any ECS component types have been used with the ecs::Registry, which were not
+  // registered up front via ecs::RegisterComponent.
   ecs::DetectUnregisteredComponents(_registry);
 #endif // MOCHI_DEBUG
 
@@ -939,11 +939,11 @@ void SceneImpl::UpdateQueries(Error& error) {
   }
   ecs::ParallelInvokeForEachGlobal<ecs::policy::AllowFullRegistryAccess>(
       "AssembleIsland",
-      +[](entt::registry& reg,
-          entt::entity island,
+      +[](ecs::Registry& reg,
+          ecs::Entity island,
           CIslandDescendants const& descendants,
           CIslandDofInfo const& dofInfo) {
-        bool const diverged = std::ranges::any_of(descendants.actors, [&reg](entt::entity e) {
+        bool const diverged = std::ranges::any_of(descendants.actors, [&reg](ecs::Entity e) {
           auto const* convergence = ecs::TryGet<CConvergenceStatus const>(reg, e);
           return convergence && convergence->stepStatus == ConvergenceStatus::Diverged;
         });
@@ -1212,7 +1212,7 @@ void SceneImpl::StopRecording() {
 }
 
 static void EnableLayerContactImpl(
-    entt::registry& reg,
+    ecs::Registry& reg,
     std::string_view layerA,
     std::string_view layerB,
     bool enable,
@@ -1337,8 +1337,8 @@ void SceneImpl::SetContactPairParamsOverride(
   ValidateContactPairParamsOverride(paramsOverride, error);
   MOCHI_ERROR_RETURN(error);
 
-  entt::entity const entityA = GetEntity(_registry, actorA, error);
-  entt::entity const entityB = GetEntity(_registry, actorB, error);
+  ecs::Entity const entityA = GetEntity(_registry, actorA, error);
+  ecs::Entity const entityB = GetEntity(_registry, actorB, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF_NOT(
       ecs::Has<CContactParams>(_registry, entityA) && ecs::Has<CContactParams>(_registry, entityB),
@@ -1362,8 +1362,8 @@ void SceneImpl::ClearContactPairParamsOverride(
     ActorHandle actorB,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  entt::entity const entityA = GetEntity(_registry, actorA, error);
-  entt::entity const entityB = GetEntity(_registry, actorB, error);
+  ecs::Entity const entityA = GetEntity(_registry, actorA, error);
+  ecs::Entity const entityB = GetEntity(_registry, actorB, error);
   MOCHI_ERROR_RETURN(error);
 
   auto& table = _registry.ctx<CContactPairParamsOverrideTable>();
@@ -1379,8 +1379,8 @@ void SceneImpl::ClearContactPairParamsOverride(
 bool SceneImpl::HasContactPairParamsOverride(ActorHandle actorA, ActorHandle actorB, Error& error)
     const {
   MOCHI_ERROR_RETURN(error, false);
-  entt::entity const entityA = GetEntity(_registry, actorA, error);
-  entt::entity const entityB = GetEntity(_registry, actorB, error);
+  ecs::Entity const entityA = GetEntity(_registry, actorA, error);
+  ecs::Entity const entityB = GetEntity(_registry, actorB, error);
   MOCHI_ERROR_RETURN(error, false);
   return _registry.ctx<CContactPairParamsOverrideTable const>().Find(entityA, entityB) != nullptr;
 }
@@ -1390,8 +1390,8 @@ ContactPairParamsOverride SceneImpl::GetContactPairParamsOverride(
     ActorHandle actorB,
     Error& error) const {
   MOCHI_ERROR_RETURN(error, {});
-  entt::entity const entityA = GetEntity(_registry, actorA, error);
-  entt::entity const entityB = GetEntity(_registry, actorB, error);
+  ecs::Entity const entityA = GetEntity(_registry, actorA, error);
+  ecs::Entity const entityB = GetEntity(_registry, actorB, error);
   MOCHI_ERROR_RETURN(error, {});
 
   auto const* paramsOverride =
@@ -1430,13 +1430,13 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
       noProducerStep ? 0_r : static_cast<real>(_registry.ctx<CSceneTime const>().DeltaTime());
   if (dtPrevious > 0_r && dtPrevious != dtCurrent) {
     _registry.view<CRigidVel<TimeStep::Current> const>().each(
-        [&](entt::entity actor, auto const& velocity) {
+        [&](ecs::Entity actor, auto const& velocity) {
           if (!velocity.value.IsVSymDirty()) {
             _registry.emplace<CVelocityConstructionStep>(actor, dtPrevious);
           }
         });
     _registry.view<CArticulatedJointVels<TimeStep::Current> const>().each(
-        [&](entt::entity actor, auto const& velocities) {
+        [&](ecs::Entity actor, auto const& velocities) {
           if (std::ranges::none_of(
                   velocities.value, [](auto const& velocity) { return velocity.IsVSymDirty(); })) {
             _registry.emplace<CVelocityConstructionStep>(actor, dtPrevious);
@@ -1461,7 +1461,7 @@ bool SceneImpl::IsContactEnabled(ActorHandle colliding, ActorHandle collider, Er
   MOCHI_ERROR_RETURN(error, false);
 
   // Actors without contact layer (e.g. links without a shape) are in the empty layer
-  auto getLayer = [&](entt::entity e) {
+  auto getLayer = [&](ecs::Entity e) {
     auto const* layer = ecs::TryGet<CContactLayer const>(_registry, e);
     return layer ? layer->id : ContactLayerId::None;
   };
@@ -1578,7 +1578,7 @@ static void ValidateDifferentiableScene(SceneImpl const& scene, Error& error) {
 
 // Warns once about settings that reduce gradient accuracy. PrepareBackPropagate calls it, after
 // MakeSceneDifferentiable has applied the improved convergence settings.
-static void WarnIfNotDifferentiabilitySettings(entt::registry const& reg) {
+static void WarnIfNotDifferentiabilitySettings(ecs::Registry const& reg) {
   if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
     MOCHI_LOG_WARNING_ONCE(
         "\nGradients are unreliable in single precision. Use a double-precision build "
@@ -1590,7 +1590,7 @@ static void WarnIfNotDifferentiabilitySettings(entt::registry const& reg) {
         "LineSearchType::WolfeStrong.");
   }
   auto const contactParams = ecs::GetView<CContactParams const>(reg);
-  if (std::ranges::any_of(contactParams, [&](entt::entity e) {
+  if (std::ranges::any_of(contactParams, [&](ecs::Entity e) {
         return !contactParams.get<CContactParams const>(e).frictionWithColliderNormal;
       })) {
     MOCHI_LOG_WARNING_ONCE("\nExpected ContactParams.frictionWithColliderNormal = true.");
@@ -1708,7 +1708,7 @@ void SceneImpl::BackPropagate(Error& error) {
   // Also add the contact-force adjoints wrt the current state.
   real const dtCurrent = _registry.ctx<CBackPropagationStep const>().dtCurrent;
   real const invDtCurrent = 1_r / dtCurrent;
-  for (entt::entity e : actors) {
+  for (ecs::Entity e : actors) {
     auto& derivedStepGrad = ecs::Get<CDiffDerivedVelGrad>(_registry, e).value;
     derivedStepGrad *= invDtCurrent;
     AsView(ecs::Get<CDiffContainerDerivedState>(_registry, e)) = derivedStepGrad;
@@ -1742,7 +1742,7 @@ void SceneImpl::BackPropagate(Error& error) {
   // λq_{k-1} = z * ∂r_k/∂q_{k-1} + λΔx_k * ∂Δx_k/∂x_{k-1} * ∂x_{k-1}/∂q_{k-1}
   // The operation λΔx_k * ∂Δx_k/∂x_{k-1} * ∂x_{k-1}/∂q_{k-1} requires 3 steps:
   // 1. Shift λΔx_k ⇐ λΔx_k * ∂Δx_k/∂x_{k-1}
-  for (entt::entity e : actors) {
+  for (ecs::Entity e : actors) {
     // Swap: container gets the accumulated adjoint (for shift), accumulated gets the solve result.
     ColumnVector<real>& derivedStateContainer = ecs::Get<CDiffContainerDerivedState>(_registry, e);
     std::swap(derivedStateContainer, ecs::Get<CDiffDerivedVelGrad>(_registry, e).value);
@@ -1771,7 +1771,7 @@ void SceneImpl::BackPropagate(Error& error) {
 
   // 3. Project and add λq_{k-1} += λΔx_k * ∂x_{k-1}/∂q_{k-1}
   // Also add the contact-force adjoints wrt the previous state.
-  for (entt::entity e : actors) {
+  for (ecs::Entity e : actors) {
     ecs::TryInvokeOnEntity(rigid::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
@@ -1818,7 +1818,7 @@ Actor* SceneImpl::CreateRigidActorImpl(
   MOCHI_ERROR_RETURN(error, {});
 
   // Create an ECS entity
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
   ActorHandle newHandle = GetActorHandle(e, GetHandle());
 
   // Create an implementation of mochi::Actor to satisfy the public interface
@@ -1894,7 +1894,7 @@ Actor* SceneImpl::CreateSoftActorImpl(
   ScopedSchedulerBinding schedulerBinding(this);
 
   // Create an ECS entity
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
   ActorHandle newHandle = GetActorHandle(e, GetHandle());
 
   // Initialize it as a soft actor
@@ -1935,7 +1935,7 @@ Actor* SceneImpl::CreateShellActorImpl(
   ScopedSchedulerBinding schedulerBinding(this);
 
   // Create an ECS entity
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
   ActorHandle newHandle = GetActorHandle(e, GetHandle());
 
   InitShellActor(_registry, e, params, shapePtr, error);
@@ -1962,7 +1962,7 @@ Actor* SceneImpl::CreateRodActorImpl(
   MOCHI_ERROR_RETURN(error, {})
   ScopedSchedulerBinding schedulerBinding(this);
 
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
   SceneHandle sceneHandle = GetHandle();
   ActorHandle newHandle = GetActorHandle(e, sceneHandle);
 
@@ -2007,7 +2007,7 @@ Actor* mochi::experimental::CreateSoftActor(
 
 // Store skin params that are consumed during InitSkinMesh and cannot be recovered afterward.
 static void StoreSkinDataForExport(
-    entt::registry& reg,
+    ecs::Registry& reg,
     Actor const* actor,
     std::optional<ArticulatedSkinParams> const& params) {
   if (!params) {
@@ -2265,7 +2265,7 @@ static std::vector<bool> IdentifyStaticLinks(ArticulatedBodyShape const* shape) 
 // Disable contact between the actors of a new articulated actor whose contact is disabled by
 // default (see articulated::compound::CollectDefaultNoContactPairs). The table is written directly:
 // the new actor's island is awake, and tagging its static links already woke their surroundings.
-static void DisableDefaultContacts(entt::registry& reg, ActorHandle actor) {
+static void DisableDefaultContacts(ecs::Registry& reg, ActorHandle actor) {
   auto const pairs = articulated::compound::CollectDefaultNoContactPairs(
       reg, GetEntity(reg, actor, ErrorAssert{}));
   auto& table = reg.ctx<CContactFilterTable>();
@@ -2359,7 +2359,7 @@ void SceneImpl::CreateArticulatedLinkActorsImpl(
 }
 
 void SceneImpl::CreateArticulatedActorJointLimitsImpl(
-    entt::entity e,
+    ecs::Entity e,
     ArticulatedActorParams const& params,
     std::shared_ptr<ArticulatedBodyShape const> shape,
     Error& error) {
@@ -2469,7 +2469,7 @@ void SceneImpl::CreateArticulatedActorJointLimitsImpl(
 void SceneImpl::CreateArticulatedActorCycleJointsImpl(
     ArticulatedActorParams const& params,
     std::shared_ptr<ArticulatedBodyShape const> shape,
-    entt::entity articulatedActorEntity,
+    ecs::Entity articulatedActorEntity,
     Span<ActorHandle const> links,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -2552,7 +2552,7 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
   ScopedSchedulerBinding schedulerBinding(this);
 
   // Create an ECS entity
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
 
   // Create an implementation of mochi::Actor to satisfy the public interface
   _registry.emplace<CActorInterface>(e, CreateActorInterface(_registry, e, this));
@@ -3065,7 +3065,7 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
 
   // Store the links, which define default contacts and are exported
   for (int i = 0; i < numSoftActors; ++i) {
-    entt::entity const softEntity = GetEntity(_registry, softActors[i], ErrorAssert{});
+    ecs::Entity const softEntity = GetEntity(_registry, softActors[i], ErrorAssert{});
     if (softLinks[i] != kSentinelIndex) {
       _registry.emplace<CNestedSoftLink>(softEntity, softLinks[i]);
     } else {
@@ -3099,7 +3099,7 @@ void SceneImpl::DestroyActor(ActorHandle actorHandle) {
     return;
   }
 
-  entt::entity e = GetEntityUnchecked(actorHandle);
+  ecs::Entity e = GetEntityUnchecked(actorHandle);
   if (!_registry.valid(e)) {
     // Nothing to destroy, not a valid entity anymore.
     return;
@@ -3139,7 +3139,7 @@ Actor* SceneImpl::GetActor(ActorHandle actor) {
         "Ignoring attempt to get an actor using an ActorHandle from a different scene.");
     return nullptr;
   }
-  entt::entity e = GetEntityUnchecked(actor); // We'll check it ourselves
+  ecs::Entity e = GetEntityUnchecked(actor); // We'll check it ourselves
   if (_registry.valid(e)) {
     auto* api = ecs::TryGet<CActorInterface>(_registry, e);
     if (api) {
@@ -3154,12 +3154,12 @@ Actor const* SceneImpl::GetActor(ActorHandle actor) const {
 }
 
 Constraint* SceneImpl::CreateConstraintImpl(
-    std::function<void(entt::registry&, entt::entity, Error&)> const& init,
+    std::function<void(ecs::Registry&, ecs::Entity, Error&)> const& init,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
   // Create an ECS entity
-  entt::entity e = _registry.create();
+  ecs::Entity e = _registry.create();
   ConstraintHandle newHandle = GetConstraintHandle(e, GetHandle());
 
   // Create an implementation of mochi::Constraint to satisfy the public interface
@@ -3172,7 +3172,7 @@ Constraint* SceneImpl::CreateConstraintImpl(
   // Upate CConstraintMemberInfo on each of the affected actors, so that they point back to the
   // constraint entity.
   auto const& info = ecs::Get<CConstraintInfo>(_registry, e);
-  for (entt::entity actor : info.actors) {
+  for (ecs::Entity actor : info.actors) {
     auto& actorInfo = _registry.get_or_emplace<CConstraintMemberInfo>(actor);
     // It's possible that a constraint acts on two nodes of the same actor. Skip if already present
     if (std::ranges::find(actorInfo.constraints, e) == actorInfo.constraints.end()) {
@@ -3205,7 +3205,7 @@ Constraint* SceneImpl::CreateRigidSphericalJointConstraint(
     RigidSphericalJointConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RigidSphericalJoint(reg, e, params, error);
       },
       error);
@@ -3215,7 +3215,7 @@ Constraint* SceneImpl::CreateRigidPrismaticJointConstraint(
     RigidPrismaticJointConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RigidPrismaticJoint(reg, e, params, error);
       },
       error);
@@ -3225,7 +3225,7 @@ Constraint* SceneImpl::CreateDeformableNodeToDeformableNodeConstraint(
     DeformableNodeToDeformableNodeConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_DeformableNodeToDeformableNode(reg, e, params, error);
       },
       error);
@@ -3235,7 +3235,7 @@ Constraint* SceneImpl::CreateDeformableNodeToRigidConstraint(
     DeformableNodeToRigidConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_DeformableNodeToRigid(reg, e, params, error);
       },
       error);
@@ -3245,7 +3245,7 @@ Constraint* SceneImpl::CreateJointRotationRangeConstraint(
     JointRotationRangeConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_JointRotationRange(reg, e, params, error);
       },
       error);
@@ -3255,7 +3255,7 @@ Constraint* SceneImpl::CreateJointRotationTrackingConstraint(
     JointRotationTrackingConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_JointRotationTracking(reg, e, params, error);
       },
       error);
@@ -3265,7 +3265,7 @@ Constraint* SceneImpl::CreateRodElementRotationToRigidConstraint(
     RodElementRotationToRigidConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RodElementRotationToRigid(reg, e, params, error);
       },
       error);
@@ -3275,7 +3275,7 @@ Constraint* SceneImpl::CreateRodElementRotationConstraint(
     RodElementRotationConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RodElementRotation(reg, e, params, error);
       },
       error);
@@ -3285,7 +3285,7 @@ Constraint* SceneImpl::CreateRigidPivotPositionConstraint(
     RigidPivotPositionConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RigidPivotPosition(reg, e, params, error);
       },
       error);
@@ -3295,7 +3295,7 @@ Constraint* SceneImpl::CreateRigidPivotToRigidTargetConstraint(
     RigidPivotToRigidTargetConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RigidPivotToRigidTarget(reg, e, params, error);
       },
       error);
@@ -3305,7 +3305,7 @@ Constraint* SceneImpl::CreateRigidPivotRotationConstraint(
     RigidPivotRotationConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_RigidPivotRotation(reg, e, params, error);
       },
       error);
@@ -3315,7 +3315,7 @@ Constraint* SceneImpl::CreateDeformableNodePositionConstraint(
     DeformableNodePositionConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_DeformableNodePosition(reg, e, params, error);
       },
       error);
@@ -3325,7 +3325,7 @@ Constraint* SceneImpl::CreateArticulated3dRotationTargetConstraint(
     Articulated3dRotationTargetConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_Articulated3dRotationTarget(reg, e, params, error);
       },
       error);
@@ -3335,7 +3335,7 @@ Constraint* SceneImpl::CreateArticulatedSingleDofTargetConstraint(
     ArticulatedSingleDofTargetConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_ArticulatedSingleDofTarget(reg, e, params, error);
       },
       error);
@@ -3345,7 +3345,7 @@ Constraint* SceneImpl::CreateArticulated3dRotationRangeConstraint(
     Articulated3dRotationRangeConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_Articulated3dRotationRange(reg, e, params, error);
       },
       error);
@@ -3355,7 +3355,7 @@ Constraint* SceneImpl::CreateArticulatedSingleDofRangeConstraint(
     ArticulatedSingleDofRangeConstraintParams const& params,
     Error& error) {
   return CreateConstraintImpl(
-      [&](entt::registry& reg, entt::entity e, Error& error) {
+      [&](ecs::Registry& reg, ecs::Entity e, Error& error) {
         InitConstraint_ArticulatedSingleDofRange(reg, e, params, error);
       },
       error);
@@ -3370,7 +3370,7 @@ Constraint* SceneImpl::GetConstraint(ConstraintHandle constraint) {
         "Ignoring attempt to get a constraint using a ConstraintHandle from a different scene.");
     return nullptr;
   }
-  entt::entity e = GetEntityUnchecked(constraint); // We'll check it ourselves
+  ecs::Entity e = GetEntityUnchecked(constraint); // We'll check it ourselves
   if (_registry.valid(e)) {
     auto* api = ecs::TryGet<CConstraintInterface>(_registry, e);
     if (api) {
@@ -3401,7 +3401,7 @@ void SceneImpl::DestroyConstraint(ConstraintHandle constraint) {
     return;
   }
 
-  entt::entity constraintEntity = GetEntityUnchecked(constraint);
+  ecs::Entity constraintEntity = GetEntityUnchecked(constraint);
   if (!_registry.valid(constraintEntity)) {
     // Nothing to destroy, not a valid entity anymore.
     return;
@@ -3424,8 +3424,8 @@ void SceneImpl::DestroyConstraint(ConstraintHandle constraint) {
 
   // Update CConstraintMemberInfo on each affected actor, so that they no longer point
   // back to this constraint entity.
-  std::unordered_set<entt::entity> processedActors;
-  for (entt::entity actor : constraintInfo.actors) {
+  std::unordered_set<ecs::Entity> processedActors;
+  for (ecs::Entity actor : constraintInfo.actors) {
     if (!processedActors.insert(actor).second) {
       continue;
     }
@@ -3531,7 +3531,7 @@ QueryHandle SceneImpl::NewQueryHandle(QueryType type) {
 }
 
 QueryHandle
-SceneImpl::RegisterQuery(entt::entity e, QueryType type, bool computeImmediately, Error& error) {
+SceneImpl::RegisterQuery(ecs::Entity e, QueryType type, bool computeImmediately, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   QueryHandle const handle = NewQueryHandle(type);
   mochi::RegisterQuery(_registry, e, handle, computeImmediately, error);
@@ -3546,13 +3546,13 @@ void SceneImpl::RegisterActorQuery(
   MOCHI_ERROR_IF(!actor, error, "Invalid Actor");
   MOCHI_ERROR_IF(!preallocatedHandle.IsValid(), error, "Invalid QueryHandle");
   MOCHI_ERROR_RETURN(error);
-  entt::entity e = GetEntity(_registry, actor->GetHandle(), error);
+  ecs::Entity e = GetEntity(_registry, actor->GetHandle(), error);
   mochi::RegisterQuery(_registry, e, preallocatedHandle, computeImmediately, error);
 }
 
 // Called when a new actor is created. Attempts to catch bugs caused by inconsistently
 // configured ECS components.
-void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
+void SceneImpl::ValidateNewActorComposition(ecs::Entity e) const {
 #if MOCHI_ASSERT_ENABLED
   MOCHI_ASSERT(_registry.valid(e));
   MOCHI_ASSERT(ecs::Has<CActorInfo>(_registry, e), "Missing required component");

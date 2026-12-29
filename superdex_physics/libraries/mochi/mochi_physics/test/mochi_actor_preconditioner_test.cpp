@@ -132,11 +132,11 @@ TEST_F(ActorPreconditionerTest, PassesNodePositionsAndSupportsOnlyCompatibleType
   reg.get<CActorSnle>(GetEntity(reducedSoft)).EnableReduced(Matrix<real>::Zero(1, 1));
   reg.get<CActorSnle>(GetEntity(reducedNestedSoft)).EnableReduced(Matrix<real>::Zero(1, 1));
   int numWithPositions = 0;
-  for (entt::entity const island : reg.view<CIslandDescendants const>()) {
+  for (ecs::Entity const island : reg.view<CIslandDescendants const>()) {
     auto const& descendants = reg.get<CIslandDescendants const>(island);
     auto problem = solver::InitIslandAssembly(reg, island, descendants, /*syncCurrentState*/ true);
     problem.UpdateObjResDRes({.assemObj = false, .assemDRes = true});
-    for (entt::entity const actor : descendants.actors) {
+    for (ecs::Entity const actor : descendants.actors) {
       auto const* actorSnle = reg.try_get<CActorSnle const>(actor);
       if (actorSnle == nullptr || !actorSnle->useInSolver) {
         continue;
@@ -228,7 +228,7 @@ TEST_F(ActorPreconditionerTest, AppliesTypeAndPreservesItOnRejection) {
 TEST_F(ActorPreconditionerTest, ArticulatedSelectionsSurviveFirstStepInitialization) {
   ConfigurePerActorSolve();
 
-  DynamicArray<std::pair<entt::entity, PreconditionerType>> actors;
+  DynamicArray<std::pair<ecs::Entity, PreconditionerType>> actors;
   for (auto const type : {PreconditionerType::Jacobi, PreconditionerType::SymInverse}) {
     auto* actor = CreateArticulated(ArticulatedJointType::Free);
     actors.emplace_back(GetEntity(actor), type);

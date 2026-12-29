@@ -124,7 +124,7 @@ static void DrawActorNode(
   bool const hasChildren = !info.children.empty();
 
   // Disambiguate rows using the handle. Names may collide, but the lower 32 bits of the handle
-  // comes from the entt::entity ID which is unique within the current scene.
+  // comes from the ecs::Entity ID which is unique within the current scene.
   ImGui::PushID(static_cast<int>(handle.value));
 
   MOCHI_DEFER(ImGui::PopID());

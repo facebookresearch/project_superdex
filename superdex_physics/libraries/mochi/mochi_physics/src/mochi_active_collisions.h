@@ -39,7 +39,7 @@ namespace mochi {
  * Templatized according to async or sync contact.
  */
 template <bool kIsSync>
-struct CConservativePotentialColliders : public DynamicArray<entt::entity> {};
+struct CConservativePotentialColliders : public DynamicArray<ecs::Entity> {};
 
 /**
  * @brief Stores a list of entities that might contact the actor during the current iteration. This
@@ -47,11 +47,11 @@ struct CConservativePotentialColliders : public DynamicArray<entt::entity> {};
  * to async or sync contact.
  */
 template <bool kIsSync>
-struct CPotentialColliders : public DynamicArray<entt::entity> {};
+struct CPotentialColliders : public DynamicArray<ecs::Entity> {};
 
 /** @brief Information of a collision pair with a collider actor. */
 struct ActiveCollision {
-  entt::entity colliderEntity = {}; // Entity of the corresponding collider for this collision pair
+  ecs::Entity colliderEntity = {}; // Entity of the corresponding collider for this collision pair
   ContactDetectionResult collisionResult; // All the contacts with this collider
   int collidingJacId = 0; // Id of the colliding actor's contact Jacobian for implicit contact
   int colliderJacId = 0; // Id of the collider actor's contact Jacobian for implicit contact
@@ -65,7 +65,7 @@ struct ActiveCollision {
 
 // Orders active collisions by collider entity, then colliding partition ID.
 struct ColliderPartitionLess {
-  using Key = std::pair<entt::entity, int>;
+  using Key = std::pair<ecs::Entity, int>;
 
   MOCHI_FORCE_INLINE static Key GetKey(ActiveCollision const& c) {
     return {c.colliderEntity, c.collisionResult.collidingPartitionId};
@@ -140,11 +140,11 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
 
   // Starts a collision-detection pass and invalidates references from the previous pass. Existing
   // pair and aggregate allocations are retained while their collider remains a potential collider.
-  void SetUp(Span<entt::entity const> potentialColliders);
+  void SetUp(Span<ecs::Entity const> potentialColliders);
 
   // Activates a pair that is not already active, reusing its cached storage if available. The
   // returned reference is invalidated by later activation, finalization, or setup calls.
-  ContactDetectionResult& ActivatePartitionResult(entt::entity colliderEntity, int partitionId);
+  ContactDetectionResult& ActivatePartitionResult(ecs::Entity colliderEntity, int partitionId);
 
   // Restores sorted order after activation. Earlier references may no longer identify the same
   // pair.
@@ -155,7 +155,7 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
 
   // Requires an active pair and sorted entries: after setup, or after finalization if pairs were
   // activated.
-  ActiveCollision& GetActiveCollision(entt::entity colliderEntity, int partitionId) {
+  ActiveCollision& GetActiveCollision(ecs::Entity colliderEntity, int partitionId) {
     ColliderPartitionLess::Key const key{colliderEntity, partitionId};
     auto const it = std::lower_bound(
         begin(),
@@ -169,13 +169,13 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
     return *it;
   }
 
-  ContactDetectionResult& GetActivePartitionResult(entt::entity colliderEntity, int partitionId) {
+  ContactDetectionResult& GetActivePartitionResult(ecs::Entity colliderEntity, int partitionId) {
     return GetActiveCollision(colliderEntity, partitionId).collisionResult;
   }
 
   // Returns per-collider narrow-phase storage. In multi-partition mode, it must not be used after
   // being swapped with partition zero until the next setup call.
-  ContactDetectionResult& GetNarrowPhaseResult(entt::entity colliderEntity) {
+  ContactDetectionResult& GetNarrowPhaseResult(ecs::Entity colliderEntity) {
     if (_numPartitions == 1) {
       return GetActivePartitionResult(colliderEntity, 0);
     }
@@ -195,12 +195,12 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
                }) == end();
   }
 
-  auto FindAggregate(entt::entity colliderEntity) {
+  auto FindAggregate(ecs::Entity colliderEntity) {
     return std::lower_bound(
         _aggregateCollisions.begin(),
         _aggregateCollisions.end(),
         colliderEntity,
-        [](ActiveCollision const& aggregate, entt::entity entity) {
+        [](ActiveCollision const& aggregate, ecs::Entity entity) {
           return aggregate.colliderEntity < entity;
         });
   }

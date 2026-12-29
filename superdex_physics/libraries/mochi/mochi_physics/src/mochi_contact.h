@@ -161,7 +161,7 @@ struct CDeformableAsyncContactResponses : NoCopy {
   // TransformContactForceToCollidingLocal). A collision without contacts keeps those of its last
   // evaluation, which no contact range refers to.
   struct CollisionResponses {
-    entt::entity colliderEntity = {};
+    ecs::Entity colliderEntity = {};
 
     // Requested energy, force and force derivative.
     CollisionResponseResult response = {};
@@ -241,8 +241,7 @@ using ContactDiscretizationReg =
 // Calls visit with the discretization whose quadrature points are the deformable's contact samples.
 // There is exactly one, and contact skins use the surface, even on rods.
 template <typename Fn>
-decltype(auto)
-VisitContactDiscretization(ContactDiscretizationReg reg, entt::entity e, Fn&& visit) {
+decltype(auto) VisitContactDiscretization(ContactDiscretizationReg reg, ecs::Entity e, Fn&& visit) {
   MOCHI_ASSERT_VERBOSE(
       reg.all_of<CFemSurfaceDiscretization>(e) != reg.all_of<CFemSegmentDiscretization>(e),
       "Expected exactly one contact discretization.");
@@ -281,7 +280,7 @@ class CContactQuadratureWeights : public NoCopy {
 // are the quadrature weights scaled by the face weights, and only the active samples' are valid.
 [[nodiscard]] inline Span<real const> GetContactSampleWeights(
     ecs::PartialRegistry<CActiveBoundaryFaces const, CContactQuadratureWeights const> reg,
-    entt::entity e) {
+    ecs::Entity e) {
   if (auto const* active = reg.try_get<CActiveBoundaryFaces const>(e)) {
     return active->ViewSampleWeights();
   }
@@ -559,7 +558,7 @@ struct JacData {
  public:
   // Members are ordered by decreasing alignment to minimize padding.
   ContactDetectionResult* query = nullptr;
-  entt::entity otherEntity = {}; // The other entity in the contact pair (not the owner).
+  ecs::Entity otherEntity = {}; // The other entity in the contact pair (not the owner).
   int collidingPartitionId = 0; // ID of the colliding actor's contact sample partition.
   bool isSync = false;
   // True if the pair is assembled from contact sums. If true, the Jacobians hold only the DoFs and
@@ -570,7 +569,7 @@ struct JacData {
       bool isSyncIn,
       ContactDetectionResult* queryIn,
       bool useContactSumsIn,
-      entt::entity otherEntityIn,
+      ecs::Entity otherEntityIn,
       int collidingPartitionIdIn)
       : query(queryIn),
         otherEntity(otherEntityIn),
@@ -762,7 +761,7 @@ using ContactAssemblyReg = ContactAssemblyRegWith<>;
 
 [[nodiscard]] inline int CollidingIntegralDim(
     ContactAssemblyReg const& reg,
-    entt::entity colliding) {
+    ecs::Entity colliding) {
   // Rod actors with a contact skin integrate over a 2D surface. Rod actors using centerline
   // contact lump contact traction on the centerline, taking a 1D line integral. All other actor
   // types currently integrate contact on 2D surfaces.
@@ -780,7 +779,7 @@ using ContactAssemblyReg = ContactAssemblyRegWith<>;
  * All other actor types evaluate the collider SDF at points without any collider-side
  * integration, so the dimension is 0.
  */
-[[nodiscard]] inline int ColliderIntegralDim(ContactAssemblyReg const& reg, entt::entity collider) {
+[[nodiscard]] inline int ColliderIntegralDim(ContactAssemblyReg const& reg, ecs::Entity collider) {
   auto const* pcParams = reg.try_get<CPointCloudColliderParams const>(collider);
   int const dim = pcParams ? pcParams->integralDim : 0;
   return dim;
@@ -795,7 +794,7 @@ using ContactAssemblyReg = ContactAssemblyRegWith<>;
  */
 [[nodiscard]] inline real ColliderPenaltyLengthScale(
     ContactAssemblyReg const& reg,
-    entt::entity collider) {
+    ecs::Entity collider) {
   auto const* pcParams = reg.try_get<CPointCloudColliderParams const>(collider);
   return pcParams ? pcParams->radius : 0_r;
 }
@@ -807,7 +806,7 @@ using ContactAssemblyReg = ContactAssemblyRegWith<>;
  * Point-cloud and mapped SDF colliders ignore it.
  */
 [[nodiscard]] inline real
-GetCollidingPadding(ContactAssemblyReg const& reg, entt::entity colliding, entt::entity collider) {
+GetCollidingPadding(ContactAssemblyReg const& reg, ecs::Entity colliding, ecs::Entity collider) {
   real const padding = reg.get<CContactParams const>(colliding).collidingPenaltyThresholdPadding;
   if (padding == 0_r) {
     return 0_r;
@@ -959,14 +958,14 @@ inline ContactParams CombineContactParams(
 
 [[nodiscard]] inline ContactPairParamsOverride const* FindContactPairParamsOverride(
     ContactAssemblyReg const& reg,
-    entt::entity colliding,
-    entt::entity collider) {
+    ecs::Entity colliding,
+    ecs::Entity collider) {
   auto const& overrideTable = reg.ctx<CContactPairParamsOverrideTable const>();
   return overrideTable.Empty() ? nullptr : overrideTable.Find(colliding, collider);
 }
 
 inline ContactParams
-GetContactPairParams(ContactAssemblyReg const& reg, entt::entity colliding, entt::entity collider) {
+GetContactPairParams(ContactAssemblyReg const& reg, ecs::Entity colliding, ecs::Entity collider) {
   MOCHI_ASSERT(
       reg.all_of<CContactParams>(colliding) && reg.all_of<CContactParams>(collider),
       "Colliding and collider actors must have contact params.");
@@ -1013,7 +1012,7 @@ inline constexpr bool ShouldAddPenaltyPadding(ColliderType type) {
   return type == ColliderType::None || type == ColliderType::PointCloud;
 }
 
-inline bool ValidCollidingNormals(ContactAssemblyReg const& reg, entt::entity colliding) {
+inline bool ValidCollidingNormals(ContactAssemblyReg const& reg, ecs::Entity colliding) {
   // Tags for actor types without valid normals at colliding samples should be added here.
   return !reg.any_of<TagShellActor, TagRodActor>(colliding);
 }
@@ -1022,8 +1021,8 @@ inline bool ValidCollidingNormals(ContactAssemblyReg const& reg, entt::entity co
 // other contact parameters (see GetContactPairParams).
 [[nodiscard]] inline bool PairHasNonPotentialTerms(
     ContactAssemblyReg const& reg,
-    entt::entity colliding,
-    entt::entity collider) {
+    ecs::Entity colliding,
+    ecs::Entity collider) {
   return HasNonPotentialTerms(
       CombineDissipationCoefficients(
           reg.get<CContactParams const>(colliding),
@@ -1046,7 +1045,7 @@ inline bool ValidCollidingNormals(ContactAssemblyReg const& reg, entt::entity co
 [[nodiscard]] inline ContactEvalConfig MakeContactEvalConfigForColliding(
     SolverParams const& params,
     ContactAssemblyReg reg,
-    entt::entity colliding,
+    ecs::Entity colliding,
     bool psdDRes,
     bool useFittedHessian) {
   ExperimentalEvalParams const& experimentalEval = params.experimentalEval;
@@ -1067,20 +1066,20 @@ inline bool ValidCollidingNormals(ContactAssemblyReg const& reg, entt::entity co
 [[nodiscard]] ContactEvalConfig MakeContactEvalConfigForCollider(
     ContactEvalConfig config,
     ContactAssemblyReg reg,
-    entt::entity collider,
+    ecs::Entity collider,
     ContactParams const& pairParams);
 
 /**************************************************************************
   ECS contact-related pipelines
 */
 
-void UpdateStageStartDataPipeline(entt::registry& reg, CIslandDescendants const& descendants);
+void UpdateStageStartDataPipeline(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 template <TimeStep kTimeStep>
-void CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants const& descendants);
+void CollisionDetectionPipeline(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 void ContactJacobiansPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     GradTarget gradTarget,
     CIslandDescendants const& descendants,
     TaskSemaphore const& updateJacobianSem);
@@ -1091,8 +1090,8 @@ void ContactJacobiansPipeline(
 // distance is also lowered to the distance from its point to those bounds (zero inside them).
 // Mapped SDFs use the maps of the last collision detection. The colliders must not be point clouds.
 void QueryColliderDistances(
-    entt::registry const& reg,
-    entt::entity colliding,
+    ecs::Registry const& reg,
+    ecs::Entity colliding,
     Span<Real3 const> pointsWorld,
     real maxDistance,
     Span<real> inOutDistances);
@@ -1140,7 +1139,7 @@ void AddMissingStageStartCollisions(
 // next-step anchors. A diverged step skips this advance: it releases the anchors.
 void AdvanceFrictionAnchorOffsets(
     ContactAssemblyReg reg,
-    entt::entity e,
+    ecs::Entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CConvergenceStatus const* convergence,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& asyncCollisions,
@@ -1153,8 +1152,8 @@ void AdvanceFrictionAnchorOffsets(
 // = false and explicitNormals = false.
 template <bool kIsSync>
 void AddStageStartCollisionDetection(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
@@ -1183,7 +1182,7 @@ using QueryContactSamplesReg = ecs::PartialRegistry<
 // from the skin nodes, so call it after the Current bounds update.
 void UpdateQueryContactSamples(
     QueryContactSamplesReg reg,
-    entt::entity e,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CFinalDisplacementRef<TimeStep::Current> const* displacements,
     CDeformedContactSkinNodes const* skin,
@@ -1203,8 +1202,8 @@ void UpdateQuerySdfDistances(
 // Update components that store results for QueryType::ContactPoints and
 // QueryType::NodeContactForces
 void UpdateQueryActiveContactsWorldSpace(
-    entt::registry const& reg, // Used for contact points with sync contact
-    entt::entity e,
+    ecs::Registry const& reg, // Used for contact points with sync contact
+    ecs::Entity e,
     ecs::RequiredTag<TagQueryActiveContacts>,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
@@ -1215,8 +1214,8 @@ void UpdateQueryActiveContactsWorldSpace(
 
 // Update the component that stores results for QueryType::ActorContactForces
 void UpdateQueryActorContactForces(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
@@ -1254,7 +1253,7 @@ void AssembleCollisionResponse(
 void AssembleIslandSyncContact(
     AssemblyParams const& params,
     int blockSize,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDofInfo const& islandDofInfo,
     CIslandDescendants const& descendants,
     CIslandContactSnle& outContactSnle);
@@ -1290,8 +1289,8 @@ void AssembleAsyncSkinnedContact(
     int blockSize,
     ecs::RequiredTag<TagSkinnedContact>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& activeCollisions,
     CIslandMemberInfo const& islandMember, // TODO: Need a better way to determine the size of
@@ -1305,7 +1304,7 @@ void AssembleAsyncSkinnedContact(
 Aabb ExpandConservativeBoundsWithContactPadding(
     Aabb bounds,
     ecs::PartialRegistry<CContactParams const, CConservativeStepBoundsPadding const> reg,
-    entt::entity e);
+    ecs::Entity e);
 
 inline real GetColliderPadding(ContactParams const& contactParams) {
   return contactParams.GetPenaltyThresholdDist(/* addPadding */ true) +
@@ -1322,8 +1321,8 @@ inline real GetColliderPadding(ContactParams const& contactParams) {
 /// @brief Returns the contact detection threshold [m] between a colliding actor and a collider.
 [[nodiscard]] inline real GetPairPenaltyThresholdDist(
     ContactAssemblyReg const& reg,
-    entt::entity colliding,
-    entt::entity collider) {
+    ecs::Entity colliding,
+    ecs::Entity collider) {
   bool const addPadding = ShouldAddPenaltyPadding(reg.get<CColliderInfo const>(colliding).type);
   return reg.get<CContactParams const>(collider).GetPenaltyThresholdDist(addPadding) +
       GetCollidingPadding(reg, colliding, collider);
@@ -1354,7 +1353,7 @@ auto ExpandColliderBoundsForContact(
 
 // Warn if an entity has moved outside of its own CConservativeStepBounds.
 // If so, collision detection may be incorrect because CPotentialColliders may be incomplete.
-void CheckConservativeStepBounds(entt::registry const& reg, entt::entity e);
+void CheckConservativeStepBounds(ecs::Registry const& reg, ecs::Entity e);
 
 /** @brief Build the dof-to-dof connectivity induced by contact between Actors.
  *
@@ -1363,7 +1362,7 @@ void CheckConservativeStepBounds(entt::registry const& reg, entt::entity e);
  * @return The dof-to-dof connectivity from contact.
  */
 template <int kBlockSize, bool kIsSync>
-Graph<int, int> MakeContactGraph(entt::registry const& reg, Span<entt::entity const> actors);
+Graph<int, int> MakeContactGraph(ecs::Registry const& reg, Span<ecs::Entity const> actors);
 
 /**************************************************************************
   ECS collider-related systems
@@ -1395,16 +1394,16 @@ namespace mochi::contact {
 // contact bounds and update their mapped SDFs and spatial hash tables.
 // UpdateConservativePotentialColliders calls it once it has emplaced their bounds; call it again
 // after editing sync lists.
-void FlagPotentialSyncColliders(entt::registry& reg);
+void FlagPotentialSyncColliders(ecs::Registry& reg);
 
 // Call this at the beginning of each simulation step to update CConservativePotentialColliders for
 // all actors. Must come AFTER CConservativeStepBounds has been updated.
-void UpdateConservativePotentialColliders(entt::registry& reg);
+void UpdateConservativePotentialColliders(ecs::Registry& reg);
 
 // Returns the axis on which the centers of the finite boxes vary most, along which
 // UpdateConservativePotentialColliders sweeps, or 0 (x) if no box is finite.
 [[nodiscard]] size_t SelectSweepAxis(Span<Aabb const> bounds);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace mochi::contact

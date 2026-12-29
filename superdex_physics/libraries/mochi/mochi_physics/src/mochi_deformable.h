@@ -40,7 +40,7 @@ namespace mochi {
 struct CRigidTransformEval;
 
 // To be run pre-simulation step for all deformable actors
-void PreStepDeformableActorAsync(entt::registry& reg, entt::entity e);
+void PreStepDeformableActorAsync(ecs::Registry& reg, ecs::Entity e);
 
 // This namespace is intended to contain code that is shared between different types of deformable
 // actors, including (volume) soft actors, shell actors and rod actors.
@@ -111,7 +111,7 @@ constexpr int kAsyncContactChunksPerTask = 4; // ~20 μs per task.
 template <typename DiscretizationType>
 void EvaluateAsyncContacts(
     ContactAssemblyReg reg,
-    entt::entity e,
+    ecs::Entity e,
     CSimulationParams const& simParams,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     DiscretizationType const& discretization,
@@ -359,7 +359,7 @@ void AssembleAndProjectContactNonPotentialTerms(
 template <typename ActorTag, typename DiscretizationType>
 void AssembleAsyncContact(
     AssemblyParams const& params,
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<ActorTag, TagUseContact>,
     ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
@@ -397,8 +397,8 @@ void SetupColliderJacobians(
 // whose node-to-node sparsity is nToN. The elements must number the nodes as the actor does.
 template <typename ConnectivityT>
 void EmplaceDirectContactAssembly(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ConnectivityT const& connectivity,
     int numFields,
     Graph<int, int> const& nToN) {
@@ -409,7 +409,7 @@ void EmplaceDirectContactAssembly(
 }
 
 // Emplace the contact components after the surface or segment discretization.
-void EmplaceContactComponents(entt::registry& reg, entt::entity e, int numContactPartitions);
+void EmplaceContactComponents(ecs::Registry& reg, ecs::Entity e, int numContactPartitions);
 
 void RecordState(
     CDisplacementSlice<real, TimeStep::Current> const* disp,
@@ -424,7 +424,7 @@ void RecordState(
 
 void RecordRigidTransformEval(CRigidTransformEval const& eval, CRecordingData& outData);
 
-void RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities);
+void RecordingPipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 namespace details {
 

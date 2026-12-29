@@ -87,7 +87,7 @@ void SetupCollidingJacobians(
     CCollJacs<CollRole::Colliding>& outJacobians);
 
 namespace jacobian {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi::rom

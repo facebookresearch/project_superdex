@@ -48,7 +48,7 @@ using namespace mochi::test;
 
 // Representation of a scene's island partition that ignores island ordering, but preserves actor
 // ordering within each island.
-using IslandSignature = std::set<std::vector<entt::entity>>;
+using IslandSignature = std::set<std::vector<ecs::Entity>>;
 
 static IslandSignature GetIslandSignature(Scene* scene) {
   auto const& reg = test::GetRegistry(scene);

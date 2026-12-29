@@ -181,73 +181,73 @@ struct TagParkedStepBoundsStale {};
 namespace mochi::sleep {
 
 // Validates the sleep parameters against the scene, reporting problems through the error.
-void ValidateParams(entt::registry const& reg, SleepParamsInternal const& params, Error& error);
+void ValidateParams(ecs::Registry const& reg, SleepParamsInternal const& params, Error& error);
 
 // Adds the sleep components to a newly created island. New islands are awake.
-void InitIsland(entt::registry& reg, entt::entity island);
+void InitIsland(ecs::Registry& reg, ecs::Entity island);
 
 // Requests waking whatever could be affected by a change to the entity: the actor's island, the
 // region around a static actor (including an articulation's static links), or the islands of a
 // constraint's actors. For changes that move static colliders, call this before and after.
-void WakeUp(entt::registry& reg, entt::entity e);
+void WakeUp(ecs::Registry& reg, ecs::Entity e);
 
 // Requests waking all islands. They will wake on the next PreStep.
-void WakeAll(entt::registry& reg);
+void WakeAll(ecs::Registry& reg);
 
 // Marks islands and their actors awake immediately, retaining rest counters and pending wake
 // requests.
-void EnsureAllIslandsAwake(entt::registry& reg);
+void EnsureAllIslandsAwake(ecs::Registry& reg);
 
 // Apply per-island wake tags without consuming global or regional requests, or putting islands to
 // sleep. This can complete deferred wake-ups before capturing state.
-void ApplyTaggedWakeRequests(entt::registry& reg);
+void ApplyTaggedWakeRequests(ecs::Registry& reg);
 
 // Adds TagActorIsAwake to the actors of the given islands that lack it. If outTagged is given,
 // appends the actors tagged.
 void TagActorsOfIslands(
-    entt::registry& reg,
-    entt::sparse_set const& islands,
-    DynamicArray<entt::entity>* outTagged = nullptr);
+    ecs::Registry& reg,
+    ecs::SparseSet const& islands,
+    DynamicArray<ecs::Entity>* outTagged = nullptr);
 
 // Adds TagWakeUp to the islands that must wake for reasons known before the broadphase: all of them
 // if WakeAll was requested or they merge into a forced global island, otherwise those with actors
 // overlapping a wake region or whose composition changed. Consumes the wake regions, unless all
 // islands wake. Must come after the step bounds of awake actors are updated.
-void GatherWakeRequestsBeforeBroadphase(entt::registry& reg);
+void GatherWakeRequestsBeforeBroadphase(ecs::Registry& reg);
 
 // Puts islands to sleep whose dynamic actors all requested it, applies pending wake requests,
 // judges the last solves from actor speeds, then puts islands to sleep if they have been at rest
 // long enough. Must be called after islands have been merged and split for this step, and after
 // CConservativeStepBounds::maxGeometrySpeed has been updated.
-void PreStep(entt::registry& reg);
+void PreStep(ecs::Registry& reg);
 
 // Returns true if the island has TagIslandIsAwake.
-[[nodiscard]] bool IsIslandAwake(entt::registry const& reg, entt::entity island);
+[[nodiscard]] bool IsIslandAwake(ecs::Registry const& reg, ecs::Entity island);
 
 // Requests that the actor and the actors it contains go to sleep at the next PreStep. Their island
 // goes to sleep, regardless of motion and of other wake requests, if every dynamic actor in it
 // requested sleep, unless an actor in it cannot sleep, islands cannot sleep or the step is
 // quasistatic. All requests are cleared at the next PreStep. Static actors are ignored.
-void RequestSleep(entt::registry& reg, entt::entity actor);
+void RequestSleep(ecs::Registry& reg, ecs::Entity actor);
 
 // Lets the actor's island sleep, or keeps it awake. Disabling sleep wakes the island. Any actor in
 // an island can keep it awake, including compounds and static articulated links.
-void SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep);
+void SetCanSleep(ecs::Registry& reg, ecs::Entity actor, bool canSleep);
 
 // Returns false if sleep was disabled for the actor with SetCanSleep.
-[[nodiscard]] bool CanSleep(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] bool CanSleep(ecs::Registry const& reg, ecs::Entity actor);
 
 // FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors, so do
 // not capture state before it.
-void ForceSleep(entt::registry& reg, entt::entity island);
+void ForceSleep(ecs::Registry& reg, ecs::Entity island);
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
 // Asserts that TagActorIsAwake marks the members of awake islands, which must hold after PreStep
 // and whenever state is captured.
-void CheckActorAwakeTags(entt::registry const& reg);
+void CheckActorAwakeTags(ecs::Registry const& reg);
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
 // Call once during scene initialization.
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace mochi::sleep

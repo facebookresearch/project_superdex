@@ -1145,7 +1145,7 @@ ApplyPrefabTransformToConstraint(TransformSRT const&, ActorPrefabMetricScaleMap 
     int jointIndex,
     int dofIndex) {
   auto const& reg = assert_cast<SceneImpl const*>(scene)->GetRegistry();
-  entt::entity const entity = GetEntity(reg, actor, ErrorAssert{});
+  ecs::Entity const entity = GetEntity(reg, actor, ErrorAssert{});
   auto const* articulatedShape = ecs::TryGet<CArticulatedBodyShape const>(reg, entity);
   if (articulatedShape == nullptr) {
     return 1_r;

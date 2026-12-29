@@ -294,8 +294,8 @@ TEST(EcsSystem, LooksLikeMutableDataAccess) {
 }
 
 // Helper to collect all entities into a std::vector
-static auto GetAllEntities(entt::registry const& reg) {
-  std::vector<entt::entity> entities;
+static auto GetAllEntities(ecs::Registry const& reg) {
+  std::vector<ecs::Entity> entities;
   reg.each([&](auto e) { entities.push_back(e); });
   return entities;
 }
@@ -324,7 +324,7 @@ template <
     typename... ExternalT>
 static void TestInvokeForEachLocal(
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entities,
     ExternalT... extParams) {
   if constexpr (kMethod == MethodToTest::InvokeForEach) {
@@ -343,7 +343,7 @@ static void TestInvokeForEachLocal(
 // Helper to call a per-entity system for each entity in the registry,
 // using the specified invocation method
 template <MethodToTest kMethod, typename SystemT, typename... ExternalT>
-static void TestInvokeForEach(SystemT system, entt::registry& reg, ExternalT... extParams) {
+static void TestInvokeForEach(SystemT system, ecs::Registry& reg, ExternalT... extParams) {
   if constexpr (kMethod == MethodToTest::InvokeOnEntity) {
     auto invoker = InvokerImpl<entt::type_list<>, ExternalT...>{extParams...};
     for (auto e : GetAllEntities(reg)) {
@@ -399,7 +399,7 @@ static void TestInvokeForEachLocal() {
   auto& result = reg.set<MutableResult>();
   constexpr int kNumEntities = 10;
   int totalValue = 0;
-  std::vector<entt::entity> allEntities;
+  std::vector<ecs::Entity> allEntities;
   allEntities.reserve(kNumEntities);
   for (int i = 1; i <= kNumEntities; ++i) {
     auto e = reg.create();
@@ -415,7 +415,7 @@ static void TestInvokeForEachLocal() {
     out->total += comp.value;
   };
 
-  using List = std::vector<entt::entity>;
+  using List = std::vector<ecs::Entity>;
 
   // Empty
   {
@@ -463,7 +463,7 @@ static void TestInvokeForEachLocal() {
   // Use a std::unordered_set, just to show we can
   {
     result.Reset();
-    std::unordered_set<entt::entity> set;
+    std::unordered_set<ecs::Entity> set;
     for (auto e : allEntities) {
       set.insert(e);
     }
@@ -723,8 +723,8 @@ static void TestInvokeForEach() {
   // too.
   //
   // clang-format off
-  // InvokeForEachGlobal(+[](entt::registry&, ComponentA const&){}, reg); // full registry
-  // InvokeForEachGlobal(+[](entt::registry const&, ComponentA const&){}, reg); // full registry
+  // InvokeForEachGlobal(+[](ecs::Registry&, ComponentA const&){}, reg); // full registry
+  // InvokeForEachGlobal(+[](ecs::Registry const&, ComponentA const&){}, reg); // full registry
   // InvokeForEachGlobal(+[](View<ComponentA>, ComponentB const&){}, reg); // View write
   // InvokeForEachGlobal(+[](View<ComponentA const>, ComponentA&){}, reg); // View read + comp write
   // InvokeForEachGlobal(+[](PartialRegistry<ComponentA>, ComponentB const&){}, reg); // PartialRegistry write
@@ -873,7 +873,7 @@ TEST(EcsSystem, PartialRegistryCasting) {
   PartialRegistry<WildcardRead> preg6(preg);
   PartialRegistry<ComponentA const> preg7(preg);
 
-  entt::registry const& creg = reg;
+  ecs::Registry const& creg = reg;
   PartialRegistry<WildcardRead> preg8(creg);
   PartialRegistry<ComponentA const, ComponentB const> preg9(creg);
 }

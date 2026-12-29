@@ -320,7 +320,7 @@ TEST_P(JointFrictionTest, SleepKeepsPreload) {
   Step(1);
   ColumnVector<real> const anchors = GetAnchors(actor).Duplicate();
   auto& reg = GetRegistry();
-  entt::entity const island = reg.view<CIslandDescendants const>().front();
+  ecs::Entity const island = reg.view<CIslandDescendants const>().front();
   sleep::ForceSleep(reg, island);
   Step(10);
   ASSERT_FALSE(sleep::IsIslandAwake(reg, island));
@@ -441,7 +441,7 @@ TEST_P(JointFrictionTest, FrictionlessActorKeepsNoAnchors) {
 }
 
 // Builds the assembly problem of the only island of a scene, at the end of its last step.
-static SnleProblem<real> InitAssembly(entt::registry& reg, entt::entity& outIsland) {
+static SnleProblem<real> InitAssembly(ecs::Registry& reg, ecs::Entity& outIsland) {
   outIsland = reg.view<CIslandDescendants const>().front();
   return solver::InitIslandAssembly(
       reg, outIsland, reg.get<CIslandDescendants const>(outIsland), /*syncCurrentState*/ true);
@@ -456,7 +456,7 @@ static real AssembledTrustMargin(SnleProblem<real>& problem, AssemblyParams cons
 
 // Adds an increment to one DoF of a problem's solution.
 static void
-MoveDof(entt::registry& reg, entt::entity island, SnleProblem<real>& problem, int dof, real d) {
+MoveDof(ecs::Registry& reg, ecs::Entity island, SnleProblem<real>& problem, int dof, real d) {
   ColumnVector<real> increment = ColumnVector<real>::Zero(problem.GetDofsSize());
   increment[dof] = d;
   solver::PostNewIncrementLocalPipeline(reg, island, AsConstView(increment), problem.solution);
@@ -476,7 +476,7 @@ TEST_P(JointFrictionTest, ReportsTrustMarginWithExactHessian) {
   ASSERT_GT(held, 0.1_r * delta);
 
   auto& reg = GetRegistry();
-  entt::entity island = entt::null;
+  ecs::Entity island = entt::null;
   SnleProblem<real> problem = InitAssembly(reg, island);
   // The stage start is the start of the last step, where the joint was held too, up to the
   // convergence tolerance of the solver.
@@ -532,7 +532,7 @@ TEST_P(JointFrictionTest, TrustMarginAfterSphericalJoint) {
   Step(300);
 
   auto& reg = GetRegistry();
-  entt::entity island = entt::null;
+  ecs::Entity island = entt::null;
   SnleProblem<real> problem = InitAssembly(reg, island);
   EXPECT_GT(AssembledTrustMargin(problem, {.assemObj = true}), 1_r);
   MoveDof(reg, island, problem, kChildDof, -3_r * kFriction.preslidingDisplacement);
@@ -573,7 +573,7 @@ TEST_F(JointFrictionDeprecationTest, FalloffVelIsIgnored) {
   _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
   _scene->Step(1e-2_r);
   auto& reg = GetRegistry();
-  entt::entity const island = reg.view<CIslandDescendants const>().front();
+  ecs::Entity const island = reg.view<CIslandDescendants const>().front();
   sleep::ForceSleep(reg, island);
   DynamicArray<ArticulatedJointFrictionParams> const newFriction(1, friction);
   actor->SetArticulatedJointFrictionParams(newFriction, test::ExpectOK{});

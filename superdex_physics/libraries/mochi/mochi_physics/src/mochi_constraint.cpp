@@ -75,7 +75,7 @@ using namespace mochi;
       "Deformable node coupling constraints are not supported on nested soft actors, whose " \
       "nodes are posed by skinning.");
 
-static int DofsPerNode(entt::registry const& reg, entt::entity e) {
+static int DofsPerNode(ecs::Registry const& reg, ecs::Entity e) {
   if (ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)) {
     // These actors only have displacement DoFs
     return 3;
@@ -90,9 +90,9 @@ static int DofsPerNode(entt::registry const& reg, entt::entity e) {
   }
 }
 
-entt::entity mochi::TryGetParentArticulatedActor(
+ecs::Entity mochi::TryGetParentArticulatedActor(
     ecs::PartialRegistry<CArticulatedEntity const> reg,
-    entt::entity actor) {
+    ecs::Entity actor) {
   if (auto const* articulatedEntity = reg.try_get<CArticulatedEntity const>(actor)) {
     return articulatedEntity->entity;
   }
@@ -101,15 +101,15 @@ entt::entity mochi::TryGetParentArticulatedActor(
 
 // Emplace the target components of a constraint, with equal current and old targets.
 template <typename T>
-static void EmplaceConstraintTargets(entt::registry& reg, entt::entity e, T const& value) {
+static void EmplaceConstraintTargets(ecs::Registry& reg, ecs::Entity e, T const& value) {
   reg.emplace<CConstraintTarget<T, TimeStep::Current>>(e).value = value;
   reg.emplace<CConstraintTarget<T, TimeStep::StageStart>>(e).value = value;
   reg.emplace<CConstraintPrescribedMotion>(e);
 }
 
 void mochi::InitConstraint_RigidSphericalJoint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidSphericalJointConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.localPosA), error, "Local position A must be finite.");
@@ -118,8 +118,8 @@ void mochi::InitConstraint_RigidSphericalJoint(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
-  entt::entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
+  ecs::Entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
+  ecs::Entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(objA == objB, error, "Constrained objects cannot be the same");
   MOCHI_ERROR_RETURN(error);
@@ -130,7 +130,7 @@ void mochi::InitConstraint_RigidSphericalJoint(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objA, objB};
+  std::vector<ecs::Entity> actors = {objA, objB};
   std::vector<std::vector<int>> actorDofs = {{0, 1, 2, 3, 4, 5}, {0, 1, 2, 3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -151,8 +151,8 @@ void mochi::InitConstraint_RigidSphericalJoint(
 }
 
 void mochi::InitConstraint_RigidPrismaticJoint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPrismaticJointConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF(
@@ -169,8 +169,8 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   }
 
   // Get actor entities
-  entt::entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
-  entt::entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
+  ecs::Entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
+  ecs::Entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(objA == objB, error, "Constrained objects cannot be the same");
   MOCHI_ERROR_RETURN(error);
@@ -181,7 +181,7 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objA, objB};
+  std::vector<ecs::Entity> actors = {objA, objB};
   std::vector<std::vector<int>> actorDofs = {{0, 1, 2, 3, 4, 5}, {0, 1, 2}};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -222,8 +222,8 @@ void mochi::InitConstraint_RigidPrismaticJoint(
 // Returns the boundary node of a soft actor's reference mesh nearest to the world position `point`.
 // Ties go to the lowest node index, as boundary nodes are in ascending order.
 static int FindClosestBoundaryNode(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     Double3 const& point,
     Error& error) {
   MOCHI_ERROR_IF(
@@ -258,8 +258,7 @@ static std::vector<int> NodeIndexToDisplacementDofs(int nodeIndex, int dofsPerNo
   return std::vector<int>{offset + 0, offset + 1, offset + 2};
 }
 
-static Real3
-GetNodeCoordinates(entt::registry const& reg, entt::entity e, int index, Error& error) {
+static Real3 GetNodeCoordinates(ecs::Registry const& reg, ecs::Entity e, int index, Error& error) {
   auto allCoords = [&]() {
     if (auto const* tetMesh = ecs::TryGet<CTetrahedralMesh const>(reg, e)) {
       // Soft actor
@@ -284,16 +283,16 @@ GetNodeCoordinates(entt::registry const& reg, entt::entity e, int index, Error& 
 }
 
 void mochi::InitConstraint_DeformableNodeToDeformableNode(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodeToDeformableNodeConstraintParams const& params,
     Error& error) {
   MOCHI_VALIDATE_COMMON_CONSTRAINT_PARAMS(params, error);
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
-  entt::entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
+  ecs::Entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
+  ecs::Entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are deformable bodies
@@ -322,7 +321,7 @@ void mochi::InitConstraint_DeformableNodeToDeformableNode(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objA, objB};
+  std::vector<ecs::Entity> actors = {objA, objB};
   int const dofsPerNodeA = DofsPerNode(reg, objA);
   int const dofsPerNodeB = DofsPerNode(reg, objB);
   std::vector<std::vector<int>> actorDofs = {
@@ -347,7 +346,7 @@ void mochi::InitConstraint_DeformableNodeToDeformableNode(
 // Helper to get displacement values from a deformable actor, which may be a rod (CRodPose)
 // or a soft/shell actor (CDisplacementSlice).
 template <TimeStep kTimeStep, typename RegT>
-static Real3 GetDeformableDisplacement(RegT const& reg, entt::entity actor, Span<int const> dofs) {
+static Real3 GetDeformableDisplacement(RegT const& reg, ecs::Entity actor, Span<int const> dofs) {
   if (auto const* rodPose = reg.template try_get<CRodPose<kTimeStep> const>(actor)) {
     auto const& d = rodPose->value.displacements;
     return Real3{d[dofs[0]], d[dofs[1]], d[dofs[2]]};
@@ -358,11 +357,8 @@ static Real3 GetDeformableDisplacement(RegT const& reg, entt::entity actor, Span
 
 // Returns the DoFs of both nodes of a rod element (displacements and twist), after validating the
 // element index
-static std::array<int, 2 * fem::kNumRodFields> GetRodElementDofs(
-    entt::registry const& reg,
-    entt::entity rodActor,
-    int elementIndex,
-    Error& error) {
+static std::array<int, 2 * fem::kNumRodFields>
+GetRodElementDofs(ecs::Registry const& reg, ecs::Entity rodActor, int elementIndex, Error& error) {
   auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, rodActor);
   MOCHI_ERROR_IF(
       elementIndex < 0 || elementIndex >= polylineMesh.NumElements(),
@@ -397,7 +393,7 @@ using RodElementRotationReg = ecs::PartialRegistry<
 
 template <TimeStep kTimeStep>
 static RodElementRotationInputs
-GetRodElementRotationInputs(RodElementRotationReg reg, entt::entity rodActor, int elementIndex) {
+GetRodElementRotationInputs(RodElementRotationReg reg, ecs::Entity rodActor, int elementIndex) {
   auto const& polylineMesh = reg.get<CPolylineMesh const>(rodActor);
   auto const& pose = reg.get<CRodPose<kTimeStep> const>(rodActor).value;
   Int2 const en = polylineMesh.ElementNodes(elementIndex);
@@ -414,7 +410,7 @@ GetRodElementRotationInputs(RodElementRotationReg reg, entt::entity rodActor, in
 }
 
 static Quaternion
-GetRodElementRotation(entt::registry const& reg, entt::entity rodActor, int elementIndex) {
+GetRodElementRotation(ecs::Registry const& reg, ecs::Entity rodActor, int elementIndex) {
   auto const inputs = GetRodElementRotationInputs<TimeStep::Current>(reg, rodActor, elementIndex);
   VMatrix3x3r rotLocalMat MOCHI_NO_INIT;
   fem::ComputeRodElementRotationLocal(
@@ -423,8 +419,8 @@ GetRodElementRotation(entt::registry const& reg, entt::entity rodActor, int elem
 }
 
 void mochi::InitConstraint_DeformableNodeToRigid(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodeToRigidConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.rigidLocalPos), error, "Rigid local position must be finite.");
@@ -432,8 +428,8 @@ void mochi::InitConstraint_DeformableNodeToRigid(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity objRigid = GetEntity(reg, ActorHandle(params.rigidActor), error);
-  entt::entity objDeformable = GetEntity(reg, ActorHandle(params.deformableActor), error);
+  ecs::Entity objRigid = GetEntity(reg, ActorHandle(params.rigidActor), error);
+  ecs::Entity objDeformable = GetEntity(reg, ActorHandle(params.deformableActor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid and deformable bodies
@@ -461,7 +457,7 @@ void mochi::InitConstraint_DeformableNodeToRigid(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objRigid, objDeformable};
+  std::vector<ecs::Entity> actors = {objRigid, objDeformable};
   int const dofsPerNode = DofsPerNode(reg, objDeformable);
   std::vector<std::vector<int>> actorDofs = {
       {0, 1, 2, 3, 4, 5}, NodeIndexToDisplacementDofs(paramsIn.deformableNodeIndex, dofsPerNode)};
@@ -499,8 +495,8 @@ void mochi::InitConstraint_DeformableNodeToRigid(
 }
 
 void mochi::InitConstraint_JointRotationRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     JointRotationRangeConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -509,8 +505,8 @@ void mochi::InitConstraint_JointRotationRange(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
-  entt::entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
+  ecs::Entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
+  ecs::Entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(objA == objB, error, "Constrained objects cannot be the same");
   MOCHI_ERROR_RETURN(error);
@@ -521,7 +517,7 @@ void mochi::InitConstraint_JointRotationRange(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objA, objB};
+  std::vector<ecs::Entity> actors = {objA, objB};
   std::vector<std::vector<int>> actorDofs = {{3, 4, 5}, {3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -553,8 +549,8 @@ void mochi::InitConstraint_JointRotationRange(
 }
 
 void mochi::InitConstraint_JointRotationTracking(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     JointRotationTrackingConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -563,8 +559,8 @@ void mochi::InitConstraint_JointRotationTracking(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
-  entt::entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
+  ecs::Entity objA = GetEntity(reg, ActorHandle(params.actorA), error);
+  ecs::Entity objB = GetEntity(reg, ActorHandle(params.actorB), error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(objA == objB, error, "Constrained objects cannot be the same");
   MOCHI_ERROR_RETURN(error);
@@ -575,7 +571,7 @@ void mochi::InitConstraint_JointRotationTracking(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {objA, objB};
+  std::vector<ecs::Entity> actors = {objA, objB};
   std::vector<std::vector<int>> actorDofs = {{3, 4, 5}, {3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -600,8 +596,8 @@ void mochi::InitConstraint_JointRotationTracking(
 }
 
 void mochi::InitConstraint_RodElementRotationToRigid(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodElementRotationToRigidConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -610,8 +606,8 @@ void mochi::InitConstraint_RodElementRotationToRigid(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entities
-  entt::entity rigidActor = GetEntity(reg, ActorHandle(params.rigidActor), error);
-  entt::entity rodActor = GetEntity(reg, ActorHandle(params.rodActor), error);
+  ecs::Entity rigidActor = GetEntity(reg, ActorHandle(params.rigidActor), error);
+  ecs::Entity rodActor = GetEntity(reg, ActorHandle(params.rodActor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid and rod actors
@@ -623,7 +619,7 @@ void mochi::InitConstraint_RodElementRotationToRigid(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {rigidActor, rodActor};
+  std::vector<ecs::Entity> actors = {rigidActor, rodActor};
   std::vector<std::vector<int>> actorDofs = {
       {3, 4, 5}, std::vector<int>(rodDofs.begin(), rodDofs.end())};
   auto& info = reg.emplace<CConstraintInfo>(
@@ -651,8 +647,8 @@ void mochi::InitConstraint_RodElementRotationToRigid(
 }
 
 void mochi::InitConstraint_RodElementRotation(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodElementRotationConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -661,7 +657,7 @@ void mochi::InitConstraint_RodElementRotation(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity rodActor = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity rodActor = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(!ecs::Has<TagRodActor>(reg, rodActor), error, "Invalid rod actor type");
   MOCHI_ERROR_RETURN(error);
@@ -670,7 +666,7 @@ void mochi::InitConstraint_RodElementRotation(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {rodActor};
+  std::vector<ecs::Entity> actors = {rodActor};
   std::vector<std::vector<int>> actorDofs = {std::vector<int>(rodDofs.begin(), rodDofs.end())};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -692,8 +688,8 @@ void mochi::InitConstraint_RodElementRotation(
 }
 
 void mochi::InitConstraint_RigidPivotPosition(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotPositionConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.targetPosition), error, "Target position must be finite.");
@@ -711,7 +707,7 @@ void mochi::InitConstraint_RigidPivotPosition(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {actore};
+  std::vector<ecs::Entity> actors = {actore};
   std::vector<std::vector<int>> actorDofs = {{0, 1, 2, 3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
       e,
@@ -732,8 +728,8 @@ void mochi::InitConstraint_RigidPivotPosition(
 }
 
 void mochi::InitConstraint_RigidPivotToRigidTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotToRigidTargetConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.localPosition), error, "Local position must be finite.");
@@ -748,7 +744,7 @@ void mochi::InitConstraint_RigidPivotToRigidTarget(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {actore};
+  std::vector<ecs::Entity> actors = {actore};
   std::vector<std::vector<int>> actorDofs = {{0, 1, 2, 3, 4, 5}};
   std::vector<std::vector<int>> actorTargets = {{0, 1, 2, 3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
@@ -770,8 +766,8 @@ void mochi::InitConstraint_RigidPivotToRigidTarget(
 }
 
 void mochi::InitConstraint_RigidPivotRotation(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotRotationConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.targetRotation), error, "Target rotation must be finite.");
@@ -789,7 +785,7 @@ void mochi::InitConstraint_RigidPivotRotation(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {actore};
+  std::vector<ecs::Entity> actors = {actore};
   std::vector<std::vector<int>> actorDofs = {{3, 4, 5}};
   std::vector<std::vector<int>> actorTargets = {{3, 4, 5}};
   auto& info = reg.emplace<CConstraintInfo>(
@@ -811,8 +807,8 @@ void mochi::InitConstraint_RigidPivotRotation(
 }
 
 void mochi::InitConstraint_DeformableNodePosition(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodePositionConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.position), error, "Deformable node position must be finite.");
@@ -820,7 +816,7 @@ void mochi::InitConstraint_DeformableNodePosition(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity obj = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity obj = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure it is a deformable actor
@@ -832,7 +828,7 @@ void mochi::InitConstraint_DeformableNodePosition(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {obj};
+  std::vector<ecs::Entity> actors = {obj};
   int const dofsPerNode = DofsPerNode(reg, obj);
   std::vector<std::vector<int>> actorDofs = {
       NodeIndexToDisplacementDofs(params.nodeIndex, dofsPerNode)};
@@ -855,8 +851,8 @@ void mochi::InitConstraint_DeformableNodePosition(
 }
 
 void mochi::InitConstraint_ArticulatedSingleDofTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedSingleDofTargetConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.targetValue), error, "Target DoF must be finite.");
@@ -864,7 +860,7 @@ void mochi::InitConstraint_ArticulatedSingleDofTarget(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity obj = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity obj = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
@@ -896,7 +892,7 @@ void mochi::InitConstraint_ArticulatedSingleDofTarget(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {obj};
+  std::vector<ecs::Entity> actors = {obj};
   std::vector<std::vector<int>> actorDofs = {{dofInfo.offset + params.dofIndex}};
   std::vector<std::vector<int>> actorTargets = {{dofInfo.offset + params.dofIndex}};
   auto& info = reg.emplace<CConstraintInfo>(
@@ -919,8 +915,8 @@ void mochi::InitConstraint_ArticulatedSingleDofTarget(
 }
 
 void mochi::InitConstraint_Articulated3dRotationTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Articulated3dRotationTargetConstraintParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(IsFinite(params.target), error, "Target quaternion must be finite.");
@@ -929,7 +925,7 @@ void mochi::InitConstraint_Articulated3dRotationTarget(
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity obj = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity obj = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
@@ -953,7 +949,7 @@ void mochi::InitConstraint_Articulated3dRotationTarget(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {obj};
+  std::vector<ecs::Entity> actors = {obj};
   std::vector<std::vector<int>> actorDofs(1);
   actorDofs[0].resize(3);
   std::iota(actorDofs[0].begin(), actorDofs[0].end(), dofInfo.GetRotOffset());
@@ -977,15 +973,15 @@ void mochi::InitConstraint_Articulated3dRotationTarget(
 }
 
 void mochi::InitConstraint_ArticulatedSingleDofRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedSingleDofRangeConstraintParams const& params,
     Error& error) {
   MOCHI_VALIDATE_COMMON_CONSTRAINT_PARAMS(params, error);
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity obj = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity obj = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
@@ -1017,7 +1013,7 @@ void mochi::InitConstraint_ArticulatedSingleDofRange(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {obj};
+  std::vector<ecs::Entity> actors = {obj};
   std::vector<std::vector<int>> actorDofs(1);
   actorDofs[0] = {dofInfo.offset + params.dofIndex};
   auto& info = reg.emplace<CConstraintInfo>(
@@ -1039,15 +1035,15 @@ void mochi::InitConstraint_ArticulatedSingleDofRange(
 }
 
 void mochi::InitConstraint_Articulated3dRotationRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Articulated3dRotationRangeConstraintParams const& params,
     Error& error) {
   MOCHI_VALIDATE_COMMON_CONSTRAINT_PARAMS(params, error);
   MOCHI_PROFILE_SCOPE();
 
   // Get actor entity
-  entt::entity obj = GetEntity(reg, ActorHandle(params.actor), error);
+  ecs::Entity obj = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
@@ -1071,7 +1067,7 @@ void mochi::InitConstraint_Articulated3dRotationRange(
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
-  std::vector<entt::entity> actors = {obj};
+  std::vector<ecs::Entity> actors = {obj};
   std::vector<std::vector<int>> actorDofs(1);
   actorDofs[0].resize(3);
   std::iota(actorDofs[0].begin(), actorDofs[0].end(), dofInfo.GetRotOffset());
@@ -1282,15 +1278,15 @@ static int GetConstrainedNode(CConstraintInfo const& info) {
 }
 
 // The link actor of bone `bone` of a nested soft actor
-static entt::entity GetBoneLink(DeformableConstraintReg reg, entt::entity soft, int bone) {
-  entt::entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
+static ecs::Entity GetBoneLink(DeformableConstraintReg reg, ecs::Entity soft, int bone) {
+  ecs::Entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
   return reg.get<CGroupMembers const>(articulated).actors[bone];
 }
 
 // The transforms of the links that skin a nested soft actor, its skinning bones, relative to the
 // translation of its root
 template <TimeStep kTimeStep>
-static Span<TransformRT const> GetBoneTransforms(DeformableConstraintReg reg, entt::entity soft) {
+static Span<TransformRT const> GetBoneTransforms(DeformableConstraintReg reg, ecs::Entity soft) {
   return reg.get<CArticulatedLinkTransforms<kTimeStep> const>(
       reg.get<CSkinnedComposition const>(soft).articulated);
 }
@@ -1305,7 +1301,7 @@ static void EvalConstraintImpl(
     RowMatrix<real, 3, 3>* outJac,
     RowMatrix<real, 3, 3>* outJacTarget,
     bool& outActive) {
-  entt::entity const soft = info.actors[0];
+  ecs::Entity const soft = info.actors[0];
   outActive = true;
   if (!reg.all_of<CSkinnedComposition>(soft)) {
     auto const& transform = reg.get<CRootTransform const>(soft).GetWorldFromLocal();
@@ -1593,8 +1589,8 @@ static void EvalConstraintImpl(
 
 template <ConstraintType kType, TimeStep kTimeStep>
 static void EvalConstraintT(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real> outC,
     Span<real> outJac,
     Span<real> outJacTarget,
@@ -1645,8 +1641,8 @@ static void EvalConstraintT(
 
 template <TimeStep kTimeStep>
 void mochi::EvalConstraint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real> outC,
     Span<real> outJac,
     Span<real> outJacTarget,
@@ -1693,15 +1689,15 @@ void mochi::EvalConstraint(
 }
 
 template void mochi::EvalConstraint<TimeStep::Current>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     Span<real>,
     Span<real>,
     Span<real>,
     bool&);
 template void mochi::EvalConstraint<TimeStep::StageStart>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     Span<real>,
     Span<real>,
     Span<real>,
@@ -1860,7 +1856,7 @@ static void AssembleMixedLinksResDRes(
     auto& outRes = outConstraintSnle.residuals[0].second;
     int constraintDofOffset = 0;
     for (int o = 0; o < isize(info.actors); ++o) {
-      entt::entity const actor = info.actors[o];
+      ecs::Entity const actor = info.actors[o];
       auto const& actorDofs = info.actorDofs[o];
       int const numActorDofs = isize(actorDofs);
       int const actorDofsOffset = reg.get<CDofOffset const>(actor).dofsOffset;
@@ -1906,7 +1902,7 @@ static void AssembleMixedLinksResDRes(
     int constraintDofOffset = 0;
     int compoundDofOffset = 0;
     for (int o = 0; o < isize(info.actors); ++o) {
-      entt::entity actor = info.actors[o];
+      ecs::Entity actor = info.actors[o];
       auto const& actorDofs = info.actorDofs[o];
       int numActorDofs = isize(actorDofs);
       if (auto const* articulatedEntity = reg.try_get<CArticulatedEntity const>(actor)) {
@@ -1969,7 +1965,7 @@ static void AssembleNestedSoftNodeResDRes(
     Matrix<real, 3, 3> const* dres,
     CCompoundConstraintSnle& outConstraintSnle,
     ArticulatedLinkResidual* outLinkResidual) {
-  entt::entity const soft = info.actors[0];
+  ecs::Entity const soft = info.actors[0];
   DSkinningTransform const& skinning =
       reg.get<CArticulatedSkinningData const>(soft).skinningTransform;
   Span<TransformRT const> const boneTransforms = GetBoneTransforms<kTimeStep>(reg, soft);
@@ -1978,7 +1974,7 @@ static void AssembleNestedSoftNodeResDRes(
       data.rest + GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
 
   // The global sparsity holds the node DoFs, then the articulated DoFs that move its bones.
-  entt::entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
+  ecs::Entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
   int const articulatedOffset = linkReg.get<CDofOffset const>(articulated).dofsOffset;
   int const compoundDofsSize = isize(sparsity.resIndices);
   Span<int const> const articulatedDofs = MakeConstSpan(sparsity.resIndices).subspan(3);
@@ -2222,8 +2218,8 @@ static void AssembleConstraintT(
 
 template <GradTarget kGradTarget>
 void mochi::AssembleConstraint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     AssemblyParams const& params,
     CCompoundConstraintSnle& outConstraintSnle) {
   static_assert(
@@ -2262,7 +2258,7 @@ void mochi::AssembleConstraint(
   } else if (info.hasMixedLinks) {
     MOCHI_ASSERT_VERBOSE(isize(linkResiduals) >= isize(info.actors));
     for (int o = 0; o < isize(info.actors); ++o) {
-      entt::entity const articulated = TryGetParentArticulatedActor(reg, info.actors[o]);
+      ecs::Entity const articulated = TryGetParentArticulatedActor(reg, info.actors[o]);
       if (articulated != entt::null) {
         linkResiduals[o] = ecs::TryGet<CArticulatedConstraintLinkResidual>(reg, articulated);
       }
@@ -2325,28 +2321,28 @@ void mochi::AssembleConstraint(
 }
 
 template void mochi::AssembleConstraint<GradTarget::Current>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     AssemblyParams const&,
     CCompoundConstraintSnle&);
 template void mochi::AssembleConstraint<GradTarget::Previous>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     AssemblyParams const&,
     CCompoundConstraintSnle&);
 template void mochi::AssembleConstraint<GradTarget::CurrentInput>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     AssemblyParams const&,
     CCompoundConstraintSnle&);
 template void mochi::AssembleConstraint<GradTarget::PreviousInput>(
-    entt::registry&,
-    entt::entity,
+    ecs::Registry&,
+    ecs::Entity,
     AssemblyParams const&,
     CCompoundConstraintSnle&);
 
 namespace mochi::constraint {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CConstraintGlobalSparsityCache>(reg);
   ecs::RegisterComponent<CConstraintGlobalInputSparsityCache>(reg);
   ecs::RegisterComponent<CConstraintInfo>(reg);

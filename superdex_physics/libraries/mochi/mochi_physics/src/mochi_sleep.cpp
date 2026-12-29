@@ -52,7 +52,7 @@
 using namespace mochi;
 
 void sleep::ValidateParams(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     SleepParamsInternal const& params,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -87,7 +87,7 @@ void sleep::ValidateParams(
       "Island sleeping (SleepParams::canSleep) is not supported in scenes owned by an IKSolver.");
 }
 
-void sleep::InitIsland(entt::registry& reg, entt::entity island) {
+void sleep::InitIsland(ecs::Registry& reg, ecs::Entity island) {
   reg.emplace<TagIslandIsAwake>(island);
   reg.emplace<CIslandSleepState>(island);
 }
@@ -114,7 +114,7 @@ static void ResetRestHistory(CIslandSleepState& state) {
   ClearRestPose(state);
 }
 
-static void AddWakeUpRegionForStaticCollider(entt::registry& reg, entt::entity e) {
+static void AddWakeUpRegionForStaticCollider(ecs::Registry& reg, ecs::Entity e) {
   // If the actor has a collider, then wake up dynamic actors that overlap its Aabb.
   // NOTE: This is a conservative heuristic. It may wake actors that would not actually interact
   // through contact.
@@ -135,19 +135,19 @@ static void AddWakeUpRegionForStaticCollider(entt::registry& reg, entt::entity e
       GetStaticColliderStageFractionRange(reg)));
 }
 
-static void AddWakeUpRegionsForStaticDescendants(entt::registry& reg, entt::entity e) {
+static void AddWakeUpRegionsForStaticDescendants(ecs::Registry& reg, ecs::Entity e) {
   auto const* members = ecs::TryGet<CGroupMembers const>(reg, e);
   if (!members) {
     return;
   }
-  ForEachDescendant(reg, *members, [&](entt::entity child) {
+  ForEachDescendant(reg, *members, [&](ecs::Entity child) {
     if (ecs::Has<TagStaticActor>(reg, child)) {
       AddWakeUpRegionForStaticCollider(reg, child);
     }
   });
 }
 
-void sleep::WakeUp(entt::registry& reg, entt::entity e) {
+void sleep::WakeUp(ecs::Registry& reg, ecs::Entity e) {
   if (!reg.ctx<CSleepParams const>().canSleep) {
     return;
   }
@@ -176,7 +176,7 @@ void sleep::WakeUp(entt::registry& reg, entt::entity e) {
     return;
   }
   if (auto const* constraintInfo = ecs::TryGet<CConstraintInfo const>(reg, e)) {
-    for (entt::entity actor : constraintInfo->actors) {
+    for (ecs::Entity actor : constraintInfo->actors) {
       // Wake the actor's island. Do not add wake regions for nested static links.
       if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, actor)) {
         reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
@@ -185,18 +185,18 @@ void sleep::WakeUp(entt::registry& reg, entt::entity e) {
   }
 }
 
-void sleep::WakeAll(entt::registry& reg) {
+void sleep::WakeAll(ecs::Registry& reg) {
   reg.ctx<CWakeUpRequests>().wakeAll = true;
 }
 
 // Walks CIslandMembers, since CIslandDescendants may be out of date between steps.
 void sleep::TagActorsOfIslands(
-    entt::registry& reg,
-    entt::sparse_set const& islands,
-    DynamicArray<entt::entity>* outTagged) {
+    ecs::Registry& reg,
+    ecs::SparseSet const& islands,
+    DynamicArray<ecs::Entity>* outTagged) {
   auto& tags = ecs::GetOrAddPool<TagActorIsAwake>(reg);
-  for (entt::entity island : islands) {
-    ForEachDescendant(reg, ecs::Get<CIslandMembers const>(reg, island), [&](entt::entity e) {
+  for (ecs::Entity island : islands) {
+    ForEachDescendant(reg, ecs::Get<CIslandMembers const>(reg, island), [&](ecs::Entity e) {
       if (tags.contains(e) || compound::IsAutoCompound(reg, e)) {
         return;
       }
@@ -209,17 +209,17 @@ void sleep::TagActorsOfIslands(
   }
 }
 
-void sleep::EnsureAllIslandsAwake(entt::registry& reg) {
+void sleep::EnsureAllIslandsAwake(ecs::Registry& reg) {
   if (reg.storage<TagIslandIsAwake>().size() == reg.storage<TagIsland>().size()) {
     return;
   }
   TagActorsOfIslands(reg, reg.storage<TagIsland>());
-  for (entt::entity island : reg.view<TagIsland>(entt::exclude<TagIslandIsAwake>)) {
+  for (ecs::Entity island : reg.view<TagIsland>(entt::exclude<TagIslandIsAwake>)) {
     reg.emplace<TagIslandIsAwake>(island);
   }
 }
 
-static void EmplaceTagWakeUpOnOverlappingIslands(entt::registry& reg, Span<Aabb const> regions) {
+static void EmplaceTagWakeUpOnOverlappingIslands(ecs::Registry& reg, Span<Aabb const> regions) {
   for (auto&& [e, stepBounds, memberInfo] :
        ecs::GetView<CConservativeStepBounds const, CIslandMemberInfo const>(reg).each()) {
     if (ecs::Has<TagWakeUp>(reg, memberInfo.island)) {
@@ -235,10 +235,10 @@ static void EmplaceTagWakeUpOnOverlappingIslands(entt::registry& reg, Span<Aabb 
 }
 
 // Tag every island that must wake up.
-static void GatherWakeRequests(entt::registry& reg) {
+static void GatherWakeRequests(ecs::Registry& reg) {
   auto const& requests = reg.ctx<CWakeUpRequests const>();
   if (requests.wakeAll) {
-    for (entt::entity island : ecs::GetView<TagIsland>(reg)) {
+    for (ecs::Entity island : ecs::GetView<TagIsland>(reg)) {
       reg.emplace_or_replace<TagWakeUp>(island);
     }
   } else if (!requests.regions.empty()) {
@@ -246,11 +246,11 @@ static void GatherWakeRequests(entt::registry& reg) {
   }
 }
 
-void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
+void sleep::GatherWakeRequestsBeforeBroadphase(ecs::Registry& reg) {
   auto& requests = reg.ctx<CWakeUpRequests>();
   // Also wakes the islands that merge into a forced global island after the broadphase.
   if (requests.wakeAll || island::WillMergeIntoGlobalIsland(reg)) {
-    for (entt::entity island : ecs::GetView<TagIsland>(reg, entt::exclude<TagWakeUp>)) {
+    for (ecs::Entity island : ecs::GetView<TagIsland>(reg, entt::exclude<TagWakeUp>)) {
       reg.emplace<TagWakeUp>(island);
     }
     return;
@@ -259,7 +259,7 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
     EmplaceTagWakeUpOnOverlappingIslands(reg, MakeConstSpan(requests.regions));
     requests.regions.clear();
   }
-  for (entt::entity island :
+  for (ecs::Entity island :
        ecs::GetView<TagIslandCompositionChanged>(reg, entt::exclude<TagIslandIsAwake, TagWakeUp>)) {
     reg.emplace<TagWakeUp>(island);
   }
@@ -267,10 +267,10 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
 
 // True if any actor in the island cannot sleep, including compounds and static articulated links.
 [[nodiscard]] static bool HasActorThatCannotSleep(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
   auto const& cannotSleep = ecs::FindPool<TagCannotSleep>(reg);
-  return !cannotSleep.empty() && std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+  return !cannotSleep.empty() && std::ranges::any_of(descendants.actors, [&](ecs::Entity e) {
     return cannotSleep.contains(e);
   });
 }
@@ -279,14 +279,14 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
 // actor in it can sleep. Compounds need no request, so articulations and automatic compounds
 // qualify if their members requested it.
 [[nodiscard]] static bool ShouldSleepOnRequest(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
   if (HasActorThatCannotSleep(reg, descendants)) {
     return false;
   }
   auto const& requested = ecs::FindPool<TagSleepRequested>(reg);
   bool hasRequest = false;
-  for (entt::entity e : descendants.actors) {
+  for (ecs::Entity e : descendants.actors) {
     if (ecs::Has<TagCompoundActor>(reg, e) || ecs::Has<TagStaticActor>(reg, e)) {
       continue;
     }
@@ -300,7 +300,7 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
 
 // Sleep requests are ignored where islands cannot sleep, and by quasistatic steps, which solve
 // every island.
-[[nodiscard]] static bool CanHonorSleepRequests(entt::registry const& reg) {
+[[nodiscard]] static bool CanHonorSleepRequests(ecs::Registry const& reg) {
   return !ecs::FindPool<TagSleepRequested>(reg).empty() && reg.ctx<CSleepParams const>().canSleep &&
       !reg.try_ctx<TagSceneRecordingEnabled>() && IsFinite(reg.ctx<CSceneTime const>().DeltaTime());
 }
@@ -308,7 +308,7 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
 // Wake the tagged islands, even those that requested sleep, and restart their rest windows. Their
 // changed actors need current step bounds and previous states, and PreStep decides sleep requests
 // once the islands have merged and split for the step.
-void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
+void sleep::ApplyTaggedWakeRequests(ecs::Registry& reg) {
   TagActorsOfIslands(reg, ecs::FindPool<TagWakeUp>(reg));
   for (auto&& [island, state] : ecs::GetView<TagWakeUp, CIslandSleepState>(reg).each()) {
     ResetRestHistory(state);
@@ -317,7 +317,7 @@ void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
   ecs::Clear<TagWakeUp>(reg);
 }
 
-static void ApplyWakeRequests(entt::registry& reg) {
+static void ApplyWakeRequests(ecs::Registry& reg) {
   sleep::ApplyTaggedWakeRequests(reg);
   auto& requests = reg.ctx<CWakeUpRequests>();
   requests.wakeAll = false;
@@ -326,7 +326,7 @@ static void ApplyWakeRequests(entt::registry& reg) {
 
 // Parks a sleeping actor in a steady state that the per-actor step systems would leave unchanged.
 // Its step bounds are parked separately, once its CBoundingVolume is up to date.
-static void PutActorToSleep(entt::registry& reg, entt::entity e) {
+static void PutActorToSleep(ecs::Registry& reg, ecs::Entity e) {
   if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
     convergence->stageStatus = ConvergenceStatus::None;
     convergence->stepStatus = ConvergenceStatus::None;
@@ -343,15 +343,15 @@ static void PutActorToSleep(entt::registry& reg, entt::entity e) {
   ecs::TryInvokeOnEntity(&soft::UpdateRigidTransformEval, reg, e);
 }
 
-static bool HasDynamicStepBounds(entt::registry const& reg, entt::entity e) {
+static bool HasDynamicStepBounds(ecs::Registry const& reg, ecs::Entity e) {
   return ecs::Has<CConservativeStepBounds>(reg, e) && !ecs::Has<TagStaticActor>(reg, e);
 }
 
 // Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake.
-static void UntagActorsOfSleepingIslands(entt::registry& reg) {
+static void UntagActorsOfSleepingIslands(ecs::Registry& reg) {
   auto const& awakeIslands = ecs::FindPool<TagIslandIsAwake>(reg);
   // Removing the current entity does not invalidate the view's iteration.
-  for (entt::entity e : ecs::GetView<TagActorIsAwake>(reg)) {
+  for (ecs::Entity e : ecs::GetView<TagActorIsAwake>(reg)) {
     auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
     if (memberInfo && !awakeIslands.contains(memberInfo->island)) {
       PutActorToSleep(reg, e);
@@ -364,7 +364,7 @@ static void UntagActorsOfSleepingIslands(entt::registry& reg) {
 }
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-void sleep::CheckActorAwakeTags(entt::registry const& reg) {
+void sleep::CheckActorAwakeTags(ecs::Registry const& reg) {
   auto const& awakeIslands = ecs::FindPool<TagIslandIsAwake>(reg);
   for (auto&& [e, memberInfo] : ecs::GetView<CIslandMemberInfo const>(reg).each()) {
     MOCHI_ASSERT_VERBOSE(
@@ -389,8 +389,8 @@ void sleep::CheckActorAwakeTags(entt::registry const& reg) {
 // without a shape, such as intermediate joint frames, cannot move anything on their own, so they
 // are judged by their bounds.
 [[nodiscard]] static RigidBodyInertia const* TryGetShapelessInertia(
-    entt::registry const& reg,
-    entt::entity e) {
+    ecs::Registry const& reg,
+    ecs::Entity e) {
   if (ecs::Has<CShape>(reg, e)) {
     return nullptr;
   }
@@ -403,7 +403,7 @@ void sleep::CheckActorAwakeTags(entt::registry const& reg) {
 // allowance does not grow with it. For an actor with mass but no shape, the box is centered on its
 // center of mass with half-extents of the root-mean-square distance of its mass from it, which is
 // at least its radius of gyration about any axis. Invalid inertia can make its square negative.
-[[nodiscard]] static Aabb GetGeometryWorldAabb(entt::registry const& reg, entt::entity e) {
+[[nodiscard]] static Aabb GetGeometryWorldAabb(ecs::Registry const& reg, ecs::Entity e) {
   TransformRT const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
   if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
     Vec4r const com = worldFromLocal.TransformPoint(inertia->GetCenterOfMassLocal());
@@ -417,7 +417,7 @@ void sleep::CheckActorAwakeTags(entt::registry const& reg) {
 
 // Distance [m] that rounding noise can move the actor's geometry.
 [[nodiscard]] static real
-GetRoundingNoise(real roundingNoiseSteps, entt::registry const& reg, entt::entity e) {
+GetRoundingNoise(real roundingNoiseSteps, ecs::Registry const& reg, ecs::Entity e) {
   return roundingNoiseSteps * std::numeric_limits<real>::epsilon() *
       MaxAbsCoordinate(GetGeometryWorldAabb(reg, e));
 }
@@ -507,8 +507,8 @@ struct GeometryPositions {
 // skin-only actors use their contact skin, and colliders also use their nodes. The bounds update
 // has computed the contact skin from the current pose.
 [[nodiscard]] static GeometryPositions GetGeometryPositions(
-    entt::registry const& reg,
-    entt::entity e) {
+    ecs::Registry const& reg,
+    ecs::Entity e) {
   if (auto const* skinned = ecs::TryGet<
           CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(reg, e)) {
     return {.nodes = skinned->value.GetConstSpan()};
@@ -528,13 +528,13 @@ struct GeometryPositions {
 }
 
 // Number of values that AppendRestPose appends for a soft or shell actor.
-[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+[[nodiscard]] static size_t GetRestPoseSize(ecs::Registry const& reg, ecs::Entity e) {
   GeometryPositions const positions = GetGeometryPositions(reg, e);
   return 1 + positions.nodes.size() + positions.contactSkin.size();
 }
 
 // Appends the local bounds radius and the local positions of the actor's geometry.
-static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+static void AppendRestPose(ecs::Registry const& reg, ecs::Entity e, DynamicArray<real>& out) {
   GeometryPositions const positions = GetGeometryPositions(reg, e);
   out.push_back(GetLocalBoundsRadius(ecs::Get<CBoundingVolume const>(reg, e)));
   out.append(positions.nodes);
@@ -543,8 +543,8 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 
 // Upper bound on the distance [m] that a point of the actor's geometry moved since `restPose`.
 [[nodiscard]] static real ComputeMaxGeometryDisplacement(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     TransformRT const& restRoot,
     TransformRT const& currentRoot,
     Span<real const> restPose) {
@@ -607,8 +607,8 @@ namespace mochi::rigid {
 // transform, or the distance its mass moved if it has mass but no shape. Rigid bodies and
 // articulated links need nothing else in their rest pose.
 [[nodiscard]] static real ComputeMaxGeometryDisplacement(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     TransformRT const& restRoot,
     TransformRT const& currentRoot) {
   if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
@@ -669,8 +669,8 @@ struct GeometryPositions {
 // point-cloud collider also exposes the centerline of a rod with a skin. The bounds update has
 // computed the skin from the current pose.
 [[nodiscard]] static GeometryPositions GetGeometryPositions(
-    entt::registry const& reg,
-    entt::entity e) {
+    ecs::Registry const& reg,
+    ecs::Entity e) {
   RodPose const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e).value;
   auto const* contactSkin = ecs::Has<TagUseDeformableContactSkin>(reg, e)
       ? ecs::TryGet<CDeformedContactSkinNodes const>(reg, e)
@@ -683,7 +683,7 @@ struct GeometryPositions {
 }
 
 // Number of values that AppendRestPose appends for a rod.
-[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+[[nodiscard]] static size_t GetRestPoseSize(ecs::Registry const& reg, ecs::Entity e) {
   GeometryPositions const positions = GetGeometryPositions(reg, e);
   return 1 + positions.centerline.size() + kSpaceDim3 * positions.frameAxes.size() +
       positions.contactSkin.size();
@@ -691,7 +691,7 @@ struct GeometryPositions {
 
 // Appends the local bounds radius, the local positions of the rod's geometry and, for rods without
 // a skin, the frame axes.
-static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+static void AppendRestPose(ecs::Registry const& reg, ecs::Entity e, DynamicArray<real>& out) {
   GeometryPositions const positions = GetGeometryPositions(reg, e);
   out.push_back(deformable::GetLocalBoundsRadius(ecs::Get<CBoundingVolume const>(reg, e)));
   out.append(positions.centerline);
@@ -703,8 +703,8 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 // for other deformable actors. Like the speed check, rods without a skin add the motion of their
 // material from the change of their frame axes, at their twist radius.
 [[nodiscard]] static real ComputeMaxGeometryDisplacement(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     TransformRT const& restRoot,
     TransformRT const& currentRoot,
     Span<real const> restPose) {
@@ -746,8 +746,8 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 // judged by the speed of their mass instead. This is the only part of the speed check that depends
 // on actor types.
 [[nodiscard]] static real GetJudgedSpeed(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CConservativeStepBounds const& conservativeStepBounds) {
   if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
     // The state shift has already moved the solve's final velocities to the previous step.
@@ -770,13 +770,11 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 // Calls `visit(e, conservativeStepBounds)` for each actor whose speed is judged, in a stable order,
 // until it returns false.
 template <typename Visit>
-static void ForEachJudgedActor(
-    entt::registry const& reg,
-    CIslandDescendants const& descendants,
-    Visit&& visit) {
+static void
+ForEachJudgedActor(ecs::Registry const& reg, CIslandDescendants const& descendants, Visit&& visit) {
   auto const& conservativeStepBoundsStorage = ecs::FindPool<CConservativeStepBounds>(reg);
   auto const& tagStaticActorStorage = ecs::FindPool<TagStaticActor>(reg);
-  for (entt::entity e : descendants.actors) {
+  for (ecs::Entity e : descendants.actors) {
     // Every geometry owner has CConservativeStepBounds. Static articulated links have it too, but
     // their speeds are not updated.
     auto const* conservativeStepBounds = ecs::TryGet(conservativeStepBoundsStorage, e);
@@ -790,7 +788,7 @@ static void ForEachJudgedActor(
 }
 
 [[nodiscard]] static bool AreAllActorsAtRest(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     SleepParamsInternal const& params,
     double timeStep) {
@@ -802,7 +800,7 @@ static void ForEachJudgedActor(
       std::numeric_limits<real>::epsilon() / StaticCast<real>(timeStep);
   bool atRest = true;
   ForEachJudgedActor(
-      reg, descendants, [&](entt::entity e, CConservativeStepBounds const& conservativeStepBounds) {
+      reg, descendants, [&](ecs::Entity e, CConservativeStepBounds const& conservativeStepBounds) {
         // Only the output of a solve that did not diverge can be at rest. The threshold is raised
         // to the rounding noise of the actor's coordinates over one time step. NaN fails every
         // comparison.
@@ -818,7 +816,7 @@ static void ForEachJudgedActor(
 // Judge each awake island's last solve, now that CConservativeStepBounds::maxGeometrySpeed has been
 // computed from its final velocities. The time has already advanced, so the last solve's time step
 // is DeltaTimePrev(). Islands with an actor that cannot sleep are never at rest.
-static void JudgeLastSolves(entt::registry& reg) {
+static void JudgeLastSolves(ecs::Registry& reg) {
   auto const& params = reg.ctx<CSleepParams const>();
   if (!params.canSleep) {
     return;
@@ -857,7 +855,7 @@ static void AppendTransform(TransformRT const& transform, DynamicArray<real>& ou
 
 // The rest pose of an actor's geometry beyond its root transform, and the comparison against it,
 // are the only parts of the displacement check that depend on actor types.
-[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+[[nodiscard]] static size_t GetRestPoseSize(ecs::Registry const& reg, ecs::Entity e) {
   if (ecs::Has<TagRigidActor>(reg, e)) {
     return 0;
   }
@@ -867,7 +865,7 @@ static void AppendTransform(TransformRT const& transform, DynamicArray<real>& ou
   return deformable::GetRestPoseSize(reg, e);
 }
 
-static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+static void AppendRestPose(ecs::Registry const& reg, ecs::Entity e, DynamicArray<real>& out) {
   if (ecs::Has<TagRigidActor>(reg, e)) {
     return;
   }
@@ -879,8 +877,8 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 }
 
 [[nodiscard]] static real ComputeMaxGeometryDisplacement(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     TransformRT const& restRoot,
     TransformRT const& currentRoot,
     Span<real const> restPose) {
@@ -895,18 +893,18 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 
 // Records, for each judged actor, its root transform followed by the rest of its rest pose.
 static void RecordRestPose(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     CIslandSleepState& state) {
   size_t size = 0;
-  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+  ForEachJudgedActor(reg, descendants, [&](ecs::Entity e, CConservativeStepBounds const&) {
     size += kNumTransformValues + GetRestPoseSize(reg, e);
     return true;
   });
   auto& out = state.restPose;
   out.clear();
   out.reserve(size);
-  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+  ForEachJudgedActor(reg, descendants, [&](ecs::Entity e, CConservativeStepBounds const&) {
     AppendTransform(ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal(), out);
     AppendRestPose(reg, e, out);
     return true;
@@ -918,7 +916,7 @@ static void RecordRestPose(
 // counts the solve as a rest step but not its duration, so that minRestTime covers the motion that
 // the comparison sees.
 static void StartRestWindow(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     CIslandSleepState& state) {
   RecordRestPose(reg, descendants, state);
@@ -929,7 +927,7 @@ static void StartRestWindow(
 // True if no point of any actor moved farther than the threshold, or than its rounding noise, since
 // RecordRestPose.
 [[nodiscard]] static bool AreAllActorsAtRestPose(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     Span<real const> restPose,
     SleepParamsInternal const& params) {
@@ -937,7 +935,7 @@ static void StartRestWindow(
   real const roundingNoiseSteps = StaticCast<real>(params.roundingNoiseSteps);
   bool atRest = true;
   size_t offset = 0;
-  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+  ForEachJudgedActor(reg, descendants, [&](ecs::Entity e, CConservativeStepBounds const&) {
     size_t const actorRestPoseSize = GetRestPoseSize(reg, e);
     // A different layout means the actor changed; record again.
     if (offset + kNumTransformValues + actorRestPoseSize > restPose.size()) {
@@ -958,7 +956,7 @@ static void StartRestWindow(
   return atRest && offset == restPose.size();
 }
 
-static void PutIslandToSleep(entt::registry& reg, entt::entity island) {
+static void PutIslandToSleep(ecs::Registry& reg, ecs::Entity island) {
   MOCHI_ASSERT_VERBOSE(
       ecs::Has<TagIslandIsAwake>(reg, island), "Expected an island that was awake to begin with");
 
@@ -969,7 +967,7 @@ static void PutIslandToSleep(entt::registry& reg, entt::entity island) {
 }
 
 // Put islands to sleep if they have been at rest long enough.
-static void SleepRestingIslands(entt::registry& reg) {
+static void SleepRestingIslands(ecs::Registry& reg) {
   // Sleeping islands are not recorded, so nothing sleeps while recording.
   auto const& params = reg.ctx<CSleepParams const>();
   if (!params.canSleep || reg.try_ctx<TagSceneRecordingEnabled>()) {
@@ -1002,8 +1000,8 @@ static void SleepRestingIslands(entt::registry& reg) {
   }
 }
 
-void sleep::RequestSleep(entt::registry& reg, entt::entity actor) {
-  auto const request = [&](entt::entity e) {
+void sleep::RequestSleep(ecs::Registry& reg, ecs::Entity actor) {
+  auto const request = [&](ecs::Entity e) {
     if (!ecs::Has<TagStaticActor>(reg, e)) {
       reg.emplace_or_replace<TagSleepRequested>(e);
     }
@@ -1011,13 +1009,13 @@ void sleep::RequestSleep(entt::registry& reg, entt::entity actor) {
   ForEntityAndEachDescendant(reg, actor, request);
   // A soft skinned actor's soft actors join its compound only at the next step.
   if (auto const* blended = ecs::TryGet<CBlendedComposition const>(reg, actor)) {
-    for (entt::entity soft : blended->soft) {
+    for (ecs::Entity soft : blended->soft) {
       ForEntityAndEachDescendant(reg, soft, request);
     }
   }
 }
 
-void sleep::SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep) {
+void sleep::SetCanSleep(ecs::Registry& reg, ecs::Entity actor, bool canSleep) {
   if (canSleep) {
     reg.remove<TagCannotSleep>(actor);
     return;
@@ -1032,13 +1030,13 @@ void sleep::SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep) 
   }
 }
 
-bool sleep::CanSleep(entt::registry const& reg, entt::entity actor) {
+bool sleep::CanSleep(ecs::Registry const& reg, ecs::Entity actor) {
   return !ecs::Has<TagCannotSleep>(reg, actor);
 }
 
 // Put islands that go to sleep on request to sleep, regardless of motion and of the wake requests
 // gathered so far, or keep them asleep, then clear all requests.
-static void PutRequestedIslandsToSleep(entt::registry& reg) {
+static void PutRequestedIslandsToSleep(ecs::Registry& reg) {
   if (CanHonorSleepRequests(reg)) {
     for (auto&& [island, state, descendants] :
          ecs::GetView<CIslandSleepState, CIslandDescendants const>(reg).each()) {
@@ -1054,7 +1052,7 @@ static void PutRequestedIslandsToSleep(entt::registry& reg) {
   ecs::Clear<TagSleepRequested>(reg);
 }
 
-void sleep::PreStep(entt::registry& reg) {
+void sleep::PreStep(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   GatherWakeRequests(reg);
   PutRequestedIslandsToSleep(reg);
@@ -1070,21 +1068,20 @@ void sleep::PreStep(entt::registry& reg) {
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
-bool sleep::IsIslandAwake(entt::registry const& reg, entt::entity island) {
+bool sleep::IsIslandAwake(ecs::Registry const& reg, ecs::Entity island) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, island), "Not an island.");
   return ecs::Has<TagIslandIsAwake>(reg, island);
 }
 
-void sleep::ForceSleep(entt::registry& reg, entt::entity island) {
+void sleep::ForceSleep(ecs::Registry& reg, ecs::Entity island) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, island), "Not an island.");
   reg.remove<TagIslandIsAwake>(island);
   reg.remove<TagWakeUp>(island);
 }
 
-static void ParkSleepingActorsAfterRestore(entt::registry& reg, Error& error) {
+static void ParkSleepingActorsAfterRestore(ecs::Registry& reg, Error& error) {
   MOCHI_ERROR_RETURN(error);
-  for (entt::entity e :
-       ecs::GetView<CIslandMemberInfo const>(reg, entt::exclude<TagActorIsAwake>)) {
+  for (ecs::Entity e : ecs::GetView<CIslandMemberInfo const>(reg, entt::exclude<TagActorIsAwake>)) {
     if (!compound::IsAutoCompound(reg, e)) {
       PutActorToSleep(reg, e);
     }
@@ -1094,7 +1091,7 @@ static void ParkSleepingActorsAfterRestore(entt::registry& reg, Error& error) {
 
 // A restore brings back the captured sleep state, but not the configuration that keeps islands
 // awake. Must come after the islands are restored.
-static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
+static void WakeIslandsIfTheyCannotSleep(ecs::Registry& reg, Error& error) {
   MOCHI_ERROR_RETURN(error);
   if (!reg.ctx<CSleepParams const>().canSleep) {
     reg.ctx<CWakeUpRequests>().regions.clear();
@@ -1111,7 +1108,7 @@ static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
   sleep::EnsureAllIslandsAwake(reg);
 }
 
-void sleep::InitializeOnce(entt::registry& reg) {
+void sleep::InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CIslandSleepState>(reg);
   ecs::RegisterComponent<CSleepParams>(reg);
   ecs::RegisterComponent<CWakeUpRequests>(reg);

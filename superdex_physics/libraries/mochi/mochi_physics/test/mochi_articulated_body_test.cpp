@@ -88,7 +88,7 @@ static auto RandomVector(RandomEngine& generator, int size) {
 }
 
 template <TimeStep kStep>
-[[nodiscard]] static Double3 GetWorldCom(entt::registry const& reg, entt::entity link) {
+[[nodiscard]] static Double3 GetWorldCom(ecs::Registry const& reg, ecs::Entity link) {
   return mochi::rigid::GetWorldFromCenterOfMass<kStep>(reg, link).translation;
 }
 
@@ -122,7 +122,7 @@ static void NormalizeQuaternion(ColumnVectorView<real, RigidSize::kRot> outVecto
 // A single-link actor with a Hard (weld) root joint has zero reduced dofs, so no CActorSnle
 // component is emplaced on the compound. The scene must still step without crashing.
 TEST_F(ArticulatedRigidTest, ZeroDof_SingleHardJoint_NoActorSnle) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   ArticulatedActorParams params;
   params.joints = {{.type = ArticulatedJointType::Hard}};
@@ -139,7 +139,7 @@ TEST_F(ArticulatedRigidTest, ZeroDof_SingleHardJoint_NoActorSnle) {
 // A two-link actor with all Hard joints (mirrors the rigid_on_hard_articulated prefab) also has
 // zero reduced dofs and thus no CActorSnle. The scene must still step without crashing.
 TEST_F(ArticulatedRigidTest, ZeroDof_AllHardMultiLink_NoActorSnle) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   ArticulatedActorParams params;
   params.joints = {{.type = ArticulatedJointType::Hard}, {.type = ArticulatedJointType::Hard}};
@@ -251,7 +251,7 @@ TEST_F(ArticulatedRigidTest, OneSidedJointLimitsOnNegativeAxis) {
 
 TEST_F(ArticulatedRigidTest, Rigid_EntitySetSolution) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Create 2 rigid actors
   RigidActorParams rParams{.shape = _cubeShape, .colliderType = ColliderType::Box};
@@ -318,7 +318,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntitySetSolution) {
 
 TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Create 2 rigid actors
   RigidActorParams rParams{.shape = _cubeShape, .colliderType = ColliderType::Box};
@@ -363,7 +363,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   dofOffsetA.poseOffset = 0;
   auto& dofOffsetB = reg.get<CDofOffset>(eB);
   dofOffsetB.poseOffset = RigidSize::kAll;
-  std::vector<entt::entity> rEs = {eA, eB};
+  std::vector<ecs::Entity> rEs = {eA, eB};
   // The solutions are world poses.
   Double3 const worldOrigin{};
   ecs::InvokeForEach(mochi::rigid::StateOrigin::Move, reg, rEs, std::cref(worldOrigin));
@@ -379,7 +379,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   dofOffsetC.poseOffset = 0;
   auto& dofOffsetD = reg.get<CDofOffset>(eD);
   dofOffsetD.poseOffset = RigidSize::kAll;
-  std::vector<entt::entity> arEs = {eC, eD};
+  std::vector<ecs::Entity> arEs = {eC, eD};
   ecs::InvokeForEach(mochi::articulated::rigid::EntityPostNewSolution, reg, arEs);
 
   // Validate that the resulting internal state of the separate and the internal rigid actors is the
@@ -413,7 +413,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
 
 TEST_F(ArticulatedRigidTest, Rigid_EntityPreStep) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Create an articulated rigid and a basic rigid actor
   RigidActorParams params{.shape = _cubeShape, .colliderType = ColliderType::Box};
@@ -466,7 +466,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPreStep) {
 class ArticulatedBodyTest : public test::MochiSceneTestBase {
  public:
   ShapeHandle _cubeShape;
-  entt::entity _eAC;
+  ecs::Entity _eAC;
   DynamicArray<real> _expectedReducedDofsData;
   DynamicArray<real> _expectedFullDofsData;
 
@@ -486,7 +486,7 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
     _scene->CreateRigidActor(rParams, test::ExpectOK{});
   }
 
-  entt::entity CreateArticulatedBody() {
+  ecs::Entity CreateArticulatedBody() {
     TransformRT const offset{Real3{1_r, 0_r, 0_r}};
 
     ArticulatedActorParams params;
@@ -525,7 +525,7 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
     auto eAC = GetEntity(ac->GetHandle());
 
     // Get joint transforms
-    entt::registry const& reg = GetRegistry();
+    ecs::Registry const& reg = GetRegistry();
     _restTransforms = reg.get<CArticulatedRestTransforms const>(eAC);
 
     // Get joint axes
@@ -601,7 +601,7 @@ class ArticulatedBodyTest : public test::MochiSceneTestBase {
 **************************************************************************************/
 TEST_F(ArticulatedBodyTest, Articulated_Initialization) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Collect components
   auto const& groupMembers = reg.get<CGroupMembers const>(_eAC);
@@ -623,7 +623,7 @@ TEST_F(ArticulatedBodyTest, Articulated_Initialization) {
 
 TEST_F(ArticulatedBodyTest, Articulated_EntitySetSolution) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Collect components
   auto const& bodyShape = reg.get<CArticulatedBodyShape const>(_eAC);
@@ -660,7 +660,7 @@ TEST_F(ArticulatedBodyTest, Articulated_EntitySetSolution) {
 
 TEST_F(ArticulatedBodyTest, Articulated_EntityGetSolution) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Collect components
   auto& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(_eAC);
@@ -678,7 +678,7 @@ TEST_F(ArticulatedBodyTest, Articulated_EntityGetSolution) {
 
 TEST_F(ArticulatedBodyTest, Articulated_EntityPostNewSolution) {
   // Get registry
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
 
   // Collect components
   auto& articulatedProps = reg.get<CArticulatedProps>(_eAC);
@@ -717,14 +717,14 @@ TEST_F(ArticulatedBodyTest, Articulated_EntityPostNewSolution) {
 // values are in sync.
 TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
   auto runChecks = [&]() {
-    entt::registry& reg = GetRegistry();
+    ecs::Registry& reg = GetRegistry();
     auto const& skeletonPoseCurr =
         reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(_eAC);
     auto const& groupMembers = reg.get<CGroupMembers const>(_eAC);
     Double3 const rootTranslation =
         reg.get<CRootTransform const>(_eAC).GetPreciseWorldFromLocal().translation;
     for (int i = 0; i < isize(groupMembers.actors); ++i) {
-      entt::entity aE = groupMembers.actors[i];
+      ecs::Entity aE = groupMembers.actors[i];
       auto const& rbState = reg.get<CRigidState<TimeStep::Current> const>(aE).value;
       EXPECT_EQ(skeletonPoseCurr[i].GetRotation(), rbState.GetRotation());
       EXPECT_EQ(skeletonPoseCurr[i].GetTranslation(), rbState.GetTranslation());
@@ -757,7 +757,7 @@ TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
   // Compare after moving and rotating the root, so that world and root-relative values differ. The
   // links' state origin is the new root translation, and their previous states keep their world
   // centers of mass.
-  entt::entity const link = links.back();
+  ecs::Entity const link = links.back();
   Double3 const prevCom = GetWorldCom<TimeStep::Previous>(reg, link);
   TransformRT const worldFromRoot{
       Quaternion::FromRotationVector(Real3{0.1_r, 0.2_r, 0.3_r}), Real3{1_r, 2_r, 3_r}};
@@ -1324,16 +1324,16 @@ TEST_F(ArticulatedBodyDynamicsTest, PoseControllerTargetMotionOfLastStepIsKept) 
   actor->AddArticulatedPoseController(params, test::ExpectOK{});
 
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(actor->GetHandle());
+  ecs::Entity const e = GetEntity(actor->GetHandle());
   auto const getOld = [&] {
     return reg.get<CControllerTarget<TimeStep::Previous>>(e).JointPose()[0];
   };
   auto const getCurrent = [&] {
     return reg.get<CControllerTarget<TimeStep::Current>>(e).JointPose()[0];
   };
-  entt::entity jointConstraint = entt::null;
+  ecs::Entity jointConstraint = entt::null;
   for (auto const& c : reg.get<CControllerConstraints>(e).impl) {
-    entt::entity const ce = GetEntity(c.constraint->GetHandle());
+    ecs::Entity const ce = GetEntity(c.constraint->GetHandle());
     if (reg.all_of<CConstraintTarget<real, TimeStep::Current>>(ce)) {
       jointConstraint = ce;
     }
@@ -1650,7 +1650,7 @@ TEST_IF_F(
 
   auto& reg = test::GetRegistry(scene);
   bool contactFrictionChoiceMatters = false;
-  for (entt::entity island : reg.view<CIslandDescendants const>()) {
+  for (ecs::Entity island : reg.view<CIslandDescendants const>()) {
     auto const& descendants = reg.get<CIslandDescendants const>(island);
     auto const assembleDResidual = [&](SaturationHessianParams const& fitted) {
       SnleProblemFunctions<real> functions;
@@ -1749,7 +1749,7 @@ TEST_IF_F(
   _scene->Step(1e-2_r);
 
   auto& reg = GetRegistry();
-  for (entt::entity const island : reg.view<CIslandDescendants const>()) {
+  for (ecs::Entity const island : reg.view<CIslandDescendants const>()) {
     SnleProblem<real> problem = solver::InitIslandAssembly(
         reg, island, reg.get<CIslandDescendants const>(island), /*syncCurrentState*/ true);
     ColumnVector<real> x0 = problem.solution.Duplicate();
@@ -3188,7 +3188,7 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
   // nodes if null.
   template <TimeStep kStep>
   [[nodiscard]] bool IsSkinningOfLinkTransforms(
-      entt::entity entity,
+      ecs::Entity entity,
       CActiveUniqueNodes const* nodes = nullptr) {
     auto const& reg = GetRegistry();
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity);
@@ -3228,7 +3228,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, DebugSamplesFollowTheQueriedPose) {
   params.links[0].isColliding = false; // Only the skin has samples.
   auto* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
-  entt::entity const e = GetEntity(actor);
+  ecs::Entity const e = GetEntity(actor);
   auto& reg = GetRegistry();
   auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
   DynamicArray<Real3> const before(samples.positions);
@@ -3340,7 +3340,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, EmptyActiveNodesLeaveDerivedStateUncha
   ASSERT_NE(nullptr, actor);
 
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   ASSERT_EQ(0, ecs::Get<CActiveUniqueNodes const>(reg, entity).Count());
   auto& displacements =
       ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(reg, entity)
@@ -3364,7 +3364,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
   ASSERT_NE(nullptr, actor);
 
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   TransformRT& stateFromLink =
       ecs::Get<CArticulatedLinkTransforms<TimeStep::Current>>(reg, entity)[0];
   TransformRT const finiteStateFromLink = stateFromLink;
@@ -3427,7 +3427,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       actor->RegisterQuery(QueryType::SurfaceNodePositions, test::ExpectOK{});
       // A force query makes UpdateQueries evaluate forces.
       actor->RegisterQuery(QueryType::ArticulatedJointWrenches, test::ExpectOK{});
-      entt::entity const entity = GetEntity(actor);
+      ecs::Entity const entity = GetEntity(actor);
       // Subsampling leaves some of the 8 nodes inactive.
       auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes const>(reg, entity);
       ASSERT_EQ(subsampled, activeNodes && activeNodes->Count() > 0 && activeNodes->Count() < 8);
@@ -3560,7 +3560,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, SharedBonesKeepsOnlyActiveSkinningBone
     ASSERT_NE(nullptr, actor);
 
     auto const& reg = GetRegistry();
-    entt::entity const entity = GetEntity(actor);
+    ecs::Entity const entity = GetEntity(actor);
     ContactPartitionStrategy const strategy = ContactPartitionStrategy::SharedBones;
     auto partitions =
         InitializeContactPartitions(reg, entity, entity, MakeSingletonConstSpan(strategy));
@@ -3636,7 +3636,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, DifferentiableSceneRejectsSkinBeforeCr
 // A link with isColliding false drops its rigid contact (the skin collides in its place), while the
 // other links keep theirs.
 TEST_F(CreateSkinnedArticulatedActorTest, LinkWithoutIsCollidingDropsRigidContact) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   auto params = MakeTwoLinkSkinnedParams(_mochiContext);
   params.links[0].isColliding = false;
 
@@ -3696,7 +3696,7 @@ class CreateBlendedActorTest : public CreateSkinnedArticulatedActorTest {
 
 // On the soft-skinned path too, a link collides unless its isColliding is false.
 TEST_F(CreateBlendedActorTest, LinkCollidesUnlessIsCollidingIsFalse) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   for (bool const isColliding : {true, false}) {
     auto params = MakeMinimalBlendedParams(
         CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
@@ -3712,7 +3712,7 @@ TEST_F(CreateBlendedActorTest, LinkCollidesUnlessIsCollidingIsFalse) {
 // A nested soft actor with contact keeps it under a skin without blending data for it. The skin
 // never contacts the nested soft actor.
 TEST_F(CreateBlendedActorTest, SoftWithContactKeepsItUnderASkin) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   auto params = MakeMinimalBlendedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
   params.softParams[0].isColliding = true;
 
@@ -3728,7 +3728,7 @@ TEST_F(CreateBlendedActorTest, SoftWithContactKeepsItUnderASkin) {
 
 // A nested soft actor without contact is blended, and the skin collides in its place.
 TEST_F(CreateBlendedActorTest, SoftWithoutContactIsBlended) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   auto params = MakeMinimalBlendedParams(
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
 
@@ -3741,7 +3741,7 @@ TEST_F(CreateBlendedActorTest, SoftWithoutContactIsBlended) {
 // Blending is independent of contact: a nested soft actor without contact or blending data has no
 // contact surface, and one with both keeps its contact and is blended.
 TEST_F(CreateBlendedActorTest, BlendingIsIndependentOfContact) {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   for (bool const collidingAndBlended : {false, true}) {
     auto params = MakeMinimalBlendedParams(
         CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
@@ -3752,7 +3752,7 @@ TEST_F(CreateBlendedActorTest, BlendingIsIndependentOfContact) {
 
     auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
     ASSERT_NE(nullptr, actor);
-    entt::entity const soft = GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+    ecs::Entity const soft = GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
     EXPECT_EQ(collidingAndBlended, reg.all_of<TagUseContact>(soft));
     EXPECT_EQ(
         collidingAndBlended,
@@ -3814,9 +3814,9 @@ class ExternalPoseResetTest : public CreateBlendedActorTest,
     ASSERT_TRUE(test::NearEqualSpan(parentBefore, nestedBefore, kTolerance));
 
     auto& reg = GetRegistry();
-    entt::entity const parentEntity = GetEntity(parent);
-    entt::entity const linkEntity = GetEntity(link);
-    entt::entity const nestedEntity = GetEntity(nested);
+    ecs::Entity const parentEntity = GetEntity(parent);
+    ecs::Entity const linkEntity = GetEntity(link);
+    ecs::Entity const nestedEntity = GetEntity(nested);
     ASSERT_FALSE(reg.get<CIntegrationArticulatedReducedPose const>(parentEntity).prevSteps.empty());
     ASSERT_FALSE(reg.get<CIntegrationArticulatedJointVels const>(parentEntity).prevSteps.empty());
     ASSERT_FALSE(reg.get<CIntegrationRigidVels const>(linkEntity).prevSteps.empty());
@@ -4005,8 +4005,8 @@ TEST_F(CreateBlendedActorTest, NestedDisplacementSettersPublishDerivedState) {
   parent->SetArticulatedJointVelocities(jointVelocity, test::ExpectOK{});
 
   auto& reg = GetRegistry();
-  entt::entity const parentEntity = GetEntity(parent);
-  entt::entity const nestedEntity = GetEntity(nested);
+  ecs::Entity const parentEntity = GetEntity(parent);
+  ecs::Entity const nestedEntity = GetEntity(nested);
   DynamicArray<real> const childBaseline(nested->GetDisplacements(test::ExpectOK{}));
   DynamicArray<real> const parentBaseline(parent->GetDisplacements(test::ExpectOK{}));
   auto const& childVelocity =
@@ -4166,7 +4166,7 @@ TEST_F(CreateBlendedActorTest, EmptyActiveNodesLeaveDerivedStateUnchanged) {
   ASSERT_NE(nullptr, actor);
 
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   ASSERT_EQ(0, reg.get<CActiveUniqueNodes const>(entity).Count());
   auto& displacements =
       reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(entity)
@@ -4422,9 +4422,9 @@ TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
   Actor* const box = CreateBox(reference, Real3{-1.02_r, 0_r, 0_r}, /*isStatic*/ true);
   auto& reg = GetRegistry();
   auto& refReg = test::GetRegistry(reference);
-  entt::entity const e = GetEntity(actor);
-  entt::entity const ref = mochi::GetEntity(refReg, refActor->GetHandle(), test::ExpectOK{});
-  entt::entity const side = mochi::GetEntity(refReg, box->GetHandle(), test::ExpectOK{});
+  ecs::Entity const e = GetEntity(actor);
+  ecs::Entity const ref = mochi::GetEntity(refReg, refActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const side = mochi::GetEntity(refReg, box->GetHandle(), test::ExpectOK{});
   auto const step = [&]() {
     _scene->Step(CSceneTime::kDefaultTimeStep);
     reference->Step(CSceneTime::kDefaultTimeStep);

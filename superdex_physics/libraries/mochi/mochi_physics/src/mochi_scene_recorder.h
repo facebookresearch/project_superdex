@@ -80,15 +80,15 @@ class SceneRecorder final {
   void AddStepEvent();
 
   // ECS Callbacks
-  void OnCreateActor(entt::registry& reg, entt::entity e);
-  void OnDestroyActor(entt::registry& reg, entt::entity e);
+  void OnCreateActor(ecs::Registry::Base& reg, ecs::Entity e);
+  void OnDestroyActor(ecs::Registry::Base& reg, ecs::Entity e);
 
   SceneImpl& _scene;
-  entt::registry& _registry;
+  ecs::Registry& _registry;
   std::unique_ptr<GroupWriter> _writer;
   std::unique_ptr<GroupWriter::ScopeGuard> _eventsGroup;
-  std::vector<entt::entity> _createdActors;
-  std::vector<entt::entity> _destroyedActors;
+  std::vector<ecs::Entity> _createdActors;
+  std::vector<ecs::Entity> _destroyedActors;
   Error _error;
   double _timeTotal = 0.0;
   double _timeStep = 0.0;
@@ -96,7 +96,7 @@ class SceneRecorder final {
   uint64_t _eventCounter = 0;
   bool _hasReportedError = false;
   experimental::RecordingParams _params;
-  std::vector<std::pair<entt::entity, QueryHandle>> _queries;
+  std::vector<std::pair<ecs::Entity, QueryHandle>> _queries;
 };
 
 /**********************************************************************************************
@@ -209,7 +209,7 @@ void WriteTransformAttributes(
     CRecordingData& data);
 
 namespace scene_recorder {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

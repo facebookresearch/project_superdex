@@ -49,8 +49,8 @@
 using namespace mochi;
 
 static void EmplaceShellActorDiscretization(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     std::shared_ptr<TriangularMeshShape const> shape) {
   reg.emplace<CShape>(e, shape);
   reg.emplace<CTriangularMesh>(e, shape->GetMesh());
@@ -70,8 +70,8 @@ static void EmplaceShellActorDiscretization(
 }
 
 static void EmplaceShellActorContact(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ShellActorParams const& params,
     std::shared_ptr<TriangularMeshShape const> shape,
     Error& error) {
@@ -100,8 +100,8 @@ static void EmplaceShellActorContact(
 }
 
 static void EmplaceShellShellContact(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ShellActorParams const& params,
     TriangularMesh const& actorTriMesh,
     Error& error) {
@@ -159,8 +159,8 @@ static void EmplaceShellShellContact(
 }
 
 void mochi::InitShellActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ShellActorParams const& params,
     std::shared_ptr<TriangularMeshShape const> shapePtr,
     Error& error) {

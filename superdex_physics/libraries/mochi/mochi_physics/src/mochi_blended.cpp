@@ -46,8 +46,8 @@ using namespace mochi::skinned;
 // actor. The implementation works on first-come-first-serve-basis, i.e., it picks the first
 // boundary face that has the required node.
 static void AugmentSoftActorBoundaryDiscretization(
-    entt::registry& reg,
-    entt::entity soft,
+    ecs::Registry& reg,
+    ecs::Entity soft,
     Span<int const> necessaryNodesSpan) {
   // If the soft actor has no hyper-reduction, we're done.
   auto* activeBdFacesSoft = ecs::TryGet<CActiveBoundaryFaces>(reg, soft);
@@ -95,8 +95,8 @@ static void AugmentSoftActorBoundaryDiscretization(
 }
 
 static void InitBlendedMesh(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedSkinParams const& params,
     std::shared_ptr<Shape const> shape,
     Error& error) {
@@ -245,7 +245,7 @@ static void ResolveBlending(
 
   // Iterate over nested soft actors and blend displacements and positions
   for (int s = 0; s < composition.soft.size(); s++) {
-    entt::entity const soft = composition.soft[s];
+    ecs::Entity const soft = composition.soft[s];
     auto const& blending = blendingData[s];
     auto const& softDisp =
         reg.template get<CDisplacementSlice<real, kStep, DisplacementLayer::Skinned> const>(soft);
@@ -263,8 +263,8 @@ static void ResolveBlending(
 }
 
 void blended::ResolveAllNodeBlendingDisplacementsPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities) {
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
       &ResolveBlending<TimeStep::Current, /* kForceUseAllNodes */ true>, reg, entities);
@@ -276,7 +276,7 @@ void blended::UpdateMaxGeometrySpeed(
     ecs::PartialRegistry<CConservativeStepBounds const> reg,
     CBlendedComposition const& composition,
     CConservativeStepBounds& inOutStepBounds) {
-  for (entt::entity const soft : composition.soft) {
+  for (ecs::Entity const soft : composition.soft) {
     inOutStepBounds.maxGeometrySpeed =
         Max(inOutStepBounds.maxGeometrySpeed,
             reg.get<CConservativeStepBounds const>(soft).maxGeometrySpeed);
@@ -284,8 +284,8 @@ void blended::UpdateMaxGeometrySpeed(
 }
 
 void blended::AttachNestedSoftActors(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<ActorHandle const> softHandles) {
   MOCHI_ASSERT(ecs::Has<TagArticulatedActor const>(reg, e), "Not an articulated actor.");
 
@@ -306,8 +306,8 @@ void blended::AttachNestedSoftActors(
 }
 
 void blended::InitBlendedActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedActorParams const& params,
     std::shared_ptr<Shape const> blendedShapePtr,
     Error& error) {
@@ -334,7 +334,7 @@ void blended::InitBlendedActor(
   ResolveAllNodeBlendingDisplacementsPipeline(reg, MakeSingletonConstSpan(e));
 }
 
-void blended::PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void blended::PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -344,7 +344,7 @@ void blended::PreStagePipeline(entt::registry& reg, Span<entt::entity const> ent
       &ResolveBlending<TimeStep::StageStart>, reg, entities);
 }
 
-void blended::UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void blended::UpdateDerivedStatePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -354,7 +354,7 @@ void blended::UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity 
 }
 
 namespace mochi::blended {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CBlendingData>(reg);
   ecs::RegisterComponent<CBlendedActiveNodes>(reg);
   ecs::RegisterComponent<CBlendedComposition>(reg);

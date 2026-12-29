@@ -118,7 +118,7 @@ void SetElastoPlasticFriction(Scene* scene, bool enabled) {
 // Zero-step (solve-free) assembly with exact force reproduction during scene replay.
 // ---------------------------------------------------------------------------------------------
 
-using SceneForces = std::map<std::vector<entt::entity>, ColumnVector<real>>;
+using SceneForces = std::map<std::vector<ecs::Entity>, ColumnVector<real>>;
 
 // Expects the solve-free Step(0.0) island residuals to reproduce the reference (real-step)
 // residuals bit-exactly, with the same island partition.
@@ -142,7 +142,7 @@ static SceneForces RunAndReadAssembledForces(Scene* scene, RunT&& run) {
   SceneForces forces;
   std::mutex mutex;
   island::SetTestCallback_AssembledResidual(
-      reg, [&](entt::entity island, ColumnVectorView<real const> residual) {
+      reg, [&](ecs::Entity island, ColumnVectorView<real const> residual) {
         auto const& actors = reg.get<CIslandDescendants const>(island).actors;
         std::scoped_lock lock(mutex);
         forces[actors] = residual;
@@ -452,7 +452,7 @@ TEST_P(QuasistaticHistoryFallbackTest, DynamicStepAfterQuasistaticStepIsReproduc
 }
 
 static CallbackHandle
-ObserveFinitePreviousRigidPose(Scene* scene, entt::entity actor, bool& previousPoseIsFinite) {
+ObserveFinitePreviousRigidPose(Scene* scene, ecs::Entity actor, bool& previousPoseIsFinite) {
   return scene->RegisterPostStepCallback(
       "Observe reconstructed previous pose",
       [scene, actor, &previousPoseIsFinite](StepInfo const&) {
@@ -478,7 +478,7 @@ TEST_P(QuasistaticHistoryFallbackTest, ActorCreatedAfterQuasistaticStepHasFinite
       {.translation = Real3{2_r, 1_r, 0_r},
        .linearVelocity = Real3{0.6_r, -0.4_r, 0.7_r},
        .angularVelocity = Real3{0.2_r, -0.1_r, 0.3_r}});
-  entt::entity const newActorEntity = GetEntity(reg, newActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const newActorEntity = GetEntity(reg, newActor->GetHandle(), test::ExpectOK{});
   bool previousPoseIsFinite = false;
   CallbackHandle const callback =
       ObserveFinitePreviousRigidPose(scene, newActorEntity, previousPoseIsFinite);
@@ -509,7 +509,7 @@ TEST_P(QuasistaticHistoryFallbackTest, InvalidatedHistoryHasFinitePreview) {
   reg.ctx<CSceneTime>().Reset(
       0.0, CSceneTime::kDefaultTimeStep, std::numeric_limits<double>::infinity());
   actor->SetVelocity(Real3{0.6_r, -0.4_r, 0.7_r}, Real3{0_r, 0_r, 0_r}, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const actorEntity = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
   bool previousPoseIsFinite = false;
   CallbackHandle const callback =
       ObserveFinitePreviousRigidPose(scene, actorEntity, previousPoseIsFinite);
@@ -665,9 +665,9 @@ TEST_F(ZeroStepContactQueryTest, ExternalPoseEditPreservesFollowingStep) {
 
   auto& controlReg = GetRegistry(controlScene);
   auto& probeReg = GetRegistry(probeScene);
-  entt::entity const controlEntity =
+  ecs::Entity const controlEntity =
       GetEntity(controlReg, controlBox->GetHandle(), test::ExpectOK{});
-  entt::entity const probeEntity = GetEntity(probeReg, probeBox->GetHandle(), test::ExpectOK{});
+  ecs::Entity const probeEntity = GetEntity(probeReg, probeBox->GetHandle(), test::ExpectOK{});
   EXPECT_TRUE(controlReg.get<CConservativeStepBounds const>(controlEntity).needsNextStepRelaxation);
   EXPECT_TRUE(probeReg.get<CConservativeStepBounds const>(probeEntity).needsNextStepRelaxation);
 
@@ -1167,7 +1167,7 @@ TEST_F(ZeroStepContactQueryTest, ZeroStepSkipsDivergedIslands) {
   ASSERT_EQ(ConvergenceStatus::Diverged, diverging->GetConvergenceStatus());
 
   auto const isAssembled = [&](SceneForces const& forces, Actor const* actor) {
-    entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+    ecs::Entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
     return std::ranges::any_of(forces, [e](auto const& island) {
       return std::ranges::find(island.first, e) != island.first.end();
     });

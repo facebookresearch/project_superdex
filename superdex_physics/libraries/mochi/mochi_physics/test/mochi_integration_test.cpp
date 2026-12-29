@@ -1041,7 +1041,7 @@ TEST_P(IntegrationMethodTest, ActorWithoutInertiaEndsStepAtEquilibrium) {
   }
   auto const numIslandStages = [this](Actor* actor) {
     auto const& reg = GetRegistry();
-    entt::entity const island = reg.get<CIslandMemberInfo const>(GetEntity(actor)).island;
+    ecs::Entity const island = reg.get<CIslandMemberInfo const>(GetEntity(actor)).island;
     return isize(reg.get<CIslandSolverStats const>(island).stages);
   };
   EXPECT_EQ(GetNumStages(GetMethodEndingAtLastStage(method)), numIslandStages(cube));

@@ -137,8 +137,8 @@ static VMatrix3x3r SqrtSym3x3(VSymMatrix3x3r const& sym) {
  * the world frame to match the world-frame rotational residual DoFs.
  */
 static void GetRigidActorResidualWeights(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     real aRef,
     ColumnVector<real>& outWeights) {
   MOCHI_ASSERT_VERBOSE(
@@ -200,7 +200,7 @@ ResidualWeightsFromMasses(Span<real const> masses, real totalMass, real aRef) {
  * subsampling, so M_j — and thus the weighted residual norm — is independent of subsampling ratio.
  */
 static ColumnVector<real>
-GetRomActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
+GetRomActorResidualWeights(ecs::Registry const& reg, ecs::Entity actor, real aRef) {
   MOCHI_ASSERT_VERBOSE((ecs::HasAll<TagSoftActor, TagRomActor>(reg, actor)), "Expected ROM actor.");
 
   auto const& romJac = ecs::Get<rom::CRomJacobian const>(reg, actor);
@@ -252,7 +252,7 @@ GetRomActorResidualWeights(entt::registry const& reg, entt::entity actor, real a
  * @note Delegates to @ref GetRomActorResidualWeights for ROMs.
  */
 static ColumnVector<real>
-GetSoftActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
+GetSoftActorResidualWeights(ecs::Registry const& reg, ecs::Entity actor, real aRef) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagSoftActor>(reg, actor), "Expected soft actor.");
 
   if (ecs::Has<TagRomActor>(reg, actor)) {
@@ -273,7 +273,7 @@ GetSoftActorResidualWeights(entt::registry const& reg, entt::entity actor, real 
  * - ||r||_W = 1 under characteristic loading.
  */
 static ColumnVector<real>
-GetShellActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
+GetShellActorResidualWeights(ecs::Registry const& reg, ecs::Entity actor, real aRef) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagShellActor>(reg, actor), "Expected shell actor.");
 
   return ResidualWeightsFromMasses(
@@ -302,7 +302,7 @@ GetShellActorResidualWeights(entt::registry const& reg, entt::entity actor, real
  * and element-wise quantities wrap around at the seam.
  */
 static ColumnVector<real>
-GetRodActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
+GetRodActorResidualWeights(ecs::Registry const& reg, ecs::Entity actor, real aRef) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
   MOCHI_ASSERT_VERBOSE(aRef > 0_r, "Characteristic acceleration must be positive.");
 
@@ -457,7 +457,7 @@ template <int kBlockSize>
  * convergence criteria.
  */
 static DynamicArray<SubtreeInertia> ComputeSubtreeInertias(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CGroupMembers const& groupMembers,
     CArticulatedParents const& parents,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
@@ -551,8 +551,8 @@ template <int kBlockSize>
  *    joint inertia doesn't bear.
  */
 static void GetArticulatedActorResidualWeights(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     real aRef,
     ColumnVector<real>& outWeights) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagArticulatedActor>(reg, actor), "Expected articulated actor.");
@@ -637,8 +637,8 @@ static void GetArticulatedActorResidualWeights(
 }
 
 void UpdateActorConvergenceWeights(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     CActorSnle const& actorSnle,
     CActorConvergenceWeights& outWeights) {
   static_assert(

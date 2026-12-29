@@ -57,7 +57,7 @@ struct CBackPropagationPhase {
 
 // Whether a differentiable scene with differentiability on is between PrepareBackPropagate and
 // BackPropagate, where the output duals read the queries of the prepared step.
-inline bool IsBackPropagationPrepared(entt::registry const& reg) {
+inline bool IsBackPropagationPrepared(ecs::Registry const& reg) {
   auto const* phase = reg.try_ctx<CBackPropagationPhase const>();
   return phase && phase->value == BackPropagationPhase::Prepared &&
       reg.try_ctx<TagDifferentiabilityEnabled const>();
@@ -288,12 +288,12 @@ Real3 const& GetCollidingPosition(ContactDetectionResult const& data, int contac
 // Whether some actor of an island has contact-force queries. Only such islands have contact-force
 // adjoints, which need the contacts at the solution.
 [[nodiscard]] bool HasContactForceQueries(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants);
 
-void PrepareBackPropagation(entt::registry& reg);
+void PrepareBackPropagation(ecs::Registry& reg);
 
-void BackPropagationSolve(entt::registry& reg);
+void BackPropagationSolve(ecs::Registry& reg);
 
 /**************************************************************************
   Per-actor systems
@@ -302,18 +302,18 @@ void BackPropagationSolve(entt::registry& reg);
 // System to emplace differentiability components on actors
 void EmplaceDifferentiabilityComponents(
     int numDerivedStateDofs,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CActorDofInfo const& dofInfo);
 
 // System to emplace components for differentiable contact forces
 void EmplaceDifferentiableContactComponents(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CActorDofInfo const& dofInfo);
 
 // System to emplace differentiability components on constraints
-void EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, entt::entity e);
+void EmplaceConstraintDifferentiabilityComponents(ecs::Registry& reg, ecs::Entity e);
 
 // System to reset back-propagation components between runs.
 void ResetBackPropagationContainers(
@@ -343,8 +343,8 @@ void PrepareContactForceAdjoints(
 // rotation increment, to its state adjoint. A link adds it through its forward kinematics to the
 // state adjoint of its articulated actor. Static actors have no state adjoint.
 void AddRigidPoseGradient(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ColumnVectorView<real const, RigidSize::kDAll> gradPose);
 
 // Accumulates the adjoints gradForce and gradTorque of the world-frame total contact force and
@@ -352,16 +352,16 @@ void AddRigidPoseGradient(
 // collisions with exclusiveCollider, or all of them if it is entt::null. Must be called after
 // PrepareBackPropagate and before BackPropagate.
 void AddContactWrenchWorldAdjoints(
-    entt::registry& reg,
-    entt::entity e,
-    entt::entity exclusiveCollider,
+    ecs::Registry& reg,
+    ecs::Entity e,
+    ecs::Entity exclusiveCollider,
     Vec4r gradForce,
     Vec4r gradTorque);
 
 // System to accumulate contact force adjoints to actor level. With elasto-plastic friction, it also
 // adds the direct dependence of the queried contact forces on the anchor offsets that the step
 // read.
-void AccumulateContactForceAdjoints(entt::registry& reg);
+void AccumulateContactForceAdjoints(ecs::Registry& reg);
 
 // After restoring the old state except Active anchors and adjoints, reverse the forward drop:
 // scatter the Active gradient into the old Pending layout, leaving dropped-anchor entries zero.
@@ -375,15 +375,15 @@ void ReverseFrictionAnchorDropAdjoints(
 // before the back-propagation solve: adds the contributions of the anchor-offset adjoint to
 // CDiffContactGrad and its direct contribution to the offsets that the step read. Call after
 // AccumulateContactForceAdjoints.
-void AccumulateFrictionAnchorAdjoints(entt::registry& reg);
+void AccumulateFrictionAnchorAdjoints(ecs::Registry& reg);
 
 // Adds the dependence of the solve on the anchor offsets that the step read, using the solve's
 // adjoint (CDiffSolveAdjoint), and stores their adjoint for the step before it. Call after
 // BackPropagationSolve, before restoring the old state.
-void PropagateFrictionAnchorAdjoints(entt::registry& reg);
+void PropagateFrictionAnchorAdjoints(ecs::Registry& reg);
 
 namespace differentiable {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

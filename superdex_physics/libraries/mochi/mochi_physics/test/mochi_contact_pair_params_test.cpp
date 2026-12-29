@@ -199,12 +199,12 @@ TEST_F(MochiContactPairParams, DestroyingActorsRemovesOverridesBeforeEntityReuse
   survivingParams.frictionFalloffVel = 0.6_r;
   _scene->SetContactPairParamsOverride(actorC, actorD, survivingParams, test::ExpectOK{});
 
-  entt::entity const destroyedEntity = ExtractEntity(actorA);
+  ecs::Entity const destroyedEntity = ExtractEntity(actorA);
   _scene->DestroyActor(actorA);
   ActorHandle const replacement = CreateRigidActor()->GetHandle();
   EXPECT_EQ(
-      entt::entt_traits<entt::entity>::to_entity(destroyedEntity),
-      entt::entt_traits<entt::entity>::to_entity(ExtractEntity(replacement)));
+      entt::entt_traits<ecs::Entity>::to_entity(destroyedEntity),
+      entt::entt_traits<ecs::Entity>::to_entity(ExtractEntity(replacement)));
   EXPECT_NE(actorA, replacement);
   auto const& table = test::GetRegistry(_scene).ctx<CContactPairParamsOverrideTable const>();
   EXPECT_EQ(nullptr, table.Find(destroyedEntity, ExtractEntity(actorB)));
@@ -215,7 +215,7 @@ TEST_F(MochiContactPairParams, DestroyingActorsRemovesOverridesBeforeEntityReuse
 TEST_F(MochiContactPairParams, DestroyingArticulationRemovesNestedOverrides) {
   Actor* const parent = CreateArticulatedActor({-1, 0});
   ActorHandle const nested = parent->GetNestedLinkActors(test::ExpectOK{})[0];
-  entt::entity const nestedEntity = ExtractEntity(nested);
+  ecs::Entity const nestedEntity = ExtractEntity(nested);
   ActorHandle const actor = CreateRigidActor()->GetHandle();
   ActorHandle const actorC = CreateRigidActor()->GetHandle();
   ActorHandle const actorD = CreateRigidActor()->GetHandle();

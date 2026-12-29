@@ -128,7 +128,7 @@ void NewtonEulerTermsImpl::Compute(
     ColumnVector<real> f(numDofs);
     Matrix<real> DfDq(numDofs, numDofs);
     reg.view<CIslandDescendants const>().each(
-        [&](entt::entity island, CIslandDescendants const& descendants) {
+        [&](ecs::Entity island, CIslandDescendants const& descendants) {
           mochi::solver::AssembleIsland(reg, island, descendants, f, DfDq);
         });
 

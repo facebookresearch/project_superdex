@@ -418,7 +418,7 @@ void mochi::soft::AssembleBody(
 
 void mochi::soft::AssembleAsyncContact(
     AssemblyParams const& params,
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<TagSoftActor, TagUseContact>,
     ecs::OptionalTag<TagRomActor> isRom,
     ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
@@ -1108,8 +1108,8 @@ static void EvaluateDisplacements(
 }
 
 void mochi::SetNodePositionsLocal(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> inPositionsLocal,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -1149,8 +1149,8 @@ void mochi::SetNodePositionsLocal(
 }
 
 void mochi::SetNodeVelocitiesLocal(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> inVelocitiesLocal,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -1426,7 +1426,7 @@ void soft::UpdateRigidVelocity(
       outRigidVel.angularVelocityWorld);
 }
 
-void soft::InitializeOnce(entt::registry& reg) {
+void soft::InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CActorAsyncContactSemaphore>(reg);
   ecs::RegisterComponent<CRigidTransformEval>(reg);
   ecs::RegisterComponent<CRigidTransformEvalPoint>(reg);
@@ -1435,7 +1435,7 @@ void soft::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CSoftExportParams>(reg);
 }
 
-real soft::GetActorMass(entt::registry const& reg, entt::entity actor) {
+real soft::GetActorMass(ecs::Registry const& reg, ecs::Entity actor) {
   MOCHI_ASSERT(ecs::Has<TagSoftActor>(reg, actor), "Expected soft actor.");
   auto const& material = ecs::Get<CSoftMaterialParams const>(reg, actor);
   auto const& mesh = ecs::Get<CTetrahedralMesh const>(reg, actor);

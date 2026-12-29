@@ -33,8 +33,8 @@ namespace mochi::linear_contact_skin {
 // Emplaces the element map, deformed skin nodes, and skinned-contact components. The caller
 // emplaces the contact skin's surface discretization first.
 void EmplaceComponents(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CFemSurfaceDiscretization const& surfaceDisc,
     TriangularMesh const& contactSkin,
     LinearMeshEmbedding const& embedding,

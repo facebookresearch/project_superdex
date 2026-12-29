@@ -252,7 +252,7 @@ MOCHI_SPECIALIZE_CONTROLLER_FUNCS(JointConstraint);
 #undef MOCHI_SPECIALIZE_CONTROLLER_FUNCS
 
 namespace mochi::controller {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CLinkPosController>(reg);
   ecs::RegisterComponent<CLinkRotController>(reg);
   ecs::RegisterComponent<CJointController>(reg);

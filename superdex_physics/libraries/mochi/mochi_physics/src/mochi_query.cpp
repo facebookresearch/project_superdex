@@ -51,8 +51,8 @@ template <
     bool = ecs::details::kCompleteSystemParams<RodSystemT> &&
         ecs::details::kCompleteSystemParams<SystemT>>
 void AddRemoveOrRefAuxiliaryMeshQuery(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     bool add,
     bool computeImmediately,
     RodSystemT rodSystem,
@@ -71,8 +71,8 @@ void AddRemoveOrRefAuxiliaryMeshQuery(
 } // namespace
 
 void mochi::AddRemoveOrRefComponentsForQuery(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     QueryType type,
     bool add,
     bool computeImmediately) {
@@ -181,7 +181,7 @@ void mochi::AddRemoveOrRefComponentsForQuery(
       if (auto* constraints = ecs::TryGet<CControllerConstraints>(reg, e)) {
         for (auto const& c : constraints->impl) {
           // Get the constraint entity. It must be valid if the Constraint* address is valid.
-          entt::entity cEntity = GetEntity(reg, c.constraint->GetHandle(), ErrorAssert{});
+          ecs::Entity cEntity = GetEntity(reg, c.constraint->GetHandle(), ErrorAssert{});
           AddRemoveOrRefComponentsForQuery(
               reg, cEntity, QueryType::ConstraintForce, add, /*computeImmediately*/ false);
         }
@@ -201,8 +201,8 @@ void mochi::AddRemoveOrRefComponentsForQuery(
 }
 
 void mochi::SetErrorIfQueryNotSupported(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     QueryType type,
     Error& error) {
   static_assert(
@@ -292,8 +292,8 @@ void mochi::SetErrorIfQueryNotSupported(
 }
 
 void mochi::RegisterQuery(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     QueryHandle preallocatedHandle,
     bool computeImmediately,
     Error& error) {
@@ -338,7 +338,7 @@ void mochi::RegisterQuery(
   }
 }
 
-void mochi::CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle) {
+void mochi::CancelQuery(ecs::Registry& reg, ecs::Entity e, QueryHandle handle) {
   auto* querySet = ecs::TryGet<CActiveQuerySet>(reg, e);
   if (!querySet) {
     return; // No queries registered. Must be invalid.
@@ -363,8 +363,8 @@ void mochi::CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle)
 }
 
 void mochi::ValidateQueryHandle(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     QueryHandle handle,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -375,7 +375,7 @@ void mochi::ValidateQueryHandle(
 }
 
 namespace mochi::query {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   // ECS Component Types
   ecs::RegisterComponent<CActiveQuerySet>(reg);
   ecs::RegisterComponent<CQueryActorContactForces>(reg);

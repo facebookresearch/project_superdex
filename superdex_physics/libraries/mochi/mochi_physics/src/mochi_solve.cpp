@@ -64,8 +64,8 @@ using namespace mochi;
 
 void mochi::GetSolutions(
     ColumnVectorView<real> outSolutions,
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     int baseOffset) {
   MOCHI_PROFILE_SCOPE();
   for (auto e : entities) {
@@ -89,7 +89,7 @@ void mochi::GetSolutions(
 }
 
 void mochi::SetSolutions(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     ColumnVectorView<real const> solution) {
   MOCHI_PROFILE_SCOPE();
@@ -127,8 +127,8 @@ void mochi::SetSolutions(
  * @return The worst status distributed, or @ref ConvergenceStatus::None if no actor received one.
  */
 [[nodiscard]] static ConvergenceStatus DistributeConvergenceStatus(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     SnleProblem<real> const& problem,
     NewtonSolverStatus<real> const& result) {
   MOCHI_ASSERT(
@@ -181,8 +181,8 @@ void mochi::SetSolutions(
 }
 
 void mochi::solver::PostNewSolutionLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     ColumnVectorView<real> outSolution) {
   MOCHI_PROFILE_SCOPE();
 
@@ -208,8 +208,8 @@ void mochi::solver::PostNewSolutionLocalPipeline(
 }
 
 void mochi::solver::PostNewIncrementLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     ColumnVectorView<real const> increment,
     ColumnVectorView<real> outSolution) {
   MOCHI_PROFILE_SCOPE();
@@ -253,7 +253,7 @@ void mochi::solver::PostNewIncrementLocalPipeline(
  * UpdateDerivedStateBeforeAssembly().
  */
 static void UpdateDerivedStateSubpipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
   // Order requirements:
@@ -265,7 +265,7 @@ static void UpdateDerivedStateSubpipeline(
 }
 
 void solver::ResolveAllNodeSkinningAndBlendingPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   // Nothing to resolve in islands without skins.
   if (descendants.compoundActors.empty() && descendants.nestedSoftActors.empty() &&
@@ -285,7 +285,7 @@ void solver::ResolveAllNodeSkinningAndBlendingPipeline(
 void solver::UpdateJacobiansSubpipeline(
     TaskSemaphore& actorJacobianSem,
     TaskSemaphore& softSkinnedJacobianSem,
-    entt::registry& reg,
+    ecs::Registry& reg,
     GradTarget gradTarget,
     CIslandDescendants const& descendants) {
   // None of the systems below apply to rigid actors. Early out if that's all we have.
@@ -328,8 +328,8 @@ void solver::UpdateJacobiansSubpipeline(
 }
 
 void solver::UpdateDerivedStateBeforeAssembly(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     GradTarget gradTarget,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
@@ -368,8 +368,8 @@ void solver::UpdateDerivedStateBeforeAssembly(
 }
 
 void solver::ApplyBoundaryConditionsToProblem(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     AssemblyParams const& params,
     SnleProblem<real>& problem) {
   MOCHI_PROFILE_SCOPE();
@@ -439,8 +439,8 @@ void solver::ApplyBoundaryConditionsToProblem(
 }
 
 static bool ApplyBoundaryConditionsToSolution(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     ColumnVectorView<real> outSolutions) {
   bool bcActive = false;
 
@@ -465,8 +465,8 @@ static bool ApplyBoundaryConditionsToSolution(
 }
 
 void mochi::solver::SetZeroOnFixedDofs(
-    entt::registry const& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry const& reg,
+    Span<ecs::Entity const> actors,
     ColumnVectorView<real> outVector) {
   auto const view = ecs::GetView<CDirichletBC<real> const, CDofOffset const>(reg);
   for (auto e : actors) {
@@ -479,10 +479,8 @@ void mochi::solver::SetZeroOnFixedDofs(
   }
 }
 
-std::optional<PreconditionerType> mochi::GetActorPreconditionerType(
-    entt::registry const& reg,
-    entt::entity island,
-    entt::entity actor) {
+std::optional<PreconditionerType>
+mochi::GetActorPreconditionerType(ecs::Registry const& reg, ecs::Entity island, ecs::Entity actor) {
   if (auto const typeOverride =
           ecs::Get<CActorSnle const>(reg, actor).GetActivePreconditionerTypeOverride()) {
     return typeOverride;
@@ -496,9 +494,9 @@ std::optional<PreconditionerType> mochi::GetActorPreconditionerType(
 // Visits each SNLE of an island, with the entity that holds it, or nullptr where absent.
 template <typename Visitor>
 static void ForEachIslandSnle(
-    entt::registry& reg,
-    entt::entity island,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    ecs::Entity island,
+    Span<ecs::Entity const> actors,
     Visitor&& visit,
     bool includeIslandSnles = true) {
   for (auto e : actors) {
@@ -515,9 +513,9 @@ static void ForEachIslandSnle(
 void solver::GatherSnleDataFromActors(
     SnleProblem<real>& outProblem,
     AssemblyParams const& params,
-    entt::registry& reg,
-    entt::entity island,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    ecs::Entity island,
+    Span<ecs::Entity const> actors,
     bool includeIslandSnles) {
   MOCHI_PROFILE_SCOPE();
 
@@ -529,7 +527,7 @@ void solver::GatherSnleDataFromActors(
   int derivedStateOffset = 0;
 
   // Helper: Adds to actorResiduals and/or actorMatrices
-  auto addActorSnleToProblem = [&](int dofOffset, ActorSnle* actorSnle, entt::entity actor) {
+  auto addActorSnleToProblem = [&](int dofOffset, ActorSnle* actorSnle, ecs::Entity actor) {
     if (actorSnle->useInSolver) {
       bool const useReduced = actorSnle->UseReduced();
       auto& res = useReduced ? actorSnle->reducedResidual : actorSnle->fullResidual;
@@ -634,7 +632,7 @@ void solver::GatherSnleDataFromActors(
       reg,
       island,
       actors,
-      [&]<typename Snle>(entt::entity e, Snle* snle) {
+      [&]<typename Snle>(ecs::Entity e, Snle* snle) {
         if (!snle) {
           return;
         }
@@ -675,7 +673,7 @@ void solver::GatherSnleDataFromActors(
 
 // Ordered sequence of systems to assemble a single soft actor (includes soft ROM)
 static void
-AssembleSoftActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
+AssembleSoftActorPipeline(AssemblyParams const& params, ecs::Registry& reg, ecs::Entity e) {
   auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
   bool useContact = ecs::Has<TagUseContact>(reg, e);
 
@@ -693,7 +691,7 @@ AssembleSoftActorPipeline(AssemblyParams const& params, entt::registry& reg, ent
 }
 
 static void
-AssembleShellActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
+AssembleShellActorPipeline(AssemblyParams const& params, ecs::Registry& reg, ecs::Entity e) {
   auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
   bool useContact = ecs::Has<TagUseContact>(reg, e);
 
@@ -712,7 +710,7 @@ AssembleShellActorPipeline(AssemblyParams const& params, entt::registry& reg, en
 }
 
 static void
-AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
+AssembleRodActorPipeline(AssemblyParams const& params, ecs::Registry& reg, ecs::Entity e) {
   auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
   bool const useContact = ecs::Has<TagUseContact>(reg, e);
 
@@ -739,8 +737,8 @@ AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt
 // TODO: Revisit this rule, e.g. actors outside the solver (articulated links) still constrain the
 // block size, and only 4x4 blocks require a block-sparse actor matrix.
 [[nodiscard]] static int GetContactBlockSize(
-    entt::registry const& reg,
-    Span<entt::entity const> actors) {
+    ecs::Registry const& reg,
+    Span<ecs::Entity const> actors) {
   static_assert(
       std::variant_size_v<decltype(CActorSnle::fullDResidual)> == 4,
       "Please update the logic below if the actor matrix types change");
@@ -786,8 +784,8 @@ AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt
  *   be updated in UpdateDerivedStateBeforeAssembly, which is executed during this pipeline.
  */
 void mochi::solver::AssembleIslandPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     AssemblyParams const& params,
     SnleProblem<real>& problem) {
   MOCHI_PROFILE_SCOPE();
@@ -805,7 +803,7 @@ void mochi::solver::AssembleIslandPipeline(
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // The previous assembly's gather reset them (see GatherSnleDataFromActors).
-  ForEachIslandSnle(reg, island, descendants.actors, [](entt::entity, BaseSnle* snle) {
+  ForEachIslandSnle(reg, island, descendants.actors, [](ecs::Entity, BaseSnle* snle) {
     MOCHI_ASSERT_VERBOSE(
         !snle || snle->trustMargin == kInf,
         "SNLE trust margins must be +inf when an island assembly starts.");
@@ -863,7 +861,7 @@ void mochi::solver::AssembleIslandPipeline(
   MOCHI_ASSERT_VERBOSE(
       std::ranges::all_of(
           descendants.actors,
-          [&](entt::entity e) {
+          [&](ecs::Entity e) {
             auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, e);
             return !actorSnle || !actorSnle->useInSolver ||
                 ecs::Get<CDofOffset const>(reg, e).dofsOffset % contactBlockSize == 0;
@@ -900,7 +898,7 @@ void mochi::solver::AssembleIslandPipeline(
         /*onlyDifferentiableInput*/ false);
   }
 
-  std::array<Span<entt::entity const>, 4> skinnedActors = {
+  std::array<Span<ecs::Entity const>, 4> skinnedActors = {
       descendants.compoundActors,
       descendants.softActors,
       descendants.shellActors,
@@ -949,7 +947,7 @@ void mochi::solver::AssembleIslandPipeline(
     // Each nested soft actor gets its own task: in a shared task, a wait could stall later actors.
     if (auto const* blendedComposition = ecs::TryGet<CBlendedComposition const>(reg, e)) {
       numNestedSoftActors += isize(blendedComposition->soft);
-      for (entt::entity const soft : blendedComposition->soft) {
+      for (ecs::Entity const soft : blendedComposition->soft) {
         ecs::TryScheduleInvokeOnEntity(
             assembledSem,
             "skinned::EntityAssembleBody",
@@ -1006,8 +1004,8 @@ void mochi::solver::AssembleIslandPipeline(
 }
 
 void mochi::solver::SetTimeIntegratorState(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     TimeIntegratorParams const& params,
     int iStage) {
   MOCHI_PROFILE_SCOPE();
@@ -1020,7 +1018,7 @@ void mochi::solver::SetTimeIntegratorState(
 }
 
 void mochi::solver::PreFirstStageLocalPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
   // Invalidate convergence weights for configuration-dependent actors. Invalid weights are
@@ -1042,8 +1040,8 @@ void mochi::solver::PreFirstStageLocalPipeline(
 }
 
 void mochi::solver::PreStageLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     SnleProblem<real>& problem) {
   MOCHI_PROFILE_SCOPE();
@@ -1085,7 +1083,7 @@ void mochi::solver::PreStageLocalPipeline(
  *   differential variables at the end of each time integration stage.
  */
 void mochi::solver::PostStageLocalPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEach(&soft::EntityPostStage, reg, descendants.softActors);
@@ -1106,7 +1104,7 @@ void mochi::solver::PostStageLocalPipeline(
  * Pipeline executed after the last time integration stage of the time step. Each actor is
  * responsible for computing its position and velocity state at the end of the time step.
  */
-static void PostLastStageLocalPipeline(entt::registry& reg, CIslandDescendants const& descendants) {
+static void PostLastStageLocalPipeline(ecs::Registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
   // Order requirements:
@@ -1141,7 +1139,7 @@ static void PostLastStageLocalPipeline(entt::registry& reg, CIslandDescendants c
   // pass at the step-end state here (after updating the state it depends on), followed by
   // FillFrictionAnchorOffsets, before advancing them.
   if (AllowsElastoPlasticFriction(reg.ctx<CSimulationParams const>())) {
-    ParallelForEach("UpdateFrictionAnchors", descendants.actors, 1, [&](entt::entity e) {
+    ParallelForEach("UpdateFrictionAnchors", descendants.actors, 1, [&](ecs::Entity e) {
       ecs::TryInvokeOnEntity(&AdvanceFrictionAnchorOffsets, reg, e);
       ecs::TryInvokeOnEntity(&UpdateFrictionAnchors, reg, e);
     });
@@ -1177,7 +1175,7 @@ static void PostLastStageLocalPipeline(entt::registry& reg, CIslandDescendants c
 // The number of previous steps available is determined by the minimum across all actors in the
 // island.
 TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     IntegrationMethod const& targetMethod) {
   auto getNumPrevStepsAvailable = [&]() {
@@ -1267,7 +1265,7 @@ TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
   IntegrationMethod const replacement = GetMethodEndingAtLastStage(method);
   if (replacement != method) {
     // A skinned parent's posed inertia also tags its nested soft actors.
-    auto const it = std::ranges::find_if(descendants.softActors, [&reg](entt::entity actor) {
+    auto const it = std::ranges::find_if(descendants.softActors, [&reg](ecs::Entity actor) {
       return !ecs::Has<TagUseInertia>(reg, actor);
     });
     if (it != descendants.softActors.end()) {
@@ -1289,8 +1287,8 @@ TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
 // Dirichlet boundary conditions. The assembly callback is always set. When @p withSolve is true,
 // the solve-time callbacks (onPostNewSolution, onPostNewIncrement) are also added.
 static SnleProblem<real> InitIslandProblem(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     bool withSolve) {
   CIslandDofInfo const& islandDofInfo = ecs::Get<CIslandDofInfo>(reg, island);
@@ -1332,8 +1330,8 @@ static SnleProblem<real> InitIslandProblem(
 }
 
 SnleProblem<real> mochi::solver::InitIslandAssembly(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     bool syncCurrentState) {
   MOCHI_PROFILE_SCOPE();
@@ -1359,8 +1357,8 @@ SnleProblem<real> mochi::solver::InitIslandAssembly(
 }
 
 void mochi::solver::AssembleIsland(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     ColumnVectorView<real> outRes,
     MatrixView<real> outDRes) {
@@ -1386,8 +1384,8 @@ void mochi::solver::AssembleIsland(
 }
 
 bool mochi::solver::StepIslandNewtonAsync(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(descendants.actors.size() > 0, "Empty islands should have been pruned");

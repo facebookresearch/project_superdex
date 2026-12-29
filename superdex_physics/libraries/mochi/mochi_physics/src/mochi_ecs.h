@@ -88,12 +88,12 @@ struct NoComponent {};
 
 // A view that includes all of the types used in T. To exclude types as well, use ViewEx.
 template <typename... T>
-using View = entt::basic_view<entt::entity, entt::get_t<T...>, entt::exclude_t<>>;
+using View = entt::basic_view<ecs::Entity, entt::get_t<T...>, entt::exclude_t<>>;
 
 // A view that allows both inclusion and exclusion of types.
 // Usage: ViewEx<Required<ComponentA, ComponentB>, Excluded<ComponentC>>
 template <typename RequiredT, typename ExcludedT>
-using ViewEx = entt::basic_view<entt::entity, RequiredT, ExcludedT>;
+using ViewEx = entt::basic_view<ecs::Entity, RequiredT, ExcludedT>;
 
 // Used to read a global context variable in the registry. Systems must request it as
 // CtxGlobal<T const>: a non-const T is rejected, since multiple entities could write to the same
@@ -210,7 +210,7 @@ template <
     typename SystemT,
     typename... ExternalT,
     bool = details::kCompleteSystemParams<SystemT>>
-void InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
+void InvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... extParams);
 
 /*
 Returns true if all the requirements are met for the given system. If so, a call to
@@ -221,7 +221,7 @@ template <
     typename SystemT,
     typename... ExternalT,
     bool = details::kCompleteSystemParams<SystemT>>
-bool CanInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
+bool CanInvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... extParams);
 
 /*
 Invokes a single-entity system on a given entity if the requirements are met.
@@ -239,7 +239,7 @@ template <
     typename SystemT,
     typename... ExternalT,
     bool = details::kCompleteSystemParams<SystemT>>
-bool TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
+bool TryInvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... extParams);
 
 /*
 If the system can be invoked on the entity, then Schedule() it with the given semaphore and return
@@ -262,8 +262,8 @@ inline bool TryScheduleInvokeOnEntity(
     TaskSemaphore const& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ExternalT... extParams);
 
 // Invoke the system for each matching entity in the global registry
@@ -272,7 +272,7 @@ template <
     typename SystemT,
     typename... ExternalT,
     bool = details::kCompleteSystemParams<SystemT>>
-void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams);
+void InvokeForEachGlobal(SystemT system, ecs::Registry& reg, ExternalT... extParams);
 
 // Schedule the system on each matching entity in the global registry. If no TaskScheduler is bound
 // to the calling thread, or it has no other threads to run tasks on (e.g. in single-threaded mode),
@@ -294,7 +294,7 @@ void ScheduleInvokeForEachGlobal(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     ExternalT... extParams);
 
 // Like ScheduleInvokeForEachGlobal, but waits for completion.
@@ -306,7 +306,7 @@ template <
 void ParallelInvokeForEachGlobal(
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     ExternalT... extParams);
 
 // Invoke the system for each matching entity in a local list/set of entities
@@ -318,7 +318,7 @@ template <
     bool = details::kCompleteSystemParams<SystemT>>
 void InvokeForEach(
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams);
 
@@ -333,7 +333,7 @@ void ScheduleInvokeForEach(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams);
 
@@ -347,7 +347,7 @@ template <
 void ParallelInvokeForEach(
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams);
 
@@ -379,7 +379,7 @@ namespace policy {
 struct AllowMutableExternalParams {};
 
 /**
-  Per-entity systems usually should not have access to the full entt::registry, because that may
+  Per-entity systems usually should not have access to the full ecs::Registry, because that may
   introduce a race condition or order dependency. If you are certain that your code is safe, then
   you can bypass the static_assert with this template argument.
 

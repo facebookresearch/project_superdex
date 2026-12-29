@@ -35,7 +35,7 @@ namespace {
 
 // Resets a rod to its natural configuration: zero displacements and reference frame axes
 template <TimeStep kTimeStep>
-void ResetRodPose(entt::registry& reg, entt::entity rod) {
+void ResetRodPose(ecs::Registry& reg, ecs::Entity rod) {
   auto& rodPose = reg.get<CRodPose<kTimeStep>>(rod);
   rodPose.value.displacements.SetZero();
   auto const& refAxes = reg.get<CReferenceElementFrameAxes const>(rod);
@@ -48,8 +48,8 @@ void ResetRodPose(entt::registry& reg, entt::entity rod) {
 // displacements and frame axes consistent. Negative indices are ignored.
 template <TimeStep kTimeStep>
 void AddToRodElementState(
-    entt::registry& reg,
-    entt::entity rod,
+    ecs::Registry& reg,
+    ecs::Entity rod,
     int element,
     int idxi,
     real di,
@@ -87,7 +87,7 @@ void AddToRodElementState(
 }
 
 // Computes the current world rotation of a rod element
-Quaternion ComputeRodElementRotation(entt::registry const& reg, entt::entity rod, int element) {
+Quaternion ComputeRodElementRotation(ecs::Registry const& reg, ecs::Entity rod, int element) {
   auto const& mesh = reg.get<CPolylineMesh const>(rod);
   auto const& pose = reg.get<CRodPose<TimeStep::Current> const>(rod).value;
   Int2 const en = mesh.ElementNodes(element);
@@ -122,15 +122,15 @@ struct RodElementRotationToRigidData {
   int constrainedElement = -1;
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidRotation<kTimeStep>(reg, entities[0], r[kTimeStep]);
     ResetRodPose<kTimeStep>(reg, entities[1]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -150,27 +150,27 @@ struct RodElementRotationToRigidData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetRotationTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToRotationTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
       real dtStage,
       Real3& cVal,
       Real3& dCVal) {
-    entt::entity const rigidEntity = entities[0];
-    entt::entity const rodEntity = entities[1];
+    ecs::Entity const rigidEntity = entities[0];
+    ecs::Entity const rodEntity = entities[1];
     ResetRodPose<TimeStep::Current>(reg, rodEntity);
 
     // Create the constraint with an identity rigid rotation, so the stored target rotation is the
@@ -222,14 +222,14 @@ struct RodElementRotationData {
   int constrainedElement = -1;
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     ResetRodPose<kTimeStep>(reg, entities[0]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -238,26 +238,26 @@ struct RodElementRotationData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetRotationTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToRotationTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
       real dtStage,
       Real3& cVal,
       Real3& dCVal) {
-    entt::entity const rodEntity = entities[0];
+    ecs::Entity const rodEntity = entities[0];
     ResetRodPose<TimeStep::Current>(reg, rodEntity);
     ResetRodPose<TimeStep::StageStart>(reg, rodEntity);
 

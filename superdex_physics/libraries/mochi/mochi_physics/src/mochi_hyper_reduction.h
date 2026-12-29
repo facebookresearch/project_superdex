@@ -38,6 +38,6 @@ struct CDynamicSampleMeshBshManager : NoCopy {
       : value(std::move(bsh), anchorSelectionMode) {}
 };
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace mochi::rom::hyper

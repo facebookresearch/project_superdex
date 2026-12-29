@@ -203,12 +203,12 @@ TEST_F(MochiCollidingPadding, NegativeColliderPaddingDoesNotCullRotatedCube) {
         Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, kPI / 4_r), Real3{0.528_r, 0.528_r, 0_r});
     Actor* const cube = _scene->CreateRigidActor(cubeParams, test::ExpectOK{});
     auto& reg = GetRegistry();
-    entt::entity const cubeEntity = GetEntity(cube);
-    entt::entity const colliderEntity = GetEntity(collider);
+    ecs::Entity const cubeEntity = GetEntity(cube);
+    ecs::Entity const colliderEntity = GetEntity(collider);
     // Test culling directly, without solving the dynamics of this mixed-size pair.
     auto detectContact = [&]() {
       PreStepEcs(reg);
-      entt::entity const island = reg.get<CIslandMemberInfo const>(cubeEntity).island;
+      ecs::Entity const island = reg.get<CIslandMemberInfo const>(cubeEntity).island;
       CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
       auto hasContact = [&](auto const& collisions) {
         for (ActiveCollision const& collision : collisions) {

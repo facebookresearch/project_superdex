@@ -37,25 +37,25 @@ class ActorInterface : public Actor {
 using ActorInterfacePtr = std::unique_ptr<ActorInterface>;
 
 // Create an object that implements mochi::Actor to satisfy the public interface.
-ActorInterfacePtr CreateActorInterface(entt::registry& reg, entt::entity e, Scene* scene);
+ActorInterfacePtr CreateActorInterface(ecs::Registry& reg, ecs::Entity e, Scene* scene);
 
 // The registry and entity of an actor.
 template <typename Registry>
 struct ActorRegistryAndEntity {
   Registry* reg = nullptr;
-  entt::entity e = entt::null;
+  ecs::Entity e = entt::null;
 };
 
 // Returns the registry and entity of an actor, or reports an error if the actor is null or not a
 // Mochi actor.
-ActorRegistryAndEntity<entt::registry> GetActorRegistryAndEntity(Actor* actor, Error& error);
-ActorRegistryAndEntity<entt::registry const> GetActorRegistryAndEntity(
+ActorRegistryAndEntity<ecs::Registry> GetActorRegistryAndEntity(Actor* actor, Error& error);
+ActorRegistryAndEntity<ecs::Registry const> GetActorRegistryAndEntity(
     Actor const* actor,
     Error& error);
 
 namespace actor {
 [[nodiscard]] bool CanOwnNestedActors(ActorType type);
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace actor
 
 } // namespace mochi

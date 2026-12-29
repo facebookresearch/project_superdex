@@ -1441,10 +1441,10 @@ TEST_F(MochiDifferentiableSettings, CompoundActorsFollowDiffInputOffset) {
   // Expect the offsets of C, and that r1, its first actor, has them too. A free articulation has 6
   // DoFs and, with a pose controller, 6 inputs.
   auto& reg = GetRegistry();
-  entt::entity const eR1 = GetEntity(r1);
-  entt::entity const eC = reg.get<CGroupMemberInfo const>(eR1).group;
+  ecs::Entity const eR1 = GetEntity(r1);
+  ecs::Entity const eC = reg.get<CGroupMemberInfo const>(eR1).group;
   auto expectOffsets = [&](int dofsOffset, int diffInputOffset) {
-    for (entt::entity const e : {eC, eR1}) {
+    for (ecs::Entity const e : {eC, eR1}) {
       EXPECT_EQ(reg.get<CDofOffset const>(e).dofsOffset, dofsOffset);
       EXPECT_EQ(reg.get<CDiffInputOffset const>(e).dofsOffset, diffInputOffset);
     }

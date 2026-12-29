@@ -56,15 +56,15 @@ TEST_F(ConstraintAPI, ExpectAutoCompound) {
 
   // Now, peek under the hood to make sure that the constraint was automatically added to a
   // compound along with the actors.
-  entt::registry const& reg = GetRegistry();
-  entt::entity constraintEntity = GetEntity(constraintHandle);
+  ecs::Registry const& reg = GetRegistry();
+  ecs::Entity constraintEntity = GetEntity(constraintHandle);
   auto const* membership0 = reg.try_get<CGroupMemberInfo const>(GetEntity(_actors[0]));
   auto const* membership1 = reg.try_get<CGroupMemberInfo const>(GetEntity(_actors[1]));
   auto const* membershipC = reg.try_get<CGroupMemberInfo const>(GetEntity(constraintHandle));
   EXPECT_NE((CGroupMemberInfo const*)nullptr, membership0);
   EXPECT_NE((CGroupMemberInfo const*)nullptr, membership1);
   EXPECT_NE((CGroupMemberInfo const*)nullptr, membershipC);
-  entt::entity compound = membership0->group;
+  ecs::Entity compound = membership0->group;
   EXPECT_EQ(compound, membership1->group);
   EXPECT_EQ(compound, membershipC->group);
   EXPECT_TRUE(reg.valid(compound));
@@ -90,7 +90,7 @@ TEST_F(ConstraintAPI, CreateWithInvalidObjId) {
   EXPECT_EQ((Constraint*)nullptr, constraint);
 
   // Now, peek under the hood to make sure no constraints nor compounds were created.
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   EXPECT_EQ(0, reg.view<CConstraintInfo const>().size());
   EXPECT_EQ(0, reg.view<TagCompoundActor const>().size());
 }

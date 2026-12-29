@@ -126,13 +126,13 @@ constexpr bool LooksLikeMutableDataAccess() {
 
 // The type of the registry's pool of component T
 template <typename T>
-using PoolT = typename entt::storage_traits<entt::entity, std::remove_const_t<T>>::storage_type;
+using PoolT = typename entt::storage_traits<ecs::Entity, std::remove_const_t<T>>::storage_type;
 
 // In debug builds, warns by name if one of the given components isn't registered. System
 // invocations call it for every component that their view includes or excludes before they look up
 // any pool, so that their warning doesn't depend on which pools exist or on where a check stops.
 template <typename... T>
-MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] entt::registry const& reg) {
+MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] ecs::Registry const& reg) {
 #if MOCHI_DEBUG
   (DetectUnregisteredComponent<T>(reg), ...);
 #endif // MOCHI_DEBUG
@@ -141,16 +141,16 @@ MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] entt::registry const
 // Finds the registry's table of components T, empty if it has no pool. In debug builds, it also
 // warns by name about an unregistered component, which DetectUnregisteredComponents can't do.
 template <typename T>
-[[nodiscard]] MOCHI_FORCE_INLINE ComponentTable const& FindTable(entt::registry const& reg) {
+[[nodiscard]] MOCHI_FORCE_INLINE ComponentTable const& FindTable(ecs::Registry const& reg) {
   WarnIfUnregistered<std::remove_const_t<T>>(reg);
-  return Registry::From(reg).GetTable<T>();
+  return reg.GetTable<T>();
 }
 
 // Finds the registry's pool of component T. If there is none, it returns EnTT's empty placeholder,
 // a static shared by all registries, which callers must only read, as views do. Unlike the mutable
 // registry, it never inserts a pool.
 template <typename T>
-[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T> const& FindPool(entt::registry const& reg) {
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T> const& FindPool(ecs::Registry const& reg) {
   if (auto const* pool = FindTable<T>(reg).GetStorage()) MOCHI_LIKELY {
     return static_cast<PoolT<T> const&>(*pool);
   }
@@ -158,37 +158,37 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& FindPool(entt::registry& reg) {
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& FindPool(ecs::Registry& reg) {
   return const_cast<PoolT<T>&>(FindPool<T>(std::as_const(reg)));
 }
 
-// Like FindPool, but adds a missing pool, like entt::registry::storage. Needed to add components
+// Like FindPool, but adds a missing pool, like ecs::Registry::storage. Needed to add components
 // through the pool, or to see those that are added while it's in use.
 template <typename T>
-[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& GetOrAddPool(entt::registry& reg) {
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& GetOrAddPool(ecs::Registry& reg) {
   if (FindTable<T>(reg).GetStorage() == nullptr) MOCHI_UNLIKELY {
     return reg.storage<std::remove_const_t<T>>();
   }
   return FindPool<T>(reg);
 }
 
-// Like entt::registry::clear for one component, but it finds an existing pool without a hash
+// Like ecs::Registry::clear for one component, but it finds an existing pool without a hash
 // search, and doesn't add a missing one.
 template <typename T>
-MOCHI_FORCE_INLINE void Clear(entt::registry& reg) {
+MOCHI_FORCE_INLINE void Clear(ecs::Registry& reg) {
   if (auto& pool = FindPool<T>(reg); !pool.empty()) {
     pool.clear();
   }
 }
 
-// Like entt::registry::try_get, but on a storage returned by entt::registry::storage. Loops over
+// Like ecs::Registry::try_get, but on a storage returned by ecs::Registry::storage. Loops over
 // many entities fetch the storage once, which skips the registry's storage lookup per entity.
 template <class StorageT>
-[[nodiscard]] MOCHI_FORCE_INLINE auto* TryGet(StorageT& storage, entt::entity e) {
+[[nodiscard]] MOCHI_FORCE_INLINE auto* TryGet(StorageT& storage, ecs::Entity e) {
   return storage.contains(e) ? std::addressof(storage.get(e)) : nullptr;
 }
 
-// A const registry gives access to const components, as with entt::registry.
+// A const registry gives access to const components, as with ecs::Registry.
 template <typename T, typename RegistryT>
 using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
 
@@ -203,7 +203,7 @@ inline constexpr bool kCanIterateView =
 
 } // namespace details
 
-// Like entt::registry::view, but it finds existing pools without a hash search. It doesn't add
+// Like ecs::Registry::view, but it finds existing pools without a hash search. It doesn't add
 // missing pools: they stay empty in the view, even if they are added later. As in FindPool, never
 // modify them through the view, because all registries share them.
 template <typename... IncludeT, typename... ExcludeT, typename RegistryT>
@@ -215,12 +215,12 @@ template <typename... IncludeT, typename... ExcludeT, typename RegistryT>
       FindPool<IncludeT>(reg)..., FindPool<ExcludeT>(reg)...};
 }
 
-// Like entt::registry::all_of, get and try_get for a single component, but faster, since they look
+// Like ecs::Registry::all_of, get and try_get for a single component, but faster, since they look
 // it up in its table. Prefer them over the registry's members. Empty components (tags) have no
 // value to get: use Has. The entity must exist: the components found for a destroyed one can be
 // those of the entity that reuses its index.
 template <typename T, typename RegistryT>
-[[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, entt::entity e) {
+[[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, ecs::Entity e) {
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
   return FindTable<T>(reg).TryGet(e) != nullptr;
 }
@@ -228,7 +228,7 @@ template <typename T, typename RegistryT>
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE ComponentAccessT<T, RegistryT>& Get(
     RegistryT& reg,
-    entt::entity e) {
+    ecs::Entity e) {
   static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
   return *static_cast<std::remove_const_t<T>*>(FindTable<T>(reg).Get(e));
@@ -237,20 +237,20 @@ template <typename T, typename RegistryT>
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE ComponentAccessT<T, RegistryT>* TryGet(
     RegistryT& reg,
-    entt::entity e) {
+    ecs::Entity e) {
   static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
   return static_cast<std::remove_const_t<T>*>(FindTable<T>(reg).TryGet(e));
 }
 
-// Like entt::registry::all_of and any_of for several components, but faster, like Has.
+// Like ecs::Registry::all_of and any_of for several components, but faster, like Has.
 template <typename... T, typename RegistryT>
-[[nodiscard]] MOCHI_FORCE_INLINE bool HasAll(RegistryT& reg, entt::entity e) {
+[[nodiscard]] MOCHI_FORCE_INLINE bool HasAll(RegistryT& reg, ecs::Entity e) {
   return (Has<T>(reg, e) && ...);
 }
 
 template <typename... T, typename RegistryT>
-[[nodiscard]] MOCHI_FORCE_INLINE bool HasAny(RegistryT& reg, entt::entity e) {
+[[nodiscard]] MOCHI_FORCE_INLINE bool HasAny(RegistryT& reg, ecs::Entity e) {
   return (Has<T>(reg, e) || ...);
 }
 
@@ -264,7 +264,7 @@ template <typename... T, typename RegistryT>
 // strategy is not specified.
 template <typename T>
 struct SystemParamFetchSingleFromRegistry {
-  static T Get(entt::registry& /*reg*/, entt::entity /*e*/) {
+  static T Get(ecs::Registry& /*reg*/, ecs::Entity /*e*/) {
     static_assert(
         std::is_void_v<T>, "No Matching specialization of SystemParamFetchSingleFromRegistry!");
   }
@@ -276,7 +276,7 @@ struct SystemParamFetchSingleFromRegistry {
 // trait.
 template <typename T, typename ViewT>
 struct SystemParamFetchSingleFromView {
-  static T Get(ViewT const& /*view*/, entt::entity /*e*/) {
+  static T Get(ViewT const& /*view*/, ecs::Entity /*e*/) {
     static_assert(
         std::is_void_v<T>, "No Matching specialization of SystemParamFetchSingleFromView!");
   }
@@ -304,7 +304,7 @@ struct ParamDependencies : entt::type_list<> {};
 // is treated as optional.
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T const*> {
-  MOCHI_FORCE_INLINE static T const* Get(entt::registry const& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static T const* Get(ecs::Registry const& reg, ecs::Entity e) {
     return ecs::TryGet<T const>(reg, e);
   }
 };
@@ -320,7 +320,7 @@ struct ParamViewExcludeDependencies<T const*> : entt::type_list<> {};
 // is not optional
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T const&> {
-  MOCHI_FORCE_INLINE static T const& Get(entt::registry const& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static T const& Get(ecs::Registry const& reg, ecs::Entity e) {
     return ecs::Get<T const>(reg, e);
   }
 };
@@ -331,7 +331,7 @@ struct SystemParamFetchSingleFromView<
     ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
   MOCHI_FORCE_INLINE static T const& Get(
       ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>> const& view,
-      entt::entity e) {
+      ecs::Entity e) {
     return view.template get<T const>(e);
   }
 };
@@ -347,7 +347,7 @@ struct ParamViewExcludeDependencies<T const&> : entt::type_list<> {};
 // is optional
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T*> {
-  MOCHI_FORCE_INLINE static T* Get(entt::registry& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static T* Get(ecs::Registry& reg, ecs::Entity e) {
     return ecs::TryGet<T>(reg, e);
   }
 };
@@ -363,7 +363,7 @@ struct ParamViewExcludeDependencies<T*> : entt::type_list<> {};
 // is not optional
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T&> {
-  MOCHI_FORCE_INLINE static T& Get(entt::registry& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static T& Get(ecs::Registry& reg, ecs::Entity e) {
     return ecs::Get<T>(reg, e);
   }
 };
@@ -372,7 +372,7 @@ template <typename T, typename... IncludeT, typename... ExcludeT>
 struct SystemParamFetchSingleFromView<T&, ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
   MOCHI_FORCE_INLINE static T& Get(
       ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>> const& view,
-      entt::entity e) {
+      ecs::Entity e) {
     return view.template get<T>(e);
   }
 };
@@ -389,7 +389,7 @@ struct ParamViewExcludeDependencies<T&> : entt::type_list<> {};
 // the entity has a tag of type T.
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<OptionalTag<T>> {
-  MOCHI_FORCE_INLINE static OptionalTag<T> Get(entt::registry const& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static OptionalTag<T> Get(ecs::Registry const& reg, ecs::Entity e) {
     return OptionalTag<T>(ecs::Has<T>(reg, e));
   }
 };
@@ -400,14 +400,14 @@ struct ParamDependencies<OptionalTag<T>> : entt::type_list<std::add_const_t<T>> 
 // For an Required, the access mode is read and an empty structure is returned
 template <typename... T>
 struct SystemParamFetchSingleFromRegistry<Included<T...>> {
-  MOCHI_FORCE_INLINE static Included<T...> Get(entt::registry const& /*reg*/, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static Included<T...> Get(ecs::Registry const& /*reg*/, ecs::Entity /*e*/) {
     return Included<T...>{};
   }
 };
 
 template <typename ViewT, typename... T>
 struct SystemParamFetchSingleFromView<Included<T...>, ViewT> {
-  MOCHI_FORCE_INLINE static Included<T...> Get(ViewT const& /*view*/, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static Included<T...> Get(ViewT const& /*view*/, ecs::Entity /*e*/) {
     return Included<T...>{};
   }
 };
@@ -422,7 +422,7 @@ struct ParamViewExcludeDependencies<Included<T...>> : entt::type_list<> {};
 // For an Excluded, the access mode is read and an empty structure is returned
 template <typename... T>
 struct SystemParamFetchSingleFromRegistry<Excluded<T...>> {
-  MOCHI_FORCE_INLINE static Excluded<T...> Get(entt::registry const& /*reg*/, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static Excluded<T...> Get(ecs::Registry const& /*reg*/, ecs::Entity /*e*/) {
     return Excluded<T...>{};
   }
 };
@@ -437,47 +437,47 @@ struct ParamViewExcludeDependencies<Excluded<T...>> : entt::type_list<T...> {};
 // For a registry, the access mode is write, and we simple return
 // a reference to the full registry.
 template <>
-struct SystemParamFetchSingleFromRegistry<entt::registry&> {
+struct SystemParamFetchSingleFromRegistry<ecs::Registry&> {
   template <typename RegistryT>
-  MOCHI_FORCE_INLINE static entt::registry& Get(RegistryT& reg, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static ecs::Registry& Get(RegistryT& reg, ecs::Entity /*e*/) {
     return reg;
   }
 };
 
 template <>
-struct ParamDependencies<entt::registry&> : entt::type_list<> {};
+struct ParamDependencies<ecs::Registry&> : entt::type_list<> {};
 template <>
-struct ParamViewIncludeDependencies<entt::registry&> : entt::type_list<> {};
+struct ParamViewIncludeDependencies<ecs::Registry&> : entt::type_list<> {};
 template <>
-struct ParamViewExcludeDependencies<entt::registry&> : entt::type_list<> {};
+struct ParamViewExcludeDependencies<ecs::Registry&> : entt::type_list<> {};
 
 // Same as above, except access is read-only.
 template <>
-struct SystemParamFetchSingleFromRegistry<entt::registry const&> {
-  MOCHI_FORCE_INLINE static entt::registry const& Get(entt::registry& reg, entt::entity /*e*/) {
+struct SystemParamFetchSingleFromRegistry<ecs::Registry const&> {
+  MOCHI_FORCE_INLINE static ecs::Registry const& Get(ecs::Registry& reg, ecs::Entity /*e*/) {
     return reg;
   }
 };
 
 template <>
-struct ParamDependencies<entt::registry const&> : entt::type_list<> {};
+struct ParamDependencies<ecs::Registry const&> : entt::type_list<> {};
 template <>
-struct ParamViewIncludeDependencies<entt::registry const&> : entt::type_list<> {};
+struct ParamViewIncludeDependencies<ecs::Registry const&> : entt::type_list<> {};
 template <>
-struct ParamViewExcludeDependencies<entt::registry const&> : entt::type_list<> {};
+struct ParamViewExcludeDependencies<ecs::Registry const&> : entt::type_list<> {};
 
 // If the system requests an entity id, then we simply pass through the current
 // entity.
 template <>
-struct SystemParamFetchSingleFromRegistry<entt::entity> {
-  MOCHI_FORCE_INLINE static entt::entity Get(entt::registry& /*reg*/, entt::entity e) {
+struct SystemParamFetchSingleFromRegistry<ecs::Entity> {
+  MOCHI_FORCE_INLINE static ecs::Entity Get(ecs::Registry& /*reg*/, ecs::Entity e) {
     return e;
   }
 };
 
 template <>
 struct SystemParamFetchSingleFromRegistry<NoComponent> {
-  MOCHI_FORCE_INLINE static NoComponent Get(entt::registry const& /*reg*/, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static NoComponent Get(ecs::Registry const& /*reg*/, ecs::Entity /*e*/) {
     return {};
   }
 };
@@ -486,7 +486,7 @@ struct SystemParamFetchSingleFromRegistry<NoComponent> {
 // this access is read-only.
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<CtxGlobal<T const>> {
-  MOCHI_FORCE_INLINE static CtxGlobal<T const> Get(entt::registry& reg, entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static CtxGlobal<T const> Get(ecs::Registry& reg, ecs::Entity /*e*/) {
     return CtxGlobal<T const>(reg.ctx<T const>());
   }
 };
@@ -502,9 +502,7 @@ struct ParamViewExcludeDependencies<CtxGlobal<T const>> : entt::type_list<> {};
 // this access is read-only.
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<OptionalCtxGlobal<T const>> {
-  MOCHI_FORCE_INLINE static OptionalCtxGlobal<T const> Get(
-      entt::registry& reg,
-      entt::entity /*e*/) {
+  MOCHI_FORCE_INLINE static OptionalCtxGlobal<T const> Get(ecs::Registry& reg, ecs::Entity /*e*/) {
     return OptionalCtxGlobal<T const>(reg.try_ctx<T const>());
   }
 };
@@ -521,7 +519,7 @@ struct ParamViewExcludeDependencies<OptionalCtxGlobal<T const>> : entt::type_lis
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<CtxGlobal<T>> {
   template <typename RegistryT>
-  static inline CtxGlobal<T> Get(RegistryT& /*reg*/, entt::entity /*e*/) {
+  static inline CtxGlobal<T> Get(RegistryT& /*reg*/, ecs::Entity /*e*/) {
     static_assert(
         std::is_void_v<RegistryT>,
         "Per-entity systems are not allowed to write to a CtxGlobal. Please make it const. Example: CtxGlobal<ComponentName const>");
@@ -540,7 +538,7 @@ struct ParamViewExcludeDependencies<CtxGlobal<T>> : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<OptionalCtxGlobal<T>> {
   template <typename RegistryT>
-  static inline OptionalCtxGlobal<T> Get(RegistryT& /*reg*/, entt::entity /*e*/) {
+  static inline OptionalCtxGlobal<T> Get(RegistryT& /*reg*/, ecs::Entity /*e*/) {
     static_assert(
         std::is_void_v<RegistryT>, "Cannot write to a CtxGlobal in a single-entity system!");
   }
@@ -631,11 +629,11 @@ constexpr auto GetWriteParamDependencies() {
   return SelectNonConstTypes(GetAllParamDependencies<ArgsT...>());
 }
 
-// Return true if one of the arguments is of type 'entt::registry&' or 'entt::registry const&'
+// Return true if one of the arguments is of type 'ecs::Registry&' or 'ecs::Registry const&'
 template <typename... ArgsT>
 constexpr bool HasRegistryReference() {
-  return entt::type_list_contains_v<entt::type_list<ArgsT...>, entt::registry&> ||
-      entt::type_list_contains_v<entt::type_list<ArgsT...>, entt::registry const&>;
+  return entt::type_list_contains_v<entt::type_list<ArgsT...>, ecs::Registry&> ||
+      entt::type_list_contains_v<entt::type_list<ArgsT...>, ecs::Registry const&>;
 }
 
 // Return false if the system writes to any component that it also reads. Single entity systems
@@ -659,12 +657,12 @@ class PartialRegistryRead;
 template <typename... AccessT>
 class PartialRegistryWrite {
  private:
-  entt::registry& _registry;
+  ecs::Registry& _registry;
 
  public:
   using _access_token = entt::type_list<AccessT...>;
 
-  PartialRegistryWrite(entt::registry& reg) : _registry(reg) {}
+  PartialRegistryWrite(ecs::Registry& reg) : _registry(reg) {}
 
   template <typename... OtherAccessT>
   PartialRegistryWrite(PartialRegistryWrite<OtherAccessT...> reg) : _registry(reg._registry) {
@@ -676,7 +674,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Args>
-  inline decltype(auto) emplace(entt::entity const entity, Args&&... args) {
+  inline decltype(auto) emplace(ecs::Entity const entity, Args&&... args) {
     using requested_access = entt::type_list<std::remove_const_t<Component>>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -685,7 +683,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Args>
-  inline decltype(auto) emplace_or_replace(entt::entity const entity, Args&&... args) {
+  inline decltype(auto) emplace_or_replace(ecs::Entity const entity, Args&&... args) {
     using requested_access = entt::type_list<std::remove_const_t<Component>>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -694,7 +692,7 @@ class PartialRegistryWrite {
         entity, std::forward<Args>(args)...);
   }
 
-  inline decltype(auto) destroy(entt::entity const entity) {
+  inline decltype(auto) destroy(ecs::Entity const entity) {
     using requested_access = entt::type_list<WildcardWrite>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -712,7 +710,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Func>
-  inline decltype(auto) patch(entt::entity const entity, Func&&... func) {
+  inline decltype(auto) patch(ecs::Entity const entity, Func&&... func) {
     using requested_access = entt::type_list<std::remove_const_t<Component>>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -721,7 +719,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Args>
-  inline decltype(auto) replace(entt::entity const entity, Args&&... args) {
+  inline decltype(auto) replace(ecs::Entity const entity, Args&&... args) {
     using requested_access = entt::type_list<std::remove_const_t<Component>>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -730,7 +728,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Other>
-  inline decltype(auto) remove(entt::entity const entity) {
+  inline decltype(auto) remove(ecs::Entity const entity) {
     using requested_access =
         entt::type_list<std::remove_const_t<Component>, std::remove_const_t<Other>...>;
     static_assert(
@@ -750,7 +748,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Other>
-  inline decltype(auto) erase(entt::entity const entity) {
+  inline decltype(auto) erase(ecs::Entity const entity) {
     using requested_access =
         entt::type_list<std::remove_const_t<Component>, std::remove_const_t<Other>...>;
     static_assert(
@@ -770,7 +768,7 @@ class PartialRegistryWrite {
   }
 
   template <typename... Component>
-  [[nodiscard]] inline decltype(auto) all_of(entt::entity const entity) const {
+  [[nodiscard]] inline decltype(auto) all_of(ecs::Entity const entity) const {
     using requested_access = entt::type_list<std::add_const_t<Component>...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -779,7 +777,7 @@ class PartialRegistryWrite {
   }
 
   template <typename... Component>
-  [[nodiscard]] inline decltype(auto) any_of(entt::entity const entity) const {
+  [[nodiscard]] inline decltype(auto) any_of(ecs::Entity const entity) const {
     using requested_access = entt::type_list<std::add_const_t<Component>...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -788,7 +786,7 @@ class PartialRegistryWrite {
   }
 
   template <typename... Component>
-  [[nodiscard]] decltype(auto) get([[maybe_unused]] entt::entity const entity) {
+  [[nodiscard]] decltype(auto) get([[maybe_unused]] ecs::Entity const entity) {
     using requested_access = entt::type_list<Component...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -801,7 +799,7 @@ class PartialRegistryWrite {
   }
 
   template <typename Component, typename... Args>
-  [[nodiscard]] decltype(auto) get_or_emplace(entt::entity const entity, Args&&... args) {
+  [[nodiscard]] decltype(auto) get_or_emplace(ecs::Entity const entity, Args&&... args) {
     using requested_access =
         entt::type_list<std::remove_const_t<Component>, std::remove_const_t<Args>...>;
     static_assert(
@@ -812,7 +810,7 @@ class PartialRegistryWrite {
   }
 
   template <typename... Component>
-  [[nodiscard]] decltype(auto) try_get([[maybe_unused]] entt::entity const entity) {
+  [[nodiscard]] decltype(auto) try_get([[maybe_unused]] ecs::Entity const entity) {
     using requested_access = entt::type_list<Component...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -900,12 +898,12 @@ class PartialRegistryWrite {
 template <typename... AccessT>
 class PartialRegistryRead {
  protected:
-  entt::registry const& _registry;
+  ecs::Registry const& _registry;
 
  public:
   using _access_token = entt::type_list<AccessT...>;
 
-  PartialRegistryRead(entt::registry const& reg) : _registry(reg) {}
+  PartialRegistryRead(ecs::Registry const& reg) : _registry(reg) {}
 
   template <typename... OtherAccessT>
   PartialRegistryRead(PartialRegistryRead<OtherAccessT...> reg) : _registry(reg._registry) {
@@ -926,7 +924,7 @@ class PartialRegistryRead {
   }
 
   template <typename... Component>
-  [[nodiscard]] inline decltype(auto) all_of(entt::entity const entity) const {
+  [[nodiscard]] inline decltype(auto) all_of(ecs::Entity const entity) const {
     using requested_access = entt::type_list<std::add_const_t<Component>...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -935,7 +933,7 @@ class PartialRegistryRead {
   }
 
   template <typename... Component>
-  [[nodiscard]] inline decltype(auto) any_of(entt::entity const entity) const {
+  [[nodiscard]] inline decltype(auto) any_of(ecs::Entity const entity) const {
     using requested_access = entt::type_list<std::add_const_t<Component>...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -944,7 +942,7 @@ class PartialRegistryRead {
   }
 
   template <typename... Component>
-  [[nodiscard]] decltype(auto) get([[maybe_unused]] entt::entity const entity) const {
+  [[nodiscard]] decltype(auto) get([[maybe_unused]] ecs::Entity const entity) const {
     using requested_access = entt::type_list<Component...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -957,7 +955,7 @@ class PartialRegistryRead {
   }
 
   template <typename... Component>
-  [[nodiscard]] decltype(auto) try_get([[maybe_unused]] entt::entity const entity) const {
+  [[nodiscard]] decltype(auto) try_get([[maybe_unused]] ecs::Entity const entity) const {
     using requested_access = entt::type_list<Component...>;
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
@@ -1010,7 +1008,7 @@ constexpr bool IsAccessConst_v =
     IsAccessTokenValid_v<entt::type_list<AccessT...>, entt::type_list<WildcardRead>>;
 
 /*
-    A thin wrapper around entt::registry that verifies that the user actually has the required
+    A thin wrapper around ecs::Registry that verifies that the user actually has the required
     permissions to access the component types given by AccessT. To specify a wildcard use either
     WildcardRead or WildcardWrite as type parameters. Note that this may have severe performance
     implications in the future.
@@ -1032,8 +1030,8 @@ constexpr bool IsNoWrite_v = IsNoWrite<AccessT...>::value;
 template <typename... AccessT>
 struct SystemParamFetchSingleFromRegistry<PartialRegistryRead<AccessT...>> {
   MOCHI_FORCE_INLINE static PartialRegistryRead<AccessT...> Get(
-      entt::registry& reg,
-      entt::entity /*e*/) {
+      ecs::Registry& reg,
+      ecs::Entity /*e*/) {
     static_assert(
         !IsAny<WildcardRead, AccessT...>::value && !IsAny<WildcardWrite, AccessT...>::value,
         "Per-entity systems are not allowed to use WildcardRead nor WildcardWrite");
@@ -1054,8 +1052,8 @@ struct ParamViewExcludeDependencies<PartialRegistryRead<AccessT...>> : entt::typ
 template <typename... AccessT>
 struct SystemParamFetchSingleFromRegistry<PartialRegistryWrite<AccessT...>> {
   MOCHI_FORCE_INLINE static PartialRegistryWrite<AccessT...> Get(
-      entt::registry& reg,
-      entt::entity /*e*/) {
+      ecs::Registry& reg,
+      ecs::Entity /*e*/) {
     static_assert(
         IsAccessConst_v<AccessT...>,
         "Per-entity systems are not allowed to write to components via PartialRegistry. Please add const. Example: PartialRegistry<ComponentName const>");
@@ -1078,10 +1076,10 @@ struct ParamViewExcludeDependencies<PartialRegistryWrite<AccessT...>> : entt::ty
 */
 template <typename... AccessT, typename... ExcludeT>
 struct SystemParamFetchSingleFromRegistry<
-    entt::basic_view<entt::entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>> {
+    entt::basic_view<ecs::Entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>> {
   MOCHI_FORCE_INLINE static entt::
-      basic_view<entt::entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>
-      Get(entt::registry& reg, entt::entity /*e*/) {
+      basic_view<ecs::Entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>
+      Get(ecs::Registry& reg, ecs::Entity /*e*/) {
     static_assert(
         IsNoWrite_v<AccessT...>,
         "Per-entity systems are not allowed to write to components via View. Please add const. Example: View<ComponentName const>");
@@ -1156,7 +1154,7 @@ struct InvokerUnwrap<std::reference_wrapper<T>> {
 // Converts a fetch call with a view and registry into a fetch call with only a registry
 template <typename T, typename ViewT>
 struct FetchWithViewWrapperRegistry {
-  MOCHI_FORCE_INLINE static auto Get(entt::registry& reg, ViewT const& /*view*/, entt::entity e)
+  MOCHI_FORCE_INLINE static auto Get(ecs::Registry& reg, ViewT const& /*view*/, ecs::Entity e)
       -> decltype(SystemParamFetchSingleFromRegistry<T>::Get(reg, e)) {
     return SystemParamFetchSingleFromRegistry<T>::Get(reg, e);
   }
@@ -1165,7 +1163,7 @@ struct FetchWithViewWrapperRegistry {
 // Converts a fetch call with a view and registry into a fetch call with only a view
 template <typename T, typename ViewT>
 struct FetchWithViewWrapperView {
-  MOCHI_FORCE_INLINE static auto Get(entt::registry& /*reg*/, ViewT const& view, entt::entity e)
+  MOCHI_FORCE_INLINE static auto Get(ecs::Registry& /*reg*/, ViewT const& view, ecs::Entity e)
       -> decltype(SystemParamFetchSingleFromView<T, ViewT>::Get(view, e)) {
     return SystemParamFetchSingleFromView<T, ViewT>::Get(view, e);
   }
@@ -1189,7 +1187,7 @@ struct IsEntityInView;
 
 template <typename... IncludeT, typename... ExcludeT>
 struct IsEntityInView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
-  MOCHI_FORCE_INLINE static bool Test(entt::registry& reg, entt::entity e) {
+  MOCHI_FORCE_INLINE static bool Test(ecs::Registry& reg, ecs::Entity e) {
     WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
     // Entity must have all of the component types in IncludeT and none in ExcludeT
     return (Has<IncludeT>(reg, e) && ...) && !(Has<ExcludeT>(reg, e) || ...);
@@ -1212,7 +1210,7 @@ struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kItera
 
   using ViewT = ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>;
 
-  MOCHI_FORCE_INLINE static std::optional<ViewT> Get(entt::registry& reg) {
+  MOCHI_FORCE_INLINE static std::optional<ViewT> Get(ecs::Registry& reg) {
     WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
     return Get(reg, std::index_sequence_for<IncludeT...>{});
   }
@@ -1222,7 +1220,7 @@ struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kItera
   // C const.
   template <std::size_t... I>
   MOCHI_FORCE_INLINE static std::optional<ViewT> Get(
-      entt::registry& reg,
+      ecs::Registry& reg,
       std::index_sequence<I...>) {
     std::tuple<PoolT<IncludeT>*...> includes{};
     if (((std::get<I>(includes) = &FindPool<IncludeT>(reg))->empty() || ...)) {
@@ -1293,14 +1291,14 @@ struct InvokerImpl {
   // Return true if it the system can be invoked on the given entity
   template <typename... ArgsT>
   MOCHI_FORCE_INLINE static bool
-  CanInvokeOnEntity(void (*system)(ArgsT...), entt::registry& reg, entt::entity entity) {
+  CanInvokeOnEntity(void (*system)(ArgsT...), ecs::Registry& reg, ecs::Entity entity) {
     using ViewType = typename decltype(GetViewType(system))::type;
     return IsEntityInView<ViewType>::Test(reg, entity);
   }
 
   // Returns nothing if an included pool is empty. The view it returns may still be empty.
   template <typename SystemT>
-  MOCHI_FORCE_INLINE static auto GetViewFromSystemIfNotEmpty(SystemT system, entt::registry& reg) {
+  MOCHI_FORCE_INLINE static auto GetViewFromSystemIfNotEmpty(SystemT system, ecs::Registry& reg) {
     return NonEmptyView<typename decltype(GetViewType(system))::type>::Get(reg);
   }
 
@@ -1308,9 +1306,9 @@ struct InvokerImpl {
   template <typename ViewT, typename... LookupT>
   MOCHI_FORCE_INLINE void InvokeOnEntityInView(
       void (*system)(typename InvokerUnwrap<ExternalT>::result..., LookupT...),
-      entt::registry& reg,
+      ecs::Registry& reg,
       ViewT const& view,
-      entt::entity entity) const {
+      ecs::Entity entity) const {
     // This code is used when you invoke a per-entity system for each matching entity in the
     // registry or in a subset. Such invocations should be order-independent and parallelizable.
     static_assert(EnforcePerEntitySystemPolicies(decltype(system){}));
@@ -1329,8 +1327,8 @@ struct InvokerImpl {
   template <typename... LookupT>
   MOCHI_FORCE_INLINE void InvokeOnEntity(
       void (*system)(typename InvokerUnwrap<ExternalT>::result..., LookupT...),
-      entt::registry& reg,
-      entt::entity entity) const {
+      ecs::Registry& reg,
+      ecs::Entity entity) const {
     static_assert(EnforcePerEntitySystemPolicies(decltype(system){}));
 
     // Lookup system parameters from the registry
@@ -1351,23 +1349,23 @@ struct ForEachInvokerImpl : InvokerImpl<PolicyList, ExternalT...> {
 
   // Invoke for each entities in the view that satisfies the system's requirements
   template <typename SystemT>
-  void InvokeForEachEntityInView(SystemT system, entt::registry& reg) const {
+  void InvokeForEachEntityInView(SystemT system, ecs::Registry& reg) const {
     static_assert(BaseClass::EnforcePerEntitySystemPolicies(SystemT{}));
     auto const view = BaseClass::GetViewFromSystemIfNotEmpty(system, reg);
     if (!view) {
       return;
     }
-    for (entt::entity e : *view) {
+    for (ecs::Entity e : *view) {
       BaseClass::InvokeOnEntityInView(system, reg, *view, e);
     }
   }
 
   // Invoke for each entity in the set which satisfies the system's requirements
   template <typename SystemT, typename EntitySetT>
-  void InvokeForEachEntityInSet(SystemT system, entt::registry& reg, EntitySetT const& entitySet)
+  void InvokeForEachEntityInSet(SystemT system, ecs::Registry& reg, EntitySetT const& entitySet)
       const {
     static_assert(BaseClass::EnforcePerEntitySystemPolicies(SystemT{}));
-    for (entt::entity e : entitySet) {
+    for (ecs::Entity e : entitySet) {
       MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
       if (BaseClass::CanInvokeOnEntity(system, reg, e)) {
         BaseClass::InvokeOnEntity(system, reg, e);
@@ -1382,7 +1380,7 @@ struct ForEachInvokerImpl : InvokerImpl<PolicyList, ExternalT...> {
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void
-InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams) {
+InvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... extParams) {
   auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
 #if MOCHI_DEBUG || MOCHI_ASSERT_VERBOSE_ENABLED
   // Outside the assert since, in debug builds, the check also warns about unregistered components.
@@ -1394,14 +1392,14 @@ InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT...
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline bool
-CanInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... /*extParams*/) {
+CanInvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... /*extParams*/) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
   return InvokerT::CanInvokeOnEntity(system, reg, e);
 }
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE bool
-TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams) {
+TryInvokeOnEntity(SystemT system, ecs::Registry& reg, ecs::Entity e, ExternalT... extParams) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
   if (InvokerT::CanInvokeOnEntity(system, reg, e)) {
     InvokerT{extParams...}.InvokeOnEntity(system, reg, e);
@@ -1415,8 +1413,8 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
     TaskSemaphore const& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ExternalT... extParams) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
   // The task fetches through the registry: holding a view would make it outgrow std::function's
@@ -1433,7 +1431,7 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
 }
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
-inline void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams) {
+inline void InvokeForEachGlobal(SystemT system, ecs::Registry& reg, ExternalT... extParams) {
   auto invoker = ForEachInvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
   invoker.InvokeForEachEntityInView(system, reg);
 }
@@ -1443,7 +1441,7 @@ inline void ScheduleInvokeForEachGlobal(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     ExternalT... extParams) {
   auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
   auto const view = invoker.GetViewFromSystemIfNotEmpty(system, reg);
@@ -1455,7 +1453,7 @@ inline void ScheduleInvokeForEachGlobal(
       sem,
       debugLabel,
       *view,
-      [invoker, system, &reg, view = *view](entt::entity e)
+      [invoker, system, &reg, view = *view](ecs::Entity e)
           MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 
@@ -1463,7 +1461,7 @@ template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline void ParallelInvokeForEachGlobal(
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     ExternalT... extParams) {
   TaskSemaphore sem;
   ScheduleInvokeForEachGlobal<Policies...>(sem, debugLabel, system, reg, extParams...);
@@ -1474,7 +1472,7 @@ inline void ParallelInvokeForEachGlobal(
 template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void InvokeForEach(
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
   if (std::size(entitySet) > 0) {
@@ -1489,7 +1487,7 @@ inline void ScheduleInvokeForEachImpl(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
   auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
@@ -1497,10 +1495,10 @@ inline void ScheduleInvokeForEachImpl(
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // Paranoid checks for invalid and duplicate entities. Note that entitySet does not have to be a
   // set. It could be any forward iterable container.
-  for (entt::entity const e : entitySet) {
+  for (ecs::Entity const e : entitySet) {
     MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
   }
-  std::vector<entt::entity> sorted(std::begin(entitySet), std::end(entitySet));
+  std::vector<ecs::Entity> sorted(std::begin(entitySet), std::end(entitySet));
   std::sort(sorted.begin(), sorted.end());
   MOCHI_ASSERT_VERBOSE(
       std::unique(sorted.begin(), sorted.end()) == sorted.end(),
@@ -1509,7 +1507,7 @@ inline void ScheduleInvokeForEachImpl(
 
   // A view looks up all of the system's pools up front, which only pays off across entities.
   if (std::size(entitySet) == 1) {
-    entt::entity const e = *std::begin(entitySet);
+    ecs::Entity const e = *std::begin(entitySet);
     // The task fetches through the registry, as in TryScheduleInvokeOnEntity.
     if (invoker.CanInvokeOnEntity(system, reg, e)) {
       Schedule(sem, debugLabel, [invoker, system, &reg, e]() MOCHI_FORCE_INLINE_LAMBDA {
@@ -1529,8 +1527,8 @@ inline void ScheduleInvokeForEachImpl(
       sem,
       debugLabel,
       entitySet,
-      [&](entt::entity e) MOCHI_FORCE_INLINE_LAMBDA { return view->contains(e); },
-      [invoker, system, &reg, view = *view](entt::entity e)
+      [&](ecs::Entity e) MOCHI_FORCE_INLINE_LAMBDA { return view->contains(e); },
+      [invoker, system, &reg, view = *view](ecs::Entity e)
           MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 } // namespace detail
@@ -1541,7 +1539,7 @@ MOCHI_FORCE_INLINE void ScheduleInvokeForEach(
     TaskSemaphore& sem,
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
   if (std::size(entitySet) > 0) {
@@ -1555,7 +1553,7 @@ template <typename... Policies, typename SystemT, typename SubsetT, typename... 
 MOCHI_FORCE_INLINE void ParallelInvokeForEach(
     std::string_view debugLabel,
     SystemT system,
-    entt::registry& reg,
+    ecs::Registry& reg,
     SubsetT const& entitySet,
     ExternalT... extParams) {
   if (std::size(entitySet) > 0) {
@@ -1567,16 +1565,17 @@ MOCHI_FORCE_INLINE void ParallelInvokeForEach(
 
 } // namespace mochi::ecs
 
-// Reflection entt::entity like its underlying integer type
+// Reflect ecs::Entity like its underlying integer type
 #if MOCHI_USE_REFLECTION
 template <>
-struct SReflectTypeTraits<entt::entity> {
+struct SReflectTypeTraits<mochi::ecs::Entity> {
   static constexpr SReflect::CoreType coreType = SReflectTypeTraits<entt::id_type>::coreType;
 
   static SReflect::TypeInfo const& GetTypeInfo() {
     static auto const* const typeInfo = []() {
+      // EnTT's name, to keep the reflected type IDs of entities and their containers.
       auto* ti = SReflect::MakePrimitiveInfo(coreType, "entt::entity");
-      SReflect::InitTypeInfoFunctionPointers<entt::entity>(ti);
+      SReflect::InitTypeInfoFunctionPointers<mochi::ecs::Entity>(ti);
       return ti;
     }();
     return *typeInfo;

@@ -89,8 +89,8 @@ LoadRomData(std::string const& source, TetrahedralMeshShape const& shape, Error&
 }
 
 static std::pair<int, int> EmplaceRigidTransform(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     TetrahedralMesh const& mesh,
     bool addRigidDofs,
     int numFomDofs) {
@@ -139,8 +139,8 @@ static std::pair<int, int> EmplaceRigidTransform(
  * //////////////////////////////////////////////////////////////////////////// */
 
 static rom::ModelProperties EmplaceReducedModel(
-    entt::registry& /*reg*/,
-    entt::entity /*e*/,
+    ecs::Registry& /*reg*/,
+    ecs::Entity /*e*/,
     NeuralNetCromData const& /*data*/,
     std::shared_ptr<TetrahedralMeshShape const> /*shapePtr*/,
     bool /*addRigidDofs*/,
@@ -150,8 +150,8 @@ static rom::ModelProperties EmplaceReducedModel(
 }
 
 static rom::ModelProperties EmplaceReducedModel(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     LinearRomData const& data,
     std::shared_ptr<TetrahedralMeshShape const> shapePtr,
     bool addRigidDofs,
@@ -189,8 +189,8 @@ static rom::ModelProperties EmplaceReducedModel(
  * //////////////////////////////////////////////////////////////////////////// */
 
 static rom::ModelProperties EmplaceReducedModel(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     PolynomialCromData const& data,
     std::shared_ptr<TetrahedralMeshShape const> shapePtr,
     bool addRigidDofs,
@@ -226,8 +226,8 @@ static rom::ModelProperties EmplaceReducedModel(
  * //////////////////////////////////////////////////////////////////////////// */
 
 static void EnableModelAdaptivity(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RomAdaptivityParams const& adaptivityParams,
     std::shared_ptr<TetrahedralMeshShape const> shapePtr,
     Error& error) {
@@ -390,8 +390,8 @@ static void EnableModelAdaptivity(
  * //////////////////////////////////////////////////////////////////////////// */
 
 static void EmplaceDynamicSampleMeshStrategy(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DynamicSampleMeshBsh const& s,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -433,8 +433,8 @@ static void EmplaceDynamicSampleMeshStrategy(
 }
 
 static void InitializeHyperReductionIfApplicable(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RomParams const& romParams,
     Error& error) {
   auto const hypRedParamsOpt = romParams.hyperReduction;
@@ -529,8 +529,8 @@ static void InitializeHyperReductionIfApplicable(
  * //////////////////////////////////////////////////////////////////////////// */
 
 static void EmplaceRomFomSwitchingParams(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RomFomSwitchingTestOnlyParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -544,8 +544,8 @@ static void EmplaceRomFomSwitchingParams(
 }
 
 static void EmplaceRomFomSwitchingParams(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RomFomSwitchingContactInformedParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -562,8 +562,8 @@ static void EmplaceRomFomSwitchingParams(
  * //////////////////////////////////////////////////////////////////////////// */
 
 void mochi::rom::InitSoftActorRom(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RomParams const& romParams,
     std::shared_ptr<TetrahedralMeshShape const> shapePtr,
     std::shared_ptr<DeepFlowShape const> flow,

@@ -198,7 +198,7 @@ template void mochi::IndexFrictionAnchors(
 // The per-actor passes are cheap, so each task takes a batch of actors.
 static constexpr int kMinActorsPerTask = 8;
 
-void mochi::ApplyFrictionAnchorClearRequests(entt::registry& reg) {
+void mochi::ApplyFrictionAnchorClearRequests(ecs::Registry& reg) {
   // Collect the requested colliders with friction anchors, as the anchors store them: including the
   // version, so the anchors on a destroyed collider never match a recycled entity.
   constexpr int kStackColliders = 256;
@@ -261,9 +261,9 @@ void mochi::ApplyFrictionAnchorClearRequests(entt::registry& reg) {
   auto& indices = ecs::FindPool<CFrictionAnchorIndex<AnchorSet::Active>>(reg);
   auto& active = ecs::FindPool<CFrictionAnchors<AnchorSet::Active>>(reg);
   auto& pending = ecs::FindPool<CFrictionAnchors<AnchorSet::Pending>>(reg);
-  entt::sparse_set const& actors = indices;
+  ecs::SparseSet const& actors = indices;
   ParallelForEach(
-      "ApplyFrictionAnchorClearRequests", actors, kMinActorsPerTask, [&](entt::entity e) {
+      "ApplyFrictionAnchorClearRequests", actors, kMinActorsPerTask, [&](ecs::Entity e) {
         auto& activeAnchors = active.get(e).anchors;
         auto& pendingAnchors = pending.get(e).anchors;
         auto& index = indices.get(e);
@@ -283,7 +283,7 @@ void mochi::ApplyFrictionAnchorClearRequests(entt::registry& reg) {
       +[](CFrictionAnchorClearRequest& outRequest) { outRequest.requested = false; }, reg);
 }
 
-void mochi::ClearFrictionAnchors(entt::registry& reg) {
+void mochi::ClearFrictionAnchors(ecs::Registry& reg) {
   ecs::InvokeForEachGlobal(
       +[](CFrictionAnchors<AnchorSet::Active>& active,
           CFrictionAnchors<AnchorSet::Pending>& pending,
@@ -299,24 +299,23 @@ void mochi::ClearFrictionAnchors(entt::registry& reg) {
       +[](CFrictionAnchorClearRequest& outRequest) { outRequest.requested = false; }, reg);
 }
 
-void mochi::PrepareFrictionAnchors(entt::registry& reg, bool promotePending) {
+void mochi::PrepareFrictionAnchors(ecs::Registry& reg, bool promotePending) {
   // The anchor components are emplaced together, so the actors are those with an index.
   auto& indices = ecs::FindPool<CFrictionAnchorIndex<AnchorSet::Active>>(reg);
   auto& active = ecs::FindPool<CFrictionAnchors<AnchorSet::Active>>(reg);
-  entt::sparse_set const& actors = indices;
+  ecs::SparseSet const& actors = indices;
   if (promotePending) {
     auto const& pending = ecs::FindPool<CFrictionAnchors<AnchorSet::Pending>>(reg);
-    ParallelForEach(
-        "PromotePendingFrictionAnchors", actors, kMinActorsPerTask, [&](entt::entity e) {
-          if (indices.get(e).anchorsChanged) {
-            PromotePendingFrictionAnchors(pending.get(e), active.get(e));
-          }
-        });
+    ParallelForEach("PromotePendingFrictionAnchors", actors, kMinActorsPerTask, [&](ecs::Entity e) {
+      if (indices.get(e).anchorsChanged) {
+        PromotePendingFrictionAnchors(pending.get(e), active.get(e));
+      }
+    });
   }
   ApplyFrictionAnchorClearRequests(reg);
   // A solve-free assembly keeps the flags: the promotion is still owed.
   auto const& samples = ecs::FindPool<CContactSamples<TimeStep::Current>>(reg);
-  ParallelForEach("IndexFrictionAnchors", actors, kMinActorsPerTask, [&](entt::entity e) {
+  ParallelForEach("IndexFrictionAnchors", actors, kMinActorsPerTask, [&](ecs::Entity e) {
     auto& index = indices.get(e);
     if (index.anchorsChanged) {
       IndexFrictionAnchors(samples.get(e), active.get(e), index);
@@ -325,7 +324,7 @@ void mochi::PrepareFrictionAnchors(entt::registry& reg, bool promotePending) {
   });
 }
 
-void mochi::EmplaceFrictionAnchors(entt::registry& reg, entt::entity e) {
+void mochi::EmplaceFrictionAnchors(ecs::Registry& reg, ecs::Entity e) {
   reg.emplace<CFrictionAnchors<AnchorSet::Active>>(e);
   reg.emplace<CFrictionAnchors<AnchorSet::Pending>>(e);
   reg.emplace<CFrictionAnchorIndex<AnchorSet::Active>>(e);

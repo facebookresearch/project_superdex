@@ -36,15 +36,15 @@ struct RigidSphericalJointData {
   TimeStepPair<Quaternion> rB = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidState<kTimeStep>(reg, entities[0], tA[kTimeStep], rA[kTimeStep]);
     SetRigidState<kTimeStep>(reg, entities[1], tB[kTimeStep], rB[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -54,9 +54,9 @@ struct RigidSphericalJointData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -141,15 +141,15 @@ struct RigidPrismaticJointData {
   TimeStepPair<Real3> tB = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidState<kTimeStep>(reg, entities[0], tA[kTimeStep], rA[kTimeStep]);
     SetRigidTranslation<kTimeStep>(reg, entities[1], tB[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -159,9 +159,9 @@ struct RigidPrismaticJointData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,

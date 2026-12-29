@@ -23,8 +23,8 @@
 namespace mochi::rom {
 
 void InitSoftActorRom(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     experimental::RomParams const& romParams,
     std::shared_ptr<TetrahedralMeshShape const> shapePtr,
     std::shared_ptr<DeepFlowShape const> flow,

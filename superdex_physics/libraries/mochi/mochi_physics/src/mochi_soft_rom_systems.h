@@ -164,7 +164,7 @@ void AssembleAndProjectBody(
 // Assemble and project async contact.
 void AssembleAndProjectAsyncContact(
     AssemblyParams const& params, // External parameter
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<TagSoftActor, TagRomActor, TagUseContact>,
     ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
@@ -195,13 +195,13 @@ using RigidTransformRegistryExp = ecs::PartialRegistry<
 
 // Get the rigid transform if a transform layer is present.
 template <TimeStep kTimeStep>
-std::optional<TransformRT> GetRigidTransform(RigidTransformRegistryExp reg, entt::entity entity);
+std::optional<TransformRT> GetRigidTransform(RigidTransformRegistryExp reg, ecs::Entity entity);
 
 // Add rigid-layer contact Jacobians. outContact.sampleIndices must index positionsInColliding, and
 // collidingFromRoot is the actor's root transform in the colliding actor's frame.
 void AddRigidContactJacobians(
     RigidTransformRegistryExp reg,
-    entt::entity entity,
+    ecs::Entity entity,
     Span<Real3 const> positionsInColliding,
     TransformRT const& collidingFromRoot,
     ContactDetectionResult& outContact);
@@ -220,18 +220,18 @@ void RecordRomRigidTransform(
     CRigidState<TimeStep::Current> const& rigid,
     CRecordingData& outData);
 
-void RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities);
+void RecordingPipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 /**************************************************************************
   ROM Pipelines
 */
 
 void RomFomSwitchingPipeline(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CRomFomSwitchingParams const& params);
 
-void PreStepPipeline(entt::registry& reg);
+void PreStepPipeline(ecs::Registry& reg);
 
 void EntityPreFirstStage(
     ecs::RequiredTag<TagRomActor>,
@@ -242,7 +242,7 @@ void EntityPreFirstStage(
     CIntegrationDisplacementSlices& intDispls,
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intFomVels);
 
-void PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 // For a fixed rigid transform, sets the velocity in ROM space to the mode amplitudes divided by
 // `dtStage`.
@@ -257,17 +257,17 @@ void UpdateCurrentRomVelocity(
     CRomVelocity<real, TimeStep::Current>& outVelocity);
 
 void PostNewSolutionPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     ColumnVectorView<real const> solution);
 
 void PostNewIncrementPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     ColumnVectorView<real const> reference,
     ColumnVectorView<real const> increment);
 
-void PostStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void PostStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 void EntityPostLastStage(
     ecs::RequiredTag<TagRomActor>,
@@ -281,6 +281,6 @@ void EntityPostLastStage(
   Swapping active elements
 */
 
-void SwapActiveElements(entt::registry& reg, entt::entity e);
+void SwapActiveElements(ecs::Registry& reg, ecs::Entity e);
 
 } // namespace mochi::rom

@@ -220,13 +220,13 @@ class SceneImpl final : public Scene {
   QueryHandle NewQueryHandle(QueryType type); // thread-safe
   // Allocate a QueryHandle and register it with entity e. Returns an invalid handle on failure.
   [[nodiscard]] QueryHandle
-  RegisterQuery(entt::entity e, QueryType type, bool computeImmediately, Error& error);
+  RegisterQuery(ecs::Entity e, QueryType type, bool computeImmediately, Error& error);
   void RegisterActorQuery(
       Actor* actor,
       QueryHandle preallocatedHandle,
       bool computeImmediately,
       Error& error);
-  void ValidateNewActorComposition(entt::entity e) const;
+  void ValidateNewActorComposition(ecs::Entity e) const;
   Actor* CreateShellActorImpl(
       ShellActorParams const& params,
       std::shared_ptr<TriangularMeshShape const> shapePtr,
@@ -257,10 +257,10 @@ class SceneImpl final : public Scene {
   void BackPropagate(Error& error);
 
   // For unit test access:
-  entt::registry& GetRegistry() {
+  ecs::Registry& GetRegistry() {
     return _registry;
   }
-  entt::registry const& GetRegistry() const {
+  ecs::Registry const& GetRegistry() const {
     return _registry;
   }
 
@@ -322,7 +322,7 @@ class SceneImpl final : public Scene {
   int _numConstraints = 0;
 
   Constraint* CreateConstraintImpl(
-      std::function<void(entt::registry&, entt::entity, Error&)> const& init,
+      std::function<void(ecs::Registry&, ecs::Entity, Error&)> const& init,
       Error& error);
   Actor* CreateRigidActorImpl(
       RigidActorParams const& params,
@@ -350,14 +350,14 @@ class SceneImpl final : public Scene {
       Span<ShapeHandle> outLinkShapes,
       Error& error);
   void CreateArticulatedActorJointLimitsImpl(
-      entt::entity e,
+      ecs::Entity e,
       ArticulatedActorParams const& params,
       std::shared_ptr<ArticulatedBodyShape const> shape,
       Error& error);
   void CreateArticulatedActorCycleJointsImpl(
       ArticulatedActorParams const& params,
       std::shared_ptr<ArticulatedBodyShape const> shape,
-      entt::entity articulatedActorEntity,
+      ecs::Entity articulatedActorEntity,
       Span<ActorHandle const> links,
       Error& error);
 

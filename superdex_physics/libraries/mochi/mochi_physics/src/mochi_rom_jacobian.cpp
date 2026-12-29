@@ -47,7 +47,7 @@ void CRomJacobian::Apply(ColumnVectorView<real const> input, ColumnVectorView<re
 }
 
 namespace mochi::rom::jacobian {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CIntermediateRomJacobian>(reg);
   ecs::RegisterComponent<CRomJacobian>(reg);
   ecs::RegisterComponent<CRomJacobianTypes>(reg);

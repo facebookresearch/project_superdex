@@ -209,7 +209,7 @@ static DynamicArray<real> GetAllDofValues(Actor const* actor) {
 namespace {
 
 struct ActorReplayState {
-  DynamicArray<entt::entity> islandActors;
+  DynamicArray<ecs::Entity> islandActors;
   bool isAwake = false;
   int numConsecutiveRestSteps = 0;
   DynamicArray<real> values;
@@ -366,11 +366,11 @@ class SceneSleep : public test::MochiSceneTestBase {
     return nullptr;
   }
 
-  entt::entity GetIsland(Actor const* actor) const {
+  ecs::Entity GetIsland(Actor const* actor) const {
     auto const* memberInfo =
         GetRegistry().try_get<CIslandMemberInfo const>(GetEntity(actor->GetHandle()));
     EXPECT_NE(nullptr, memberInfo);
-    return memberInfo ? memberInfo->island : entt::entity{entt::null};
+    return memberInfo ? memberInfo->island : ecs::Entity{entt::null};
   }
 
   bool IsAwake(Actor const* actor) const {
@@ -382,9 +382,9 @@ class SceneSleep : public test::MochiSceneTestBase {
     DynamicArray<ActorReplayState> states;
     auto const& reg = GetRegistry();
     for (Actor const* actor : actors) {
-      entt::entity const island = GetIsland(actor);
+      ecs::Entity const island = GetIsland(actor);
       ActorReplayState state;
-      for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+      for (ecs::Entity e : reg.get<CIslandDescendants const>(island).actors) {
         if (!reg.all_of<TagCompoundActor>(e)) {
           state.islandActors.push_back(e);
         }
@@ -398,8 +398,8 @@ class SceneSleep : public test::MochiSceneTestBase {
       for (int k = 0; k < 3; ++k) {
         state.values.push_back(transform.GetTranslation()[k]);
       }
-      entt::entity actorEntity = GetEntity(actor->GetHandle());
-      ForEntityAndEachDescendant(reg, actorEntity, [&](entt::entity entity) {
+      ecs::Entity actorEntity = GetEntity(actor->GetHandle());
+      ForEntityAndEachDescendant(reg, actorEntity, [&](ecs::Entity entity) {
         auto const append = [&]<class T>() {
           if (auto const* component = reg.try_get<T const>(entity)) {
             auto const bytes = SReflect::ToBytes(*component);
@@ -471,7 +471,7 @@ class SceneSleep : public test::MochiSceneTestBase {
   // Make the island go to sleep during the next PreStep unless something wakes or moves it: judge
   // its first rest solve, which records its positions, and then fill its rest window, as if it had
   // been solved at rest since.
-  void FillRestWindow(entt::entity island) {
+  void FillRestWindow(ecs::Entity island) {
     auto& reg = GetRegistry();
     auto const params = _scene->GetSleepParams();
     auto& state = reg.get<CIslandSleepState>(island);
@@ -509,9 +509,9 @@ class SceneSleep : public test::MochiSceneTestBase {
   }
 
   // Mark the island's actors as having just been solved with the given status.
-  void MarkSolved(entt::entity island, ConvergenceStatus status = ConvergenceStatus::Converged) {
+  void MarkSolved(ecs::Entity island, ConvergenceStatus status = ConvergenceStatus::Converged) {
     auto& reg = GetRegistry();
-    for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+    for (ecs::Entity e : reg.get<CIslandDescendants const>(island).actors) {
       if (auto* convergence = reg.try_get<CConvergenceStatus>(e)) {
         convergence->stepStatus = status;
       }
@@ -521,7 +521,7 @@ class SceneSleep : public test::MochiSceneTestBase {
   // Judge the island's last solve without simulating, as the next step would, as if it had just
   // been solved with the given time step and status. The step bounds keep their current speeds.
   void JudgeSolve(
-      entt::entity island,
+      ecs::Entity island,
       double timeStep = kDt,
       ConvergenceStatus status = ConvergenceStatus::Converged) {
     MarkSolved(island, status);
@@ -541,7 +541,7 @@ class SceneSleep : public test::MochiSceneTestBase {
   // Wake the island and judge its last solve for a full rest window (see UseShortRestWindow). The
   // first judgment applies the wake-up first. True if the island fell asleep.
   bool SleepsAfterRestWindow(
-      entt::entity island,
+      ecs::Entity island,
       ConvergenceStatus status = ConvergenceStatus::Converged) {
     auto& reg = GetRegistry();
     auto const params = _scene->GetSleepParams();
@@ -655,7 +655,7 @@ TEST_F(SceneSleep, InvalidSpeedsResetRestHistory) {
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
   auto& reg = GetRegistry();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   auto& bounds = reg.get<CConservativeStepBounds>(GetEntity(actor->GetHandle()));
 
   for (real invalidSpeed :
@@ -683,7 +683,7 @@ TEST_F(SceneSleep, RestRequiresSpeedAtMostThreshold) {
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   auto& bounds = GetRegistry().get<CConservativeStepBounds>(GetEntity(actor->GetHandle()));
   real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestSpeed);
   // Centered on the origin, so that the rounding noise is below the threshold. Nothing steps after
@@ -708,7 +708,7 @@ TEST_F(SceneSleep, RestSpeedIncludesRoundingNoiseFarFromOrigin) {
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   actor->SetRootTransform(TransformRT{Real3{farCoordinate, 1_r, 0_r}}, test::ExpectOK{});
   Step();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   auto& bounds = GetRegistry().get<CConservativeStepBounds>(GetEntity(actor->GetHandle()));
   // The allowance uses the geometry's bounds, not the step bounds, which are padded for the next
   // step.
@@ -752,7 +752,7 @@ TEST_F(SceneSleep, ShapelessLinkRestSpeedIncludesRoundingNoiseOfItsMass) {
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   Actor const* link = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[1]);
   Step();
-  entt::entity const island = GetIsland(link);
+  ecs::Entity const island = GetIsland(link);
   auto& vel = GetRegistry().get<CRigidVel<TimeStep::Previous>>(GetEntity(link->GetHandle())).value;
   real const roundingSpeed = roundingSpeedPerMeter * farCoordinate;
 
@@ -856,7 +856,7 @@ TEST_F(SceneSleep, RestRequiresActorsSolvedWithoutDivergence) {
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   GetRegistry().get<CConservativeStepBounds>(GetEntity(actor->GetHandle())).maxGeometrySpeed = 0_r;
 
   for (auto const& testCase : kCases) {
@@ -879,7 +879,7 @@ TEST_F(SceneSleep, RequiresBothRestStepsAndTime) {
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
 
   for (auto const& testCase : kCases) {
     _scene->SetSleepParams(
@@ -989,7 +989,7 @@ TEST_F(SceneSleep, DoesNotRecenterRigidStateAsItFallsAsleep) {
   ASSERT_TRUE(IsAwake(actor));
 
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(actor->GetHandle());
+  ecs::Entity const e = GetEntity(actor->GetHandle());
   Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();
   TransformRT const pose = reg.get<CRigidState<TimeStep::Current> const>(e).value;
   // Otherwise, recentering would not move the state origin, and the last checks would be vacuous.
@@ -1193,7 +1193,7 @@ TEST_P(SceneSleepIntegration, AtRestSleeps) {
   StepUntilAsleep(actor);
 }
 
-[[nodiscard]] static bool HasMultiStepIntegrationData(entt::registry const& reg) {
+[[nodiscard]] static bool HasMultiStepIntegrationData(ecs::Registry const& reg) {
   bool hasData = false;
   auto const check = [&]<class T>() {
     for (auto&& [e, integration] : reg.view<T const>().each()) {
@@ -1502,7 +1502,7 @@ TEST_P(SceneSleepShapelessLink, DisplacementOfMassIsJudged) {
       _scene, {.canSleep = true, .maxRestDisplacement = kThreshold}, test::ExpectOK{});
   Step();
   auto& reg = GetRegistry();
-  entt::entity const island = GetIsland(_link);
+  ecs::Entity const island = GetIsland(_link);
   auto& root = reg.get<CRootTransform>(GetEntity(_link->GetHandle()));
 
   for (real const angleFactor : {0.9_r, 1.1_r}) {
@@ -1578,7 +1578,7 @@ TEST_F(SceneSleep, RodTwistSpeedIsAtRadiusOfGyration) {
   Step();
   // sqrt(linearRotationalInertia / linearDensity) for the test rod's material.
   real const radiusOfGyration = Sqrt(1_r / 10_r); // [m]
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
 
   for (real const speedFactor : {0.9_r, 1.1_r}) {
     SCOPED_TRACE(speedFactor);
@@ -1651,8 +1651,8 @@ TEST_P(SceneSleepContactSkin, ContactSkinDisplacementKeepsAwake) {
   Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
   Step();
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(actor->GetHandle());
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const e = GetEntity(actor->GetHandle());
+  ecs::Entity const island = GetIsland(actor);
   reg.emplace<TagUseDeformableContactSkin>(e);
   auto& skin = reg.emplace<CDeformedContactSkinNodes>(e);
   skin.positions = {0_r, 0.1_r, 0_r, 0_r, -0.1_r, 0_r};
@@ -1686,8 +1686,8 @@ TEST_F(SceneSleep, RodWithContactSkinJudgesCenterlineOnlyWithPointCloudCollider)
   Actor* actor = CreateTestActor(ActorType::Rod, /*bottomHeight=*/1_r);
   Step();
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(actor->GetHandle());
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const e = GetEntity(actor->GetHandle());
+  ecs::Entity const island = GetIsland(actor);
   reg.emplace<TagUseDeformableContactSkin>(e);
   reg.emplace<CDeformedContactSkinNodes>(e).positions = {0_r, 0.1_r, 0_r, 0_r, -0.1_r, 0_r};
   real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestDisplacement);
@@ -1714,7 +1714,7 @@ TEST_F(SceneSleep, FailedDisplacementCheckStartsWindowAtCurrentSolve) {
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
   auto& reg = GetRegistry();
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
 
   // Move without waking, as motion slower than the speed threshold would, by far more than the
@@ -3074,8 +3074,8 @@ class SceneSleepSkipping : public SceneSleep {
   // sleeping actors.
   void StepAndRecord(bool runOnAllActors, double dt = kDt) {
     auto& reg = GetRegistry();
-    DynamicArray<entt::entity> sleepingActors;
-    for (entt::entity e : reg.view<CIslandMemberInfo const>(entt::exclude<TagActorIsAwake>)) {
+    DynamicArray<ecs::Entity> sleepingActors;
+    for (ecs::Entity e : reg.view<CIslandMemberInfo const>(entt::exclude<TagActorIsAwake>)) {
       if (!compound::IsAutoCompound(reg, e)) {
         sleepingActors.push_back(e);
       }
@@ -3084,17 +3084,17 @@ class SceneSleepSkipping : public SceneSleep {
       ++_numStepsWithSleepingActors;
     }
     if (runOnAllActors) {
-      for (entt::entity e : sleepingActors) {
+      for (ecs::Entity e : sleepingActors) {
         reg.emplace<TagActorIsAwake>(e);
       }
     }
     reg.sort<TagActorIsAwake>(
-        [&](entt::entity a, entt::entity b) { return runOnAllActors ? a < b : b < a; });
+        [&](ecs::Entity a, ecs::Entity b) { return runOnAllActors ? a < b : b < a; });
     _scene->Step(dt);
 
     std::string record =
         capture::CaptureStateToJson(reg, /*prettyMultiLine*/ false, test::ExpectOK{});
-    for (entt::entity e : reg.view<CIslandMemberInfo const>()) {
+    for (ecs::Entity e : reg.view<CIslandMemberInfo const>()) {
       record.push_back(reg.all_of<TagActorIsAwake>(e) ? '1' : '0');
     }
     auto const append = [&record](auto const& values) {
@@ -3218,7 +3218,7 @@ TEST_P(SceneSleepSkippingPerType, MatchesRunningOnAllActors) {
     // sleeping actor in its first step. Running the systems on all actors gives the sleeping actor
     // step bounds for the time step, which would reach an actor approaching from farther sooner.
     real top = -kInf;
-    for (entt::entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
+    for (ecs::Entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
       if (auto const* stepBounds = GetRegistry().try_get<CConservativeStepBounds const>(e)) {
         top = Max(top, stepBounds->worldAabb.GetMax()[1]);
       }
@@ -3265,7 +3265,7 @@ INSTANTIATE_TEST_SUITE_P(
     ActorTypeName);
 
 // Bytes of an actor's previous state and velocities, which putting it to sleep parks.
-static DynamicArray<uint8_t> GetParkedStateBytes(entt::registry const& reg, entt::entity e) {
+static DynamicArray<uint8_t> GetParkedStateBytes(ecs::Registry const& reg, ecs::Entity e) {
   DynamicArray<uint8_t> bytes;
   auto const append = [&]<class T>() {
     if (auto const* component = reg.try_get<T const>(e)) {
@@ -3294,9 +3294,9 @@ namespace {
 class SceneSleepParking : public SceneSleep, public testing::WithParamInterface<ActorType> {
  public:
   // Expects every actor of the island to be parked.
-  void ExpectParked(entt::entity island) {
+  void ExpectParked(ecs::Entity island) {
     auto& reg = GetRegistry();
-    for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+    for (ecs::Entity e : reg.get<CIslandDescendants const>(island).actors) {
       EXPECT_FALSE(reg.all_of<TagActorIsAwake>(e));
       if (auto const* stepBounds = reg.try_get<CConservativeStepBounds const>(e)) {
         EXPECT_EQ(0_r, stepBounds->maxGeometrySpeed);
@@ -3333,7 +3333,7 @@ TEST_P(SceneSleepParking, RestoreParksSleepingActors) {
   // geometry by more than 1 cm.
   Vec4r lower = Vec4r{kInf, kInf, kInf, 1_r};
   Vec4r upper = -lower;
-  for (entt::entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
+  for (ecs::Entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
     if (auto const* stepBounds = GetRegistry().try_get<CConservativeStepBounds const>(e)) {
       lower = Min(lower, stepBounds->worldAabb.VGetMin());
       upper = Max(upper, stepBounds->worldAabb.VGetMax());
@@ -3404,10 +3404,10 @@ class SceneSleepParkedBounds : public SceneSleepParking {
   }
 
   // Step bounds of the island's actors, which are expected to be parked.
-  DynamicArray<Aabb> GetParkedStepBounds(entt::entity island) {
+  DynamicArray<Aabb> GetParkedStepBounds(ecs::Entity island) {
     auto& reg = GetRegistry();
     DynamicArray<Aabb> bounds;
-    for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+    for (ecs::Entity e : reg.get<CIslandDescendants const>(island).actors) {
       if (auto const* stepBounds = reg.try_get<CConservativeStepBounds const>(e)) {
         Aabb const before = stepBounds->worldAabb;
         // Independently of ParkConservativeStepBounds, parked bounds pad the actor's tight bounds
@@ -3543,7 +3543,7 @@ TEST_P(SceneSleepRestoreTiming, RestoreStateRepeatsSleepTiming) {
   Actor const* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   // The first step judges nothing: the new actor has not been solved yet.
   Step(afterRecording ? 3 : 1);
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   auto const& sleepState = GetRegistry().get<CIslandSleepState const>(island);
   ASSERT_EQ(afterRecording, sleepState.numConsecutiveRestSteps > 0);
   ASSERT_EQ(afterRecording, !sleepState.restPose.empty());
@@ -3637,7 +3637,7 @@ TEST_F(SceneSleep, RestoreStateRegroupsIslands) {
   ASSERT_EQ(GetIsland(bottom), GetIsland(top));
   StateHandle const merged = _scene->CaptureState(test::ExpectOK{});
 
-  entt::entity const mergedIsland = GetIsland(bottom);
+  ecs::Entity const mergedIsland = GetIsland(bottom);
   // Restoring splits the merged island, and merges the islands again.
   _scene->RestoreState(separate, /*releaseImmediately=*/false, test::ExpectOK{});
   EXPECT_TRUE(GetRegistry().valid(mergedIsland));
@@ -3645,8 +3645,8 @@ TEST_F(SceneSleep, RestoreStateRegroupsIslands) {
   EXPECT_NE(GetIsland(bottom), GetIsland(top));
   EXPECT_FALSE(IsAwake(bottom));
   EXPECT_TRUE(IsAwake(top));
-  entt::entity const bottomIsland = GetIsland(bottom);
-  entt::entity const topIsland = GetIsland(top);
+  ecs::Entity const bottomIsland = GetIsland(bottom);
+  ecs::Entity const topIsland = GetIsland(top);
   _scene->RestoreState(merged, /*releaseImmediately=*/true, test::ExpectOK{});
   EXPECT_TRUE(GetIsland(bottom) == bottomIsland || GetIsland(bottom) == topIsland);
   EXPECT_NE(GetRegistry().valid(bottomIsland), GetRegistry().valid(topIsland));
@@ -3855,7 +3855,7 @@ TEST_IF_F(MOCHI_USE_HDF5, SceneSleep, RecordingCapturePreservesRestHistory) {
   EXPECT_TRUE(_scene->IsEqualState(beforeQueries, _scene->CaptureState(test::ExpectOK{})));
   sleep::WakeUp(GetRegistry(), GetIsland(actor));
   Step(2);
-  entt::entity const island = GetIsland(actor);
+  ecs::Entity const island = GetIsland(actor);
   int const restSteps = GetRegistry().get<CIslandSleepState const>(island).numConsecutiveRestSteps;
   ASSERT_GT(restSteps, 0);
   StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
@@ -3884,7 +3884,7 @@ TEST_F(SceneSleep, RestoreStateRepeatsStepAfterUnorderedMemberRemoval) {
   Step(2);
   _scene->DestroyActor(actors[1]);
   auto const& reg = GetRegistry();
-  entt::entity const island = GetIsland(actors[0]);
+  ecs::Entity const island = GetIsland(actors[0]);
   ASSERT_TRUE(reg.all_of<TagIslandCompositionChanged>(island));
   auto const& membersBeforeCapture = reg.get<CIslandMembers const>(island).actors;
   ASSERT_FALSE(std::ranges::is_sorted(membersBeforeCapture));
@@ -4172,10 +4172,10 @@ TEST_F(SceneSleep, RestoreStatePreservesUnchangedIslandStorage) {
   StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
   MOCHI_DEFER(_scene->ReleaseState(captured));
   auto& reg = GetRegistry();
-  entt::entity const unchangedIsland = GetIsland(unchanged);
+  ecs::Entity const unchangedIsland = GetIsland(unchanged);
   auto const preconditioner = reg.get<CIslandPreconditioner const>(unchangedIsland);
 
-  entt::entity const member = GetEntity(b->GetHandle());
+  ecs::Entity const member = GetEntity(b->GetHandle());
   island::RemoveActor(reg, member);
   island::AddActor(reg, GetIsland(a), member);
   _scene->RestoreState(captured, false, test::ExpectOK{});
@@ -4337,7 +4337,7 @@ TEST_F(SceneSleep, RestoreFromSameConstructionPreparesPendingCompounds) {
   invalid[0] = 'x';
   target->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
   EXPECT_FALSE(targetReg.view<TagEnsureEntityInCompound>().empty());
-  entt::entity const targetActor = mochi::GetEntity(targetReg, b->GetHandle(), test::ExpectOK{});
+  ecs::Entity const targetActor = mochi::GetEntity(targetReg, b->GetHandle(), test::ExpectOK{});
   EXPECT_FALSE(targetReg.all_of<CGroupMemberInfo>(targetActor));
   target->RestoreStateFromBytes(bytes, test::ExpectOK{});
   EXPECT_TRUE(targetReg.view<TagEnsureEntityInCompound>().empty());
@@ -4367,7 +4367,7 @@ TEST_F(SceneSleep, CaptureCompletesCompositionAndTaggedWakeRequests) {
   for (int entryPoint = 0; entryPoint < 3; ++entryPoint) {
     ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
     auto& reg = GetRegistry();
-    entt::entity const island = GetIsland(actor);
+    ecs::Entity const island = GetIsland(actor);
     if (entryPoint != 1) {
       reg.emplace_or_replace<TagIslandCompositionChanged>(island);
     }
@@ -4435,15 +4435,14 @@ TEST_F(SceneSleep, CaptureCompletesPendingCompoundCreationGrowthAndRebuilding) {
       _scene->DestroyConstraint(joint);
     }
     if (change == 2) {
-      entt::entity const compound =
-          reg.get<CGroupMemberInfo const>(GetEntity(a->GetHandle())).group;
+      ecs::Entity const compound = reg.get<CGroupMemberInfo const>(GetEntity(a->GetHandle())).group;
       ASSERT_TRUE(reg.all_of<TagGlobalDofsChanged>(compound));
     } else {
       ASSERT_FALSE(reg.view<TagEnsureEntityInCompound>().empty());
     }
     auto const aDofs = GetAllDofValues(a);
     auto const bDofs = GetAllDofValues(b);
-    entt::entity const pivotEntity = GetEntity(pivot.constraint->GetHandle());
+    ecs::Entity const pivotEntity = GetEntity(pivot.constraint->GetHandle());
     auto const oldTarget =
         reg.get<CConstraintTarget<Real3, TimeStep::StageStart> const>(pivotEntity).value;
     auto const target =
@@ -4505,8 +4504,8 @@ TEST_P(CapturedCompoundDifferentiability, InitializesExistingCompound) {
   StateHandle const state = _scene->CaptureState(test::ExpectOK{});
   MOCHI_DEFER(_scene->ReleaseState(state));
   auto const& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor->GetHandle());
-  entt::entity const compound = reg.get<CGroupMemberInfo const>(entity).group;
+  ecs::Entity const entity = GetEntity(actor->GetHandle());
+  ecs::Entity const compound = reg.get<CGroupMemberInfo const>(entity).group;
   if (GetParam()) {
     Step();
     ASSERT_FALSE(reg.all_of<TagGlobalDofsChanged>(compound));
@@ -4669,10 +4668,10 @@ TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
   ASSERT_TRUE(faller->IsQuerySupported(QueryType::TotalContactForce));
   faller->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   auto& reg = GetRegistry();
-  std::map<entt::entity, ColumnVector<real>> residuals;
+  std::map<ecs::Entity, ColumnVector<real>> residuals;
   std::mutex mutex;
   island::SetTestCallback_AssembledResidual(
-      reg, [&](entt::entity island, ColumnVectorView<real const> residual) {
+      reg, [&](ecs::Entity island, ColumnVectorView<real const> residual) {
         std::scoped_lock lock(mutex);
         residuals[island] = residual;
       });

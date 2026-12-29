@@ -217,8 +217,8 @@ TEST(ContactPairParams, CollidingPaddingAppliesToDetectionAndForceThresholdsAlik
     for (ColliderType const collidingType : collidingTypes) {
       for (real const collidingPadding : {0_r, kCollidingPadding}) {
         ecs::Registry reg;
-        entt::entity const colliding = reg.create();
-        entt::entity const collider = reg.create();
+        ecs::Entity const colliding = reg.create();
+        ecs::Entity const collider = reg.create();
         ContactParams collidingParams = MakeCollidingContactParams();
         collidingParams.collidingPenaltyThresholdPadding = collidingPadding;
         reg.emplace<CContactParams>(colliding, collidingParams);
@@ -443,9 +443,9 @@ TEST(ContactPairParams, PenaltyOverridePrecedesBothDimensionalCorrections) {
 
 TEST(ContactPairParams, RegistryLookupAppliesPairOverrideAndFallsBackForAbsentPair) {
   ecs::Registry reg;
-  entt::entity const colliding = reg.create();
-  entt::entity const otherColliding = reg.create();
-  entt::entity const collider = reg.create();
+  ecs::Entity const colliding = reg.create();
+  ecs::Entity const otherColliding = reg.create();
+  ecs::Entity const collider = reg.create();
   ContactParams const collidingParams = MakeCollidingContactParams();
   ContactParams const otherCollidingParams = MakeCollidingContactParams();
   ContactParams const colliderParams = MakeColliderContactParams();
@@ -493,7 +493,7 @@ using CPotentialAsync = CPotentialColliders</*kIsSync*/ false>;
   CPotentialAsync potentialColliders;
   potentialColliders.reserve(colliderEntities.size());
   for (int entity : colliderEntities) {
-    potentialColliders.emplace_back(static_cast<entt::entity>(entity));
+    potentialColliders.emplace_back(static_cast<ecs::Entity>(entity));
   }
   return potentialColliders;
 }
@@ -515,9 +515,9 @@ TEST(CActiveCollisions, ExposesOnlyActivatedPartitionsInSortedOrder) {
   EXPECT_TRUE(activeCollisions.empty());
   EXPECT_TRUE(activeCollisions.HasColliders());
 
-  activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(30), 1);
-  activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), 2);
-  activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(20), 0);
+  activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(30), 1);
+  activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), 2);
+  activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(20), 0);
   activeCollisions.FinalizeActiveCollisions();
 
   DynamicArray<std::pair<int, int>> const expected{{10, 2}, {20, 0}, {30, 1}};
@@ -559,11 +559,11 @@ TEST(CActiveCollisions, ReusesInactivePairStorage) {
   activeCollisions.SetUp(potentialColliders);
 
   auto& firstResult =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 1);
   firstResult.sampleIndices.reserve(8);
   size_t const firstRetainedCapacity = firstResult.sampleIndices.capacity();
   auto& secondResult =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(20), /*partitionId*/ 2);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(20), /*partitionId*/ 2);
   secondResult.sampleIndices.reserve(16);
   secondResult.isSdfGradUnitary = false;
   secondResult.isNormalCollidingUnitary = false;
@@ -574,10 +574,10 @@ TEST(CActiveCollisions, ReusesInactivePairStorage) {
   EXPECT_TRUE(activeCollisions.empty());
 
   auto& reusedFirst =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 1);
   EXPECT_EQ(reusedFirst.sampleIndices.capacity(), firstRetainedCapacity);
   auto& reusedSecond =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(20), /*partitionId*/ 2);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(20), /*partitionId*/ 2);
   EXPECT_TRUE(reusedSecond.sampleIndices.empty());
   EXPECT_TRUE(reusedSecond.isSdfGradUnitary);
   EXPECT_TRUE(reusedSecond.isNormalCollidingUnitary);
@@ -588,30 +588,30 @@ TEST(CActiveCollisions, DropsPairStorageWhenColliderIsNoLongerPotential) {
   CActiveAsync activeCollisions(/*numPartitions*/ 2);
   activeCollisions.SetUp(MakePotentialColliders({10}));
   auto& result =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 1);
   result.sampleIndices.reserve(16);
 
   activeCollisions.SetUp(MakePotentialColliders({}));
   EXPECT_FALSE(activeCollisions.HasColliders());
   activeCollisions.SetUp(MakePotentialColliders({10}));
   auto& recreated =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 1);
   EXPECT_EQ(recreated.sampleIndices.capacity(), 0);
 }
 
 TEST(CActiveCollisions, ReusesRetainedPairAfterDroppingOtherCollider) {
   CActiveAsync activeCollisions(/*numPartitions*/ 2);
   activeCollisions.SetUp(MakePotentialColliders({10, 20}));
-  activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);
+  activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 1);
   auto& retainedResult =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(20), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(20), /*partitionId*/ 1);
   retainedResult.sampleIndices.reserve(16);
   size_t const retainedCapacity = retainedResult.sampleIndices.capacity();
   activeCollisions.FinalizeActiveCollisions();
 
   activeCollisions.SetUp(MakePotentialColliders({20}));
   auto& reusedResult =
-      activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(20), /*partitionId*/ 1);
+      activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(20), /*partitionId*/ 1);
 
   EXPECT_EQ(reusedResult.sampleIndices.capacity(), retainedCapacity);
 }
@@ -621,19 +621,19 @@ TEST(CActiveCollisions, RestoresAggregateStorageAfterPartitionZeroSwap) {
   CActiveAsync activeCollisions(/*numPartitions*/ 2);
   activeCollisions.SetUp(potentialColliders);
 
-  auto& aggregate = activeCollisions.GetNarrowPhaseResult(static_cast<entt::entity>(10));
+  auto& aggregate = activeCollisions.GetNarrowPhaseResult(static_cast<ecs::Entity>(10));
   aggregate.sampleIndices.reserve(16);
   size_t const retainedCapacity = aggregate.sampleIndices.capacity();
-  activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 0);
+  activeCollisions.ActivatePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 0);
   activeCollisions.FinalizeActiveCollisions();
   std::swap(
-      activeCollisions.GetNarrowPhaseResult(static_cast<entt::entity>(10)),
-      activeCollisions.GetActivePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 0));
+      activeCollisions.GetNarrowPhaseResult(static_cast<ecs::Entity>(10)),
+      activeCollisions.GetActivePartitionResult(static_cast<ecs::Entity>(10), /*partitionId*/ 0));
 
   activeCollisions.SetUp(potentialColliders);
 
   EXPECT_EQ(
-      activeCollisions.GetNarrowPhaseResult(static_cast<entt::entity>(10)).sampleIndices.capacity(),
+      activeCollisions.GetNarrowPhaseResult(static_cast<ecs::Entity>(10)).sampleIndices.capacity(),
       retainedCapacity);
   EXPECT_TRUE(activeCollisions.empty());
 }
@@ -715,7 +715,7 @@ TEST(CDeformableAsyncContactResponses, MatchesResponsesToCollisionsByCollider) {
       {10, 20, 30}, {20, 25}, {5, 20, 22, 25}, {5, 25}, {5, 25}, {10, 25}, {}};
   CActiveAsync collisions(/*numPartitions*/ 1);
   CDeformableAsyncContactResponses contacts;
-  std::map<entt::entity, double const*> buffers; // The energy buffer of each collider's responses
+  std::map<ecs::Entity, double const*> buffers; // The energy buffer of each collider's responses
   for (auto const& colliders : transitions) {
     collisions.SetUp(MakePotentialColliders(colliders));
     contacts.MatchResponses(MakeConstSpan(collisions));
@@ -774,7 +774,7 @@ static JacData MakeJacData(int otherEntity = 1) {
   return {/*isSync*/ true,
           nullptr,
           /*useContactSums*/ false,
-          static_cast<entt::entity>(otherEntity),
+          static_cast<ecs::Entity>(otherEntity),
           /*partitionId*/ 0};
 }
 

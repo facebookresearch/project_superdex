@@ -42,10 +42,10 @@
 namespace mochi::test {
 
 // Get access to the registry owned by a Scene
-inline entt::registry& GetRegistry(Scene* scene) {
+inline ecs::Registry& GetRegistry(Scene* scene) {
   return assert_cast<SceneImpl*>(scene)->GetRegistry();
 }
-inline entt::registry const& GetRegistry(Scene const* scene) {
+inline ecs::Registry const& GetRegistry(Scene const* scene) {
   return assert_cast<SceneImpl const*>(scene)->GetRegistry();
 }
 
@@ -353,23 +353,23 @@ class MochiSceneTestBase : public MochiContextTestBase {
   void SetUp() override; // Called just before each test case
   void TearDown() override; // Called just after each test case
 
-  entt::registry& GetRegistry() {
+  ecs::Registry& GetRegistry() {
     return test::GetRegistry(_scene);
   }
 
-  entt::registry const& GetRegistry() const {
+  ecs::Registry const& GetRegistry() const {
     return test::GetRegistry(_scene);
   }
 
-  entt::entity GetEntity(ActorHandle actor) const {
+  ecs::Entity GetEntity(ActorHandle actor) const {
     return mochi::GetEntity(GetRegistry(), actor, ExpectOK{});
   }
 
-  entt::entity GetEntity(ConstraintHandle constraint) const {
+  ecs::Entity GetEntity(ConstraintHandle constraint) const {
     return mochi::GetEntity(GetRegistry(), constraint, ExpectOK{});
   }
 
-  entt::entity GetEntity(Actor* actor) const {
+  ecs::Entity GetEntity(Actor* actor) const {
     return GetEntity(actor->GetHandle());
   }
 
@@ -477,7 +477,7 @@ inline constexpr DissipationCoefficients kDissipationCoefficients{
 // - ResidualNorm reports nothing, with the same E and F.
 // Restores the line search, the actors' contact coefficients and the overrides.
 void ExpectDissipationIsNonPotential(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SnleProblem<real>& problem,
     std::optional<DissipationCoefficients> coefficients);
 
@@ -489,7 +489,7 @@ void ExpectDissipationIsNonPotential(
 // - With explicit normals, E and F agree: the fraction does not change the contact response.
 // Returns whether the band changed E, i.e. whether some contact is in the wider band. Restores the
 // line search and the actors' contact parameters.
-bool ExpectAlignmentGateIsNonPotential(entt::registry& reg, SnleProblem<real>& problem);
+bool ExpectAlignmentGateIsNonPotential(ecs::Registry& reg, SnleProblem<real>& problem);
 
 // Steps a scene until some actor has contact at the end of a step, and once more, so that its
 // contacts persist through a whole step. Then runs test on the problem of every island, at a random
@@ -498,7 +498,7 @@ bool ExpectAlignmentGateIsNonPotential(entt::registry& reg, SnleProblem<real>& p
 void TestIslandsAfterTouch(
     Scene* scene,
     real dt,
-    std::function<void(entt::registry& reg, entt::entity island, SnleProblem<real>& problem)> const&
+    std::function<void(ecs::Registry& reg, ecs::Entity island, SnleProblem<real>& problem)> const&
         test);
 
 // TestIslandsAfterTouch with ExpectDissipationIsNonPotential and kDissipationCoefficients, and

@@ -64,7 +64,7 @@ class MochiShellActorUnitCubeScene : public test::MochiSceneTestBase {
         Flatten(MakeSpan(unitCubeConnectivity)),
         ErrorAssert{});
     _actor = _scene->CreateShellActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 };
 
@@ -143,7 +143,7 @@ class MochiShellActorAxialDeformationScene : public test::MochiSceneTestBase {
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
     _actor = _scene->CreateShellActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
     _scene->DestroyActor(_actor);
@@ -215,7 +215,7 @@ class MochiShellActorSimplySupportedBeamScene : public test::MochiSceneTestBase 
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
     _actor = _scene->CreateShellActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
     _scene->DestroyActor(_actor);
@@ -297,7 +297,7 @@ class MochiShellActorSimplySupportedPlateScene : public test::MochiSceneTestBase
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
     _actor = _scene->CreateShellActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
     _scene->DestroyActor(_actor);
@@ -521,7 +521,7 @@ class MochiShellMembraneTermScene : public test::MochiSceneTestBase {
     auto& reg = GetRegistry();
     AssemblyParams const objectiveOnly{.assemObj = true, .assemRes = false, .assemDRes = false};
     auto stretchedObjective = [&](Actor* actor) {
-      entt::entity const entity = GetEntity(actor);
+      ecs::Entity const entity = GetEntity(actor);
       auto& displacement = reg.get<CDisplacementSlice<real, TimeStep::Current>>(entity).value;
       for (int n = 0; n < isize(coords); ++n) {
         for (int d = 0; d < kSpaceDim3; ++d) {
@@ -1201,7 +1201,7 @@ TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSel
   for (bool const useContactSkin : {false, true}) {
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
-    entt::entity const entity = GetEntity(actor);
+    ecs::Entity const entity = GetEntity(actor);
 
     EXPECT_EQ(isize(kPhysicsNodes), actor->GetMesh().GetNumNodes());
     EXPECT_EQ(isize(kPhysicsNodes), actor->GetSurfaceMesh().GetNumNodes());
@@ -1248,7 +1248,7 @@ TEST_F(MochiShellContactSkinTest, SurfaceQueriesFollowPhysicsMeshAndSkinQueriesF
   for (bool const useContactSkin : {false, true}) {
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
-    entt::entity const entity = GetEntity(actor);
+    ecs::Entity const entity = GetEntity(actor);
     actor->RegisterQueryAndCompute(QueryType::SurfaceNodePositions, test::ExpectOK{});
     actor->RegisterQueryAndCompute(QueryType::SurfaceNodeNormals, test::ExpectOK{});
     actor->RegisterQueryAndCompute(QueryType::ContactSkinNodePositions, test::ExpectOK{});
@@ -1288,7 +1288,7 @@ TEST_F(MochiShellContactSkinTest, ContactJacobianMatchesFiniteDifferences) {
       /*useContactSkin=*/true,
       ActorBoundaryElementType::P1Q3);
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto const& elementMap = reg.get<CLinearContactSkinElementMap const>(entity);
   ASSERT_EQ(isize(kSkinTriangles), elementMap.NumElements());
 
@@ -1374,7 +1374,7 @@ TEST_F(MochiShellContactSkinTest, ContactForceIsDistributedThroughSkinWeights) {
     _scene->Step(1e-4_r);
 
     auto& reg = GetRegistry();
-    entt::entity const entity = GetEntity(shellActor);
+    ecs::Entity const entity = GetEntity(shellActor);
     auto const& contactSnle = reg.get<CSkinnedContactSnle const>(entity);
     ASSERT_TRUE(contactSnle.useInSolver);
     ASSERT_EQ(1, isize(contactSnle.residuals));
@@ -1487,7 +1487,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinQuadratureDoesNotChangePointCloudCo
       ActorBoundaryElementType::P1Q6,
       ColliderType::PointCloud);
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   EXPECT_EQ(6, reg.get<CFemSurfaceDiscretization const>(entity).GetNumQuadPoints());
   EXPECT_EQ(6, isize(reg.get<CContactSamples<TimeStep::Current> const>(entity).positions));
@@ -1512,10 +1512,10 @@ TEST_F(MochiShellContactSkinTest, ContactSkinBoundsUseSkinAndColliderGeometryFor
       ActorBoundaryElementType::Default,
       ColliderType::PointCloud);
   auto& reg = GetRegistry();
-  entt::entity const skinOnlyEntity = GetEntity(skinOnlyActor);
-  entt::entity const pointCloudEntity = GetEntity(pointCloudActor);
+  ecs::Entity const skinOnlyEntity = GetEntity(skinOnlyActor);
+  ecs::Entity const pointCloudEntity = GetEntity(pointCloudActor);
 
-  auto const expectBounds = [&reg](entt::entity entity, Aabb const& expected) {
+  auto const expectBounds = [&reg](ecs::Entity entity, Aabb const& expected) {
     Aabb const actual = GetAabb(reg.get<CBoundingVolume const>(entity).localShape);
     EXPECT_NEAR_EQ(expected.GetMin(), actual.GetMin());
     EXPECT_NEAR_EQ(expected.GetMax(), actual.GetMax());
@@ -1541,7 +1541,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinBoundsUseSkinAndColliderGeometryFor
 
   Real3 const currentTranslation{1_r, 2_r, 3_r};
   Real3 const stageStartTranslation{-2_r, -3_r, -4_r};
-  for (entt::entity const entity : {skinOnlyEntity, pointCloudEntity}) {
+  for (ecs::Entity const entity : {skinOnlyEntity, pointCloudEntity}) {
     auto& current = reg.get<CDisplacementSlice<real, TimeStep::Current>>(entity).value;
     auto& stageStart = reg.get<CDisplacementSlice<real, TimeStep::StageStart>>(entity).value;
     for (int node = 0; node < isize(kPhysicsNodes); ++node) {
@@ -1554,7 +1554,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinBoundsUseSkinAndColliderGeometryFor
   }
   expectTranslatedBounds(currentTranslation);
 
-  for (entt::entity const entity : {skinOnlyEntity, pointCloudEntity}) {
+  for (ecs::Entity const entity : {skinOnlyEntity, pointCloudEntity}) {
     ecs::InvokeOnEntity(linear_contact_skin::UpdateBounds<TimeStep::StageStart>, reg, entity);
   }
   expectTranslatedBounds(stageStartTranslation);
@@ -1565,7 +1565,7 @@ TEST_F(MochiShellContactSkinTest, MaxGeometrySpeedUsesContactSkinThroughEcsDispa
       CreateShape(/*includeContactSkin=*/true, /*extrapolateContactSkin=*/true),
       /*useContactSkin=*/true);
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
   velocity[0] = 1_r;
   velocity[3] = -1_r;
@@ -1616,7 +1616,7 @@ TEST_F(MochiShellContactSkinTest, PhysicsNodeConsumersIgnoreAuthoredSkinOrdering
 TEST_F(MochiShellContactSkinTest, ShellWithoutContactSkinKeepsDefaultRepresentation) {
   Actor* const actor = CreateActor(CreateShape(/*includeContactSkin=*/false));
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   EXPECT_EQ(isize(kPhysicsNodes), actor->GetMesh().GetNumNodes());
   EXPECT_EQ(isize(kPhysicsNodes), actor->GetSurfaceMesh().GetNumNodes());
@@ -1645,7 +1645,7 @@ TEST_F(MochiShellContactSkinTest, RecenteringKeepsContactQueriesConsistent) {
   shellActor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
   shellActor->RegisterQuery(QueryType::SdfDistances, test::ExpectOK{});
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(shellActor);
+  ecs::Entity const entity = GetEntity(shellActor);
   reg.emplace<CQueryContactSamples>(entity);
 
   // Slide the shell along the plane so that recentering moves its root transform.
@@ -1982,7 +1982,7 @@ class MochiShellPlasticityScene : public test::MochiSceneTestBase {
 
   void ComputeReturnedState(CShellPlasticState& expected) const {
     auto const& reg = GetRegistry();
-    entt::entity const e = GetEntity(_actor);
+    ecs::Entity const e = GetEntity(_actor);
     CopyPlasticState(GetPlasticState(), expected);
     AdvanceShellPlasticity(
         ecs::Included<TagShellActor>{},
@@ -2135,7 +2135,7 @@ TEST_F(MochiShellPlasticityScene, UpdateQueriesKeepsTheSolvedStepsPlasticHistory
 
   // Inspect the single island during assembly, before UpdateQueries restores the scene.
   CShellPlasticState duringAssembly;
-  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](entt::entity, auto) {
+  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](ecs::Entity, auto) {
     CopyPlasticState(GetPlasticState(), duringAssembly);
   });
   MOCHI_DEFER(island::SetTestCallback_AssembledResidual(GetRegistry(), {}));
@@ -2388,7 +2388,7 @@ TEST_F(MochiShellPlasticityScene, AdvanceMatchesPerElementReturn) {
   _actor->SetNodePositionsLocal(Flatten(MakeConstSpan(deformed)), ErrorAssert{});
 
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(_actor);
+  ecs::Entity const e = GetEntity(_actor);
   auto const& l2g = ecs::Get<CLocal2GlobalMap const>(reg, e);
   auto const& triMesh = ecs::Get<CTriangularMesh const>(reg, e);
   auto const& displ = ecs::Get<CDisplacementSlice<real, TimeStep::Current> const>(reg, e);

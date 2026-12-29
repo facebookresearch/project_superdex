@@ -20,8 +20,8 @@
 
 namespace mochi::ecs {
 
-// Call once on startup. This should pre-register all component types with the entt::registry and
+// Call once on startup. This should pre-register all component types with the ecs::Registry and
 // initialize subsystems that store global context data.
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace mochi::ecs

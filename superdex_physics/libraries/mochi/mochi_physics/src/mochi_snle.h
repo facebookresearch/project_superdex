@@ -293,7 +293,7 @@ struct CCompoundConstraintSnle : InteractionSnle {
 };
 
 namespace snle {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace snle
 
 } // namespace mochi

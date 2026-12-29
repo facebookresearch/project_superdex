@@ -36,15 +36,15 @@ struct DeformableNodeToDeformableNodeData {
   TimeStepPair<Real3> dispB = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetSoftState<kTimeStep>(reg, entities[0], dispA[kTimeStep]);
     SetSoftState<kTimeStep>(reg, entities[1], dispB[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -54,9 +54,9 @@ struct DeformableNodeToDeformableNodeData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -141,15 +141,15 @@ struct DeformableNodeToRigidCouplingData {
   TimeStepPair<Real3> t = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidState<kTimeStep>(reg, entities[0], t[kTimeStep], r[kTimeStep]);
     SetSoftState<kTimeStep>(reg, entities[1], disp[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -166,9 +166,9 @@ struct DeformableNodeToRigidCouplingData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -391,14 +391,14 @@ struct DeformableNodePositionData {
   TimeStepPair<Real3> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetSoftState<kTimeStep>(reg, entities[0], disp[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -408,19 +408,19 @@ struct DeformableNodePositionData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetPositionTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToPositionTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -509,7 +509,7 @@ struct DeformableNodePositionNestedData {
   ColumnVector<real, 8> restPose = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     // entities[0] is the nested soft actor, entities[1] its articulated actor
     SetSoftState<kTimeStep>(reg, entities[0], disp[kTimeStep], kNode);
     SetArticulatedStateFromDofs<kTimeStep>(reg, entities[1], articulatedPose[kTimeStep]);
@@ -519,8 +519,8 @@ struct DeformableNodePositionNestedData {
   // The constraint DoFs are the node DoFs
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -532,8 +532,8 @@ struct DeformableNodePositionNestedData {
   // The global DoFs are the node DoFs, then the 6 DoFs of the 2 spherical joints that move the link
   template <TimeStep kTimeStep>
   void AddToStateFull(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -550,9 +550,9 @@ struct DeformableNodePositionNestedData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -585,7 +585,7 @@ struct DeformableNodePositionNestedData {
     conParams.damping = damping;
     conParams.saturation = saturation;
     auto const* constraint = scene->CreateDeformableNodePositionConstraint(conParams, ExpectOK{});
-    entt::entity const e = GetEntity(reg, constraint->GetHandle(), ExpectOK{});
+    ecs::Entity const e = GetEntity(reg, constraint->GetHandle(), ExpectOK{});
 
     // With a zero target, the constraint value is the skinned node position (checked independently
     // by ConstraintDeformableNodePositionNestedScene.MeasuresSkinnedNode). Place the target at

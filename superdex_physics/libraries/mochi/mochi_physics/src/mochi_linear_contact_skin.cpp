@@ -50,8 +50,8 @@ static void ComputeNodePositions(
 }
 
 void mochi::linear_contact_skin::EmplaceComponents(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CFemSurfaceDiscretization const& surfaceDisc,
     TriangularMesh const& contactSkin,
     LinearMeshEmbedding const& embedding,

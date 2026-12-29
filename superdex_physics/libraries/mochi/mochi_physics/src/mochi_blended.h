@@ -29,7 +29,7 @@ namespace mochi {
 // Nested soft actors driven by an articulated actor, which owns them: destroying it destroys them.
 // Present even when there is no blended surface.
 struct CBlendedComposition : public NoCopy {
-  std::vector<entt::entity> soft;
+  std::vector<ecs::Entity> soft;
   std::vector<ActorHandle> softHandles;
 };
 
@@ -46,15 +46,12 @@ namespace blended {
 
 // Attach soft actors to an articulated actor as its nested soft actors, to be initialized next by
 // skinned::InitSkinnedActor.
-void AttachNestedSoftActors(
-    entt::registry& reg,
-    entt::entity e,
-    Span<ActorHandle const> softHandles);
+void AttachNestedSoftActors(ecs::Registry& reg, ecs::Entity e, Span<ActorHandle const> softHandles);
 
 // Initialize a blended actor after skinned::InitSkinnedActor on each of its nested soft actors.
 void InitBlendedActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedActorParams const& params,
     std::shared_ptr<Shape const> blendedShapePtr,
     Error& error);
@@ -62,15 +59,15 @@ void InitBlendedActor(
 /*
  * Pipeline executed before each time integration stage.
  */
-void PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 /*
  * Pipeline to resolve current blending displacements for all nodes, including inactive nodes when
  * subsampling is enabled.
  */
 void ResolveAllNodeBlendingDisplacementsPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities);
 
 // Raise the articulated skin's maximum geometry speed to those of the nested soft actors. Blending
 // interpolates the velocities of the skin and these actors. Their speeds must be up to date.
@@ -86,9 +83,9 @@ void UpdateMaxGeometrySpeed(
  * blended actor and make them consistent with the state. Must be called after
  * skinned::UpdateDerivedStatePipeline()
  */
-void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void UpdateDerivedStatePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace blended
 

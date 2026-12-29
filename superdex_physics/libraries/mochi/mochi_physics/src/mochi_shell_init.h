@@ -23,8 +23,8 @@
 namespace mochi {
 
 void InitShellActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ShellActorParams const& params,
     std::shared_ptr<TriangularMeshShape const> shapePtr,
     Error& error);

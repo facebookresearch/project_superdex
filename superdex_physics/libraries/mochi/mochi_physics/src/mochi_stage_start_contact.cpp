@@ -99,8 +99,8 @@ static void TransformToColliderSpaceMapped(
 }
 
 static void TransformToColliderSpacePointCloud(
-    entt::registry const& reg,
-    entt::entity collider,
+    ecs::Registry const& reg,
+    ecs::Entity collider,
     CContactSamples<TimeStep::Current> const& samples,
     ContactDetectionResult const& stageStart,
     VMatrix4x4r const& colliderFromCollidingT,
@@ -146,9 +146,9 @@ static void TransformToColliderSpaceRigid(
 }
 
 static void AddPerCollisionMissingStageStartContacts(
-    entt::registry const& reg,
-    entt::entity colliding,
-    entt::entity collider,
+    ecs::Registry const& reg,
+    ecs::Entity colliding,
+    ecs::Entity collider,
     CContactSamples<TimeStep::Current> const& samples,
     Span<Real3 const> positionsStageStart,
     PreciseTransformRT const& worldFromColliding,
@@ -263,8 +263,8 @@ static void AddPerCollisionMissingStageStartContacts(
 
 template <bool kIsSync>
 static void AddMissingStageStartContacts(
-    entt::registry const& reg,
-    entt::entity colliding,
+    ecs::Registry const& reg,
+    ecs::Entity colliding,
     CContactSamples<TimeStep::Current> const& samples,
     Span<Real3 const> positionsStageStart,
     PreciseTransformRT const& worldFromColliding,
@@ -312,8 +312,8 @@ static void AddMissingStageStartContacts(
 
 template <bool kIsSync>
 void mochi::AddStageStartCollisionDetection(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
@@ -338,8 +338,8 @@ void mochi::AddStageStartCollisionDetection(
 
 // Explicit template instantiations
 template void mochi::AddStageStartCollisionDetection</*kIsSync*/ false>(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
@@ -349,8 +349,8 @@ template void mochi::AddStageStartCollisionDetection</*kIsSync*/ false>(
     CContactCorrespondence</*kIsSync*/ false>& correspondence);
 
 template void mochi::AddStageStartCollisionDetection</*kIsSync*/ true>(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CContactSamples<TimeStep::Current> const& samples,
     CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,

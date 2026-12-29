@@ -96,7 +96,7 @@ std::string dbg::SanitizeConsoleName(std::string_view name) {
   return sanitized;
 }
 
-static entt::entity ToEntity(Actor const* actor) {
+static ecs::Entity ToEntity(Actor const* actor) {
   return GetEntityUnchecked(actor->GetHandle());
 }
 
@@ -129,7 +129,7 @@ static std::string MakeActorDebugName(
 }
 
 void dbg::AssignDebugNames(SceneImpl& scene, ActorDebugNameSuffixes& nextSuffixes) {
-  entt::registry& reg = scene.GetRegistry();
+  ecs::Registry& reg = scene.GetRegistry();
   auto const namedActors = reg.view<CDebugName const, CActorInfo const>();
   auto const numNamed = static_cast<size_t>(std::distance(namedActors.begin(), namedActors.end()));
   auto const numActors = static_cast<size_t>(scene.GetNumActors());
@@ -169,7 +169,7 @@ static constexpr std::string_view kChildrenStep = "children";
 // the actors nested in parent. Call AssignDebugNames first.
 template <class Fn>
 static void ForEachActorEntry(SceneImpl& scene, Actor const* parent, Fn const& fn) {
-  entt::registry const& reg = scene.GetRegistry();
+  ecs::Registry const& reg = scene.GetRegistry();
   auto const visit = [&](Actor* actor) {
     fn(std::string_view{ecs::Get<CDebugName const>(reg, ToEntity(actor)).name}, actor);
   };

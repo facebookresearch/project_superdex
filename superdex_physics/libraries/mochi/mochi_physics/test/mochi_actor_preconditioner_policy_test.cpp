@@ -92,28 +92,28 @@ class PolicyScenario {
     }
   }
 
-  entt::entity AddSoftActor(OptionalType typeOverride = std::nullopt) {
+  ecs::Entity AddSoftActor(OptionalType typeOverride = std::nullopt) {
     return AddActor<TagSoftActor>(
         _descendants.softActors, typeOverride, /*useInSolver=*/true, /*useReduced=*/false);
   }
 
-  entt::entity AddShellActor() {
+  ecs::Entity AddShellActor() {
     return AddActor<TagShellActor>(
         _descendants.shellActors, std::nullopt, /*useInSolver=*/true, /*useReduced=*/false);
   }
 
-  entt::entity AddSoftActorNotInSolver() {
+  ecs::Entity AddSoftActorNotInSolver() {
     return AddActor<TagSoftActor>(
         _descendants.softActors, std::nullopt, /*useInSolver=*/false, /*useReduced=*/false);
   }
 
-  entt::entity AddReducedSoftActor() {
+  ecs::Entity AddReducedSoftActor() {
     return AddActor<TagSoftActor>(
         _descendants.softActors, std::nullopt, /*useInSolver=*/true, /*useReduced=*/true);
   }
 
   // An actor that is neither soft nor shell, e.g. a rod.
-  entt::entity AddOtherActor() {
+  ecs::Entity AddOtherActor() {
     auto const actor = _reg.create();
     _reg.emplace<CActorSnle>(actor, AnyMatrix<real>{Matrix<real>(1, 1)});
     _descendants.actors.push_back(actor);
@@ -126,7 +126,7 @@ class PolicyScenario {
   }
 
   // Makes the given soft actors, added before, the island's actors.
-  void SetSoftActors(std::initializer_list<entt::entity> actors) {
+  void SetSoftActors(std::initializer_list<ecs::Entity> actors) {
     _descendants.Clear();
     _descendants.actors = actors;
     _descendants.softActors = actors;
@@ -139,11 +139,11 @@ class PolicyScenario {
     _descendants.compoundActors.push_back(compound);
   }
 
-  void SetTypeOverride(entt::entity actor, PreconditionerType type) {
+  void SetTypeOverride(ecs::Entity actor, PreconditionerType type) {
     _reg.get<CActorSnle>(actor).SetActivePreconditionerTypeOverride(type);
   }
 
-  void SetUseReduced(entt::entity actor, bool useReduced) {
+  void SetUseReduced(ecs::Entity actor, bool useReduced) {
     auto& actorSnle = _reg.get<CActorSnle>(actor);
     if (useReduced) {
       actorSnle.EnableReduced(AnyMatrix<real>{Matrix<real>(1, 1)});
@@ -160,7 +160,7 @@ class PolicyScenario {
     _linearParams.preconditionerType = type;
   }
 
-  entt::entity GetFirstSoftActor() const {
+  ecs::Entity GetFirstSoftActor() const {
     return _descendants.softActors.at(0);
   }
 
@@ -227,7 +227,7 @@ class PolicyScenario {
     Step(Converged(amgIterations), kBlockJacobi);
   }
 
-  void ExpectActorType(entt::entity actor, OptionalType expectedType) const {
+  void ExpectActorType(ecs::Entity actor, OptionalType expectedType) const {
     EXPECT_EQ(expectedType, GetActorPreconditionerType(_reg, _island, actor));
   }
 
@@ -245,8 +245,8 @@ class PolicyScenario {
 
  private:
   template <typename TagActorFamily>
-  entt::entity AddActor(
-      std::vector<entt::entity>& family,
+  ecs::Entity AddActor(
+      std::vector<ecs::Entity>& family,
       OptionalType typeOverride,
       bool useInSolver,
       bool useReduced) {
@@ -269,7 +269,7 @@ class PolicyScenario {
     EXPECT_EQ(
         expectedType, _reg.get<CIslandActorPreconditionerPolicy const>(_island).GetSelectedType());
 
-    auto const expectEligibleActors = [&](std::vector<entt::entity> const& actors) {
+    auto const expectEligibleActors = [&](std::vector<ecs::Entity> const& actors) {
       for (auto const actor : actors) {
         if (IsEligibleForAdaptivePreconditioner(_reg, actor)) {
           ExpectActorType(actor, expectedType);
@@ -281,7 +281,7 @@ class PolicyScenario {
   }
 
   ecs::Registry _reg;
-  entt::entity _island = entt::null;
+  ecs::Entity _island = entt::null;
   CIslandDescendants _descendants;
   KrylovSolverParams _linearParams;
 };

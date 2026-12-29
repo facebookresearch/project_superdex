@@ -38,7 +38,7 @@ static void IslandState(benchmark::State& state, bool restore, bool canSleep = t
   ShapeHandle const shape = context->CreateTriMeshShape(
       MakeConstSpan(coordinates), MakeConstSpan(triangles), ErrorAssert{});
   auto& reg = scene->GetRegistry();
-  DynamicArray<entt::entity> actors;
+  DynamicArray<ecs::Entity> actors;
   int const numActors = StaticCast<int>(state.range(0));
   RigidActorParams params;
   params.shape = shape;
@@ -54,7 +54,7 @@ static void IslandState(benchmark::State& state, bool restore, bool canSleep = t
     if (restore) {
       if (numChangedActors > 1) {
         state.PauseTiming();
-        entt::entity const destination = reg.get<CIslandMemberInfo const>(actors[0]).island;
+        ecs::Entity const destination = reg.get<CIslandMemberInfo const>(actors[0]).island;
         for (int i = 1; i < numChangedActors; ++i) {
           island::RemoveActor(reg, actors[i]);
           island::AddActor(reg, destination, actors[i]);

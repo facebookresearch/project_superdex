@@ -23,41 +23,41 @@ namespace mochi {
 
 // clang-format off
 // Having function declarations here avoids header dependencies.
-namespace actor { void InitializeOnce(entt::registry& reg); }
-namespace articulated { void InitializeOnce(entt::registry& reg); }
-namespace blended { void InitializeOnce(entt::registry& reg); }
-namespace capture { void InitializeOnce(entt::registry& reg); }
-namespace common_components { void InitializeOnce(entt::registry& reg); }
-namespace compound { void InitializeOnce(entt::registry& reg); }
-namespace constraint { void InitializeOnce(entt::registry& reg); }
-namespace contact { void InitializeOnce(entt::registry& reg); }
-namespace contact_filter { void InitializeOnce(entt::registry& reg); }
-namespace controller { void InitializeOnce(entt::registry& reg); }
-namespace debug_draw_systems { void InitializeOnce(entt::registry& reg); }
-namespace differentiable { void InitializeOnce(entt::registry& reg); }
-namespace discretization { void InitializeOnce(entt::registry& reg); }
-namespace group { void InitializeOnce(entt::registry& reg); }
-namespace island { void InitializeOnce(entt::registry& reg); }
-namespace profiler { void InitializeOnce(entt::registry& reg); }
-namespace query { void InitializeOnce(entt::registry& reg); }
-namespace rigid { void InitializeOnce(entt::registry& reg); }
-namespace rom { void InitializeOnce(entt::registry& reg); }
-namespace rom::hyper { void InitializeOnce(entt::registry& reg); }
-namespace rom::jacobian { void InitializeOnce(entt::registry& reg); }
-namespace scene_recorder { void InitializeOnce(entt::registry& reg); }
-namespace shape { void InitializeOnce(entt::registry& reg); }
-namespace simulation { void InitializeOnce(entt::registry& reg); }
-namespace skinned { void InitializeOnce(entt::registry& reg); }
-namespace sleep { void InitializeOnce(entt::registry& reg); }
-namespace snle { void InitializeOnce(entt::registry& reg); }
-namespace soft { void InitializeOnce(entt::registry& reg); }
-namespace shell { void InitializeOnce(entt::registry& reg); }
-namespace point_cloud_contact { void InitializeOnce(entt::registry& reg); }
-namespace rod { void InitializeOnce(entt::registry& reg); }
-namespace step { void InitializeOnce(entt::registry& reg); }
+namespace actor { void InitializeOnce(ecs::Registry& reg); }
+namespace articulated { void InitializeOnce(ecs::Registry& reg); }
+namespace blended { void InitializeOnce(ecs::Registry& reg); }
+namespace capture { void InitializeOnce(ecs::Registry& reg); }
+namespace common_components { void InitializeOnce(ecs::Registry& reg); }
+namespace compound { void InitializeOnce(ecs::Registry& reg); }
+namespace constraint { void InitializeOnce(ecs::Registry& reg); }
+namespace contact { void InitializeOnce(ecs::Registry& reg); }
+namespace contact_filter { void InitializeOnce(ecs::Registry& reg); }
+namespace controller { void InitializeOnce(ecs::Registry& reg); }
+namespace debug_draw_systems { void InitializeOnce(ecs::Registry& reg); }
+namespace differentiable { void InitializeOnce(ecs::Registry& reg); }
+namespace discretization { void InitializeOnce(ecs::Registry& reg); }
+namespace group { void InitializeOnce(ecs::Registry& reg); }
+namespace island { void InitializeOnce(ecs::Registry& reg); }
+namespace profiler { void InitializeOnce(ecs::Registry& reg); }
+namespace query { void InitializeOnce(ecs::Registry& reg); }
+namespace rigid { void InitializeOnce(ecs::Registry& reg); }
+namespace rom { void InitializeOnce(ecs::Registry& reg); }
+namespace rom::hyper { void InitializeOnce(ecs::Registry& reg); }
+namespace rom::jacobian { void InitializeOnce(ecs::Registry& reg); }
+namespace scene_recorder { void InitializeOnce(ecs::Registry& reg); }
+namespace shape { void InitializeOnce(ecs::Registry& reg); }
+namespace simulation { void InitializeOnce(ecs::Registry& reg); }
+namespace skinned { void InitializeOnce(ecs::Registry& reg); }
+namespace sleep { void InitializeOnce(ecs::Registry& reg); }
+namespace snle { void InitializeOnce(ecs::Registry& reg); }
+namespace soft { void InitializeOnce(ecs::Registry& reg); }
+namespace shell { void InitializeOnce(ecs::Registry& reg); }
+namespace point_cloud_contact { void InitializeOnce(ecs::Registry& reg); }
+namespace rod { void InitializeOnce(ecs::Registry& reg); }
+namespace step { void InitializeOnce(ecs::Registry& reg); }
 // clang-format on
 
-void ecs::InitializeOnce(entt::registry& reg) {
+void ecs::InitializeOnce(ecs::Registry& reg) {
   actor::InitializeOnce(reg);
   articulated::InitializeOnce(reg);
   blended::InitializeOnce(reg);

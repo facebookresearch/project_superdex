@@ -56,7 +56,7 @@ TEST_F(MochiDifferentiableContactPrepare, InitializesContactForceAdjoints) {
 
   auto const& reg = GetRegistry();
   _scene->ForEachActor([&](Actor* actor) {
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     if (reg.all_of<CContactSamples<TimeStep::Current> const>(e)) {
       actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
     }
@@ -72,7 +72,7 @@ TEST_F(MochiDifferentiableContactPrepare, InitializesContactForceAdjoints) {
 
   int numPreparedContacts = 0;
   reg.view<CQueryActorContactForces const>().each(
-      [&](entt::entity e, CQueryActorContactForces const&) {
+      [&](ecs::Entity e, CQueryActorContactForces const&) {
         auto verifyCollisionResult = [&](ContactDetectionResult const& collisionResult) {
           for (Real3 const& forceAdjoint : collisionResult.forcePerUnitArea) {
             EXPECT_EQ(forceAdjoint, Real3{});
@@ -119,7 +119,7 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
  protected:
   template <bool kIsSync>
   void ForEachCollisionResult(auto const& fn) {
-    entt::registry& reg = test::GetRegistry(_scene);
+    ecs::Registry& reg = test::GetRegistry(_scene);
     if (auto* collisions =
             reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current>>(_queryEntity)) {
       for (auto& collision : *collisions) {
@@ -173,7 +173,7 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
       bool elastoPlasticFriction = true) {
     real constexpr kEps = 1e-7_r;
 
-    entt::registry& reg = test::GetRegistry(_scene);
+    ecs::Registry& reg = test::GetRegistry(_scene);
     MOCHI_DEFER({ _scene->ReleaseAllStates(); });
 
     // Initialize the scene and actors
@@ -233,8 +233,8 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
 
   Actor* _queryActor = {};
   Actor* _gradActor = {};
-  entt::entity _queryEntity = {};
-  entt::entity _gradEntity = {};
+  ecs::Entity _queryEntity = {};
+  ecs::Entity _gradEntity = {};
 };
 } // namespace
 
@@ -404,7 +404,7 @@ TEST_F(MochiDifferentiableContact, ContactForceBackwardIgnoresLaterContacts) {
   // Without output gradients, the input gradients are zero.
   ResetBackPropagation(_scene, test::ExpectOK{});
   PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
-  entt::registry const& reg = test::GetRegistry(_scene);
+  ecs::Registry const& reg = test::GetRegistry(_scene);
   ASSERT_NE(
       reg.get<CIslandMemberInfo const>(GetEntity(queried)).island,
       reg.get<CIslandMemberInfo const>(GetEntity(other)).island);
@@ -425,7 +425,7 @@ TEST_F(MochiDifferentiableContact, QueryChangesRefusedBetweenPrepareAndBackPropa
   LoadScenePrefab(_scene, "rigid_cube_on_plane_frictionless.mochi_scene");
   _queryActor = FindActorByName(_scene, "Cube");
   _queryEntity = GetEntity(_queryActor);
-  entt::registry const& reg = test::GetRegistry(_scene);
+  ecs::Registry const& reg = test::GetRegistry(_scene);
   QueryHandle const forceQuery =
       _queryActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   EXPECT_TRUE(forceQuery.IsValid());

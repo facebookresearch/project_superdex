@@ -651,7 +651,7 @@ TEST_F(MochiSoftContactSkin, DirectContactSamplesAndAssemblesTheSameOrderedFaces
   SoftActorParams params;
   params.shape = _mochiContext->CreateTetMeshShape(
       Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
-  entt::entity const direct = GetEntity(_scene->CreateSoftActor(params, test::ExpectOK{}));
+  ecs::Entity const direct = GetEntity(_scene->CreateSoftActor(params, test::ExpectOK{}));
   auto const& reg = GetRegistry();
   auto const& mesh = *reg.get<CTetrahedralMesh const>(direct).mesh;
   ASSERT_LT(isize(mesh.GetBoundaryNodes()), mesh.GetNumNodes());
@@ -685,12 +685,12 @@ TEST_F(MochiSoftContactSkin, DirectContactSamplesAndAssemblesTheSameOrderedFaces
 
 TEST_F(MochiSoftContactSkin, UseContactSkinSelectsContactRepresentation) {
   auto& reg = GetRegistry();
-  entt::entity const direct = GetEntity(CreateActor(false));
+  ecs::Entity const direct = GetEntity(CreateActor(false));
   EXPECT_FALSE((reg.any_of<TagUseDeformableContactSkin, CLinearContactSkinElementMap>(direct)));
   EXPECT_TRUE(reg.all_of<CContactLocal2GlobalMap>(direct));
 
   // A non-default element type checks that boundaryElementType reaches the contact skin.
-  entt::entity const skin = GetEntity(CreateActor(true, ActorBoundaryElementType::P1Q6));
+  ecs::Entity const skin = GetEntity(CreateActor(true, ActorBoundaryElementType::P1Q6));
   EXPECT_TRUE(reg.all_of<TagUseDeformableContactSkin>(skin));
   EXPECT_FALSE(reg.all_of<CContactLocal2GlobalMap>(skin));
   int constexpr kNumQuads = 6;
@@ -757,7 +757,7 @@ TEST_F(MochiSoftContactSkin, AuthoredSkinIsExposedIndependentlyOfContactSelectio
     // The contact path updates its own copy of the skin nodes.
     if (useContactSkin) {
       auto& reg = GetRegistry();
-      entt::entity const entity = GetEntity(actor);
+      ecs::Entity const entity = GetEntity(actor);
       ecs::InvokeOnEntity(linear_contact_skin::UpdateBounds<TimeStep::Current>, reg, entity);
       auto const contactPositions = Unflatten<Real3 const>(
           MakeConstSpan(reg.get<CDeformedContactSkinNodes const>(entity).positions));
@@ -782,10 +782,10 @@ TEST_F(MochiSoftContactSkin, BoundsIncludeColliderGeometry) {
   Actor* const skinOnlyActor = createActor(ColliderType::None);
   Actor* const sdfActor = createActor(ColliderType::Sdf);
   auto& reg = GetRegistry();
-  entt::entity const skinOnly = GetEntity(skinOnlyActor);
-  entt::entity const sdf = GetEntity(sdfActor);
+  ecs::Entity const skinOnly = GetEntity(skinOnlyActor);
+  ecs::Entity const sdf = GetEntity(sdfActor);
 
-  auto const expectBounds = [&reg](entt::entity entity, Aabb const& expected) {
+  auto const expectBounds = [&reg](ecs::Entity entity, Aabb const& expected) {
     Aabb const actual = GetAabb(reg.get<CBoundingVolume const>(entity).localShape);
     EXPECT_NEAR_EQ(expected.GetMin(), actual.GetMin());
     EXPECT_NEAR_EQ(expected.GetMax(), actual.GetMax());
@@ -813,7 +813,7 @@ TEST_F(MochiSoftContactSkin, NormalsUseCurrentOrStageStartEmbeddedPositions) {
   // The rotated embedding maps each skin node to a different physics node, exposing index errors.
   Actor* const actor = CreateActor(true, ActorBoundaryElementType::P1Q3, Embedding::Rotated);
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto const physicsNodes = reg.get<CSimplicialMesh const>(entity).mesh->GetNodeCoordinates();
   auto const& contactSkin = reg.get<CContactSkinMesh const>(entity);
   auto const& deformedNodes = reg.get<CDeformedContactSkinNodes const>(entity);
@@ -847,7 +847,7 @@ TEST_F(MochiSoftContactSkin, NormalsUseCurrentOrStageStartEmbeddedPositions) {
 
   CSimulationParams simulationParams;
   CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
-  entt::entity const collider{};
+  ecs::Entity const collider{};
   collisions.SetUp(MakeSingletonConstSpan(collider));
   auto& result = collisions.front().collisionResult;
   result.sampleIndices.push_back(0);
@@ -902,7 +902,7 @@ TEST_F(MochiSoftContactSkin, PlaneContactUsesSkinnedAssemblyAndQueries) {
     _scene->Step(1e-4_r);
 
     auto& reg = GetRegistry();
-    entt::entity const entity = GetEntity(softActor);
+    ecs::Entity const entity = GetEntity(softActor);
     auto const& contactSnle = reg.get<CSkinnedContactSnle const>(entity);
     ASSERT_TRUE(contactSnle.useInSolver);
     ASSERT_EQ(1, isize(contactSnle.residuals));

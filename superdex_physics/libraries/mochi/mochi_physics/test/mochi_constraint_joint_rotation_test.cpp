@@ -32,15 +32,15 @@ struct JointRotationRangeData {
   TimeStepPair<Quaternion> rB = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidRotation<kTimeStep>(reg, entities[0], rA[kTimeStep]);
     SetRigidRotation<kTimeStep>(reg, entities[1], rB[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -50,9 +50,9 @@ struct JointRotationRangeData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -160,15 +160,15 @@ struct JointRotationTrackingData {
   TimeStepPair<Quaternion> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidRotation<kTimeStep>(reg, entities[0], rA[kTimeStep]);
     SetRigidRotation<kTimeStep>(reg, entities[1], rB[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -178,19 +178,19 @@ struct JointRotationTrackingData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetRotationTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToRotationTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -275,10 +275,10 @@ struct JointRotationTrackingLinkToRigidData {
   static bool constexpr kHasMixedLinks = true;
   TimeStepPair<Quaternion> rRigid = {};
   TimeStepPair<ColumnVector<real, 8>> articulatedDofs = {};
-  entt::entity link = {};
+  ecs::Entity link = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     // entities[0] is the articulated actor, entities[1] is the isolated rigid actor
     SetArticulatedStateFromDofs<kTimeStep>(reg, entities[0], articulatedDofs[kTimeStep]);
     SetRigidRotation<kTimeStep>(reg, entities[1], rRigid[kTimeStep]);
@@ -289,8 +289,8 @@ struct JointRotationTrackingLinkToRigidData {
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -310,8 +310,8 @@ struct JointRotationTrackingLinkToRigidData {
 
   template <TimeStep kTimeStep>
   void AddToStateFull(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -330,9 +330,9 @@ struct JointRotationTrackingLinkToRigidData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -513,11 +513,11 @@ struct JointRotationTrackingDifferentActorsData {
   static bool constexpr kHasMixedLinks = true;
   TimeStepPair<ColumnVector<real, 8>> actor1Dofs = {};
   TimeStepPair<ColumnVector<real, 8>> actor2Dofs = {};
-  entt::entity link1 = {};
-  entt::entity link2 = {};
+  ecs::Entity link1 = {};
+  ecs::Entity link2 = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     // entities[0] is first articulated actor, entities[1] is second
     SetArticulatedStateFromDofs<kTimeStep>(reg, entities[0], actor1Dofs[kTimeStep]);
     SetArticulatedStateFromDofs<kTimeStep>(reg, entities[1], actor2Dofs[kTimeStep]);
@@ -528,8 +528,8 @@ struct JointRotationTrackingDifferentActorsData {
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> /*entities*/,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> /*entities*/,
       int idxi,
       real di,
       int idxj,
@@ -549,8 +549,8 @@ struct JointRotationTrackingDifferentActorsData {
 
   template <TimeStep kTimeStep>
   void AddToStateFull(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -560,9 +560,9 @@ struct JointRotationTrackingDifferentActorsData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,

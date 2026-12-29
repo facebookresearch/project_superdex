@@ -566,8 +566,8 @@ TEST_IF_F(
     plane->SetRootTransform(TransformRT{Real3{0.02_r, 0_r, 0.01_r}}, test::ExpectOK{});
     _scene->Step(kDt);
     auto const& reg = GetRegistry();
-    entt::entity const a = GetEntity(oldCube);
-    entt::entity const b = GetEntity(newCube);
+    ecs::Entity const a = GetEntity(oldCube);
+    ecs::Entity const b = GetEntity(newCube);
     EXPECT_NE(
         reg.get<CIslandMemberInfo const>(a).island, reg.get<CIslandMemberInfo const>(b).island);
     EXPECT_EQ(3, reg.get<CTimeIntegratorState const>(a).numSteps);
@@ -584,7 +584,7 @@ TEST_IF_F(
 TEST_F(StaticActor, SweptBoundsCoverRotationAndStageExtrapolation) {
   Actor* cube = CreateCube();
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   auto const& bounds = reg.get<CBoundingVolume const>(e);
   auto const& motion = reg.get<CStaticPrescribedMotion const>(e);
   auto const& contact = reg.get<CContactParams const>(e);
@@ -638,7 +638,7 @@ TEST_F(StaticActor, TurningPlanePreservesHalfSpaceBounds) {
   Actor* plane = _scene->CreateRigidActor(params, test::ExpectOK{});
   plane->SetRootTransform(TransformRT{Quaternion::RotationY(0.8_r)}, test::ExpectOK{});
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(plane);
+  ecs::Entity const e = GetEntity(plane);
   auto const& root = GetRoot(plane);
   auto const& bounds = reg.get<CBoundingVolume const>(e);
   auto const& motion = reg.get<CStaticPrescribedMotion const>(e);
@@ -781,7 +781,7 @@ TEST_F(RigidActorParamsTest, SphereColliderBoundsCoverItsMesh) {
         Flatten(MakeSpan(scaledNodes)), Flatten(MakeSpan(triangles)), test::ExpectOK{});
     Actor* const actor = _scene->CreateRigidActor(
         {.shape = shape, .colliderType = ColliderType::Sphere, .isStatic = true}, test::ExpectOK{});
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     AnyShape const& bounds = GetRegistry().get<CBoundingVolume const>(e).localShape;
     Sphere const& collider = GetRegistry().get<CSphereCollider const>(e).shape;
     EXPECT_EQ(isBall, std::holds_alternative<Sphere>(bounds));
@@ -930,7 +930,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, RigidScene, ActorsShareContactSamplesOfShape) {
           }
           Actor* const actor = scene->CreateRigidActor(params, test::ExpectOK{});
           auto const& reg = test::GetRegistry(scene);
-          entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+          ecs::Entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
           typeSamples[i] = &ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
           weights[i] = GetContactSampleWeights(reg, e);
         });
@@ -1013,10 +1013,10 @@ TEST_F(RigidScene, CubeStackIsOffsetInvariant) {
       scene->Step(0.02);
     }
 
-    entt::registry const& reg = test::GetRegistry(scene);
+    ecs::Registry const& reg = test::GetRegistry(scene);
     DynamicArray<Double3> coms;
     for (Actor const* actor : actors) {
-      entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+      ecs::Entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
       coms.push_back(
           rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation -
           StaticCast<Double3>(offset));
@@ -1080,7 +1080,7 @@ TEST_F(RigidScene, LinkJointActsTheSameInEitherOrder) {
         joint.min = -kDelta;
         joint.max = kDelta;
         constraint = scene->CreateRigidPrismaticJointConstraint(joint, test::ExpectOK{});
-        entt::registry& reg = test::GetRegistry(scene);
+        ecs::Registry& reg = test::GetRegistry(scene);
         auto& state =
             reg.get<CRigidState<TimeStep::Current>>(GetEntity(reg, actor, test::ExpectOK{})).value;
         state.SetTranslation(state.GetTranslation() - Real3{2_r * kDelta, 0_r, 0_r});
@@ -1144,7 +1144,7 @@ TEST_F(RigidScene, SlidingBoxIsOffsetInvariant) {
 // center of mass changes, and when a boundary condition holds it. Neither is it rounded at its
 // distance from the actor's root.
 TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
-  entt::registry const& reg = GetRegistry();
+  ecs::Registry const& reg = GetRegistry();
 
   // This rotation takes (x, y, z) to (z, x, y). Rotating this center of mass in float would round
   // its Z component at the size of X.
@@ -1156,7 +1156,7 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
     params.worldFromLocal = turned;
     Actor* const actor = _scene->CreateRigidActor(params, test::ExpectOK{});
     MOCHI_DEFER(_scene->DestroyActor(actor));
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     actor->SetInertiaProperties(
         1_r, Real3{3_r, 0_r, kComZ}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}, test::ExpectOK{});
     EXPECT_NEAR_TOL(
@@ -1180,7 +1180,7 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
       Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.1_r}),
       Real3{65536.25_r, -65536.5_r, 65536.75_r}};
   Actor* const box = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const e = GetEntity(box);
+  ecs::Entity const e = GetEntity(box);
   Real3 const comOffset = ToReal3(
       params.worldFromLocal.GetRotation() *
       reg.get<CRigidBodyInertia const>(e).GetCenterOfMassLocal());
@@ -1277,7 +1277,7 @@ static void SetReflectedField(CRootTransform& root, char const* name) {
 TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
   RigidActorParams params;
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
-  entt::entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
+  ecs::Entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
   for (auto const perturb : std::initializer_list<void (*)(CRootTransform&)>{
            [](CRootTransform& root) { SetReflectedField(root, "stateOrigin"); },
            [](CRootTransform& root) { SetReflectedField(root, "preciseTranslation"); },
@@ -1303,7 +1303,7 @@ TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
   params.worldFromLocal = TransformRT{
       Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.1_r}),
       Real3{65536.25_r, -65536.5_r, 65536.75_r}};
-  entt::entity const e = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
+  ecs::Entity const e = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
   _scene->Step(0.01);
 
   // Moving the previous pose by 1/512 m puts its root translation between floats.
@@ -1336,7 +1336,7 @@ TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
 TEST_F(RigidStateOrigin, FreeBoxFollowsAnalyticalTrajectory) {
   double constexpr kDt = 0.01;
   real constexpr kSpeed = 0.1_r;
-  entt::registry const& reg = GetRegistry();
+  ecs::Registry const& reg = GetRegistry();
   _scene->SetGravity(Real3{});
   RigidActorParams params;
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
@@ -1348,7 +1348,7 @@ TEST_F(RigidStateOrigin, FreeBoxFollowsAnalyticalTrajectory) {
       params.worldFromLocal = TransformRT{Real3{offset, 0_r, 0_r}};
       Actor* const box = _scene->CreateRigidActor(params, test::ExpectOK{});
       MOCHI_DEFER(_scene->DestroyActor(box));
-      entt::entity const e = GetEntity(box);
+      ecs::Entity const e = GetEntity(box);
 
       // The center of mass after `step` steps, starting from the cube's center.
       auto const com = [&](int step) {

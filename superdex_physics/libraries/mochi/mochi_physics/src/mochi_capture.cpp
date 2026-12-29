@@ -79,13 +79,13 @@ static_assert(sizeof(CaptureHeader) == 24, "Unexpected size");
 
 // Global context component, which stores registered callbacks.
 struct CCaptureCallbacks {
-  DynamicArray<std::function<void(entt::registry&)>> preCapture;
-  DynamicArray<std::function<void(entt::registry&, Error&)>> postRestore;
+  DynamicArray<std::function<void(ecs::Registry&)>> preCapture;
+  DynamicArray<std::function<void(ecs::Registry&, Error&)>> postRestore;
 };
 
 } // namespace
 
-static void PrepareForCapture(entt::registry& reg) {
+static void PrepareForCapture(ecs::Registry& reg) {
   if (auto const* callbacks = reg.try_ctx<CCaptureCallbacks>()) {
     for (auto const& fn : callbacks->preCapture) {
       fn(reg);
@@ -95,7 +95,7 @@ static void PrepareForCapture(entt::registry& reg) {
 
 // Serialize a global context component if it is currently in use.
 static void SerializeCtxComponentData(
-    entt::registry& reg,
+    ecs::Registry& reg,
     ecs::ComponentTypeInfo const& componentType,
     DynamicArrayStreamWriter& outStream,
     Error& error) {
@@ -139,7 +139,7 @@ static void SerializeCtxComponentData(
 }
 
 static ecs::ComponentTypeInfo const*
-LookUpComponentTypeInfo(entt::registry const& reg, ComponentHeader const& header, Error& error) {
+LookUpComponentTypeInfo(ecs::Registry const& reg, ComponentHeader const& header, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   auto const* componentType = ecs::TryGetComponentTypeInfo(reg, header.id);
   MOCHI_ERROR_IF(componentType == nullptr, error, "Unknown component type");
@@ -166,7 +166,7 @@ namespace {
 constexpr size_t kFilteredEntityStackCount = 1024;
 
 struct CaptureEntityList {
-  Span<entt::entity const> entities;
+  Span<ecs::Entity const> entities;
   bool requiresPerEntityAccess = false;
 };
 
@@ -175,10 +175,10 @@ struct CaptureEntityList {
 // Return entities in component storage order, optionally filtered by
 // attribute::CaptureState::onlyCaptureWith. The returned span may alias filteredEntities.
 static CaptureEntityList GetCaptureEntities(
-    entt::registry const& reg,
-    Span<entt::entity const> allEntities,
+    ecs::Registry const& reg,
+    Span<ecs::Entity const> allEntities,
     attribute::CaptureState const& attrib,
-    DynamicArray<entt::entity>& filteredEntities) {
+    DynamicArray<ecs::Entity>& filteredEntities) {
   if (!attrib.onlyCaptureWith) {
     return {allEntities, false};
   }
@@ -187,12 +187,12 @@ static CaptureEntityList GetCaptureEntities(
   MOCHI_ASSERT_VERBOSE(filterComponentType != nullptr, "Must have been registered");
   auto const filterEntities = filterComponentType->GetEntities(reg);
   if (filterEntities.empty()) {
-    return {Span<entt::entity const>{}, true};
+    return {Span<ecs::Entity const>{}, true};
   }
 
   bool requiresPerEntityAccess = false;
   for (size_t i = 0; i < allEntities.size(); ++i) {
-    entt::entity const entity = allEntities[i];
+    ecs::Entity const entity = allEntities[i];
     if (filterComponentType->ContainsEntity(reg, entity)) {
       if (requiresPerEntityAccess) {
         filteredEntities.push_back(entity);
@@ -217,7 +217,7 @@ struct CtxComponentToRestore {
 // Deserialize a global context component.
 // Must match logic in SerializeCtxComponentData.
 static void DeserializeCtxComponentData(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SpanStreamReader& stream,
     Span<SReflect::TypeId const> excludedAttributes,
     Span<CtxComponentToRestore> components,
@@ -272,12 +272,12 @@ static void DeserializeCtxComponentData(
 // tag in the same order, so that iterating the tag visits entities in the same order.
 static void SerializeTagEntities(
     ecs::ComponentTypeInfo const& componentType,
-    Span<entt::entity const> entities,
+    Span<ecs::Entity const> entities,
     DynamicArrayStreamWriter& outStream,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   auto const* typeInfo = componentType.TryGetReflectionInfo();
-  size_t const dataSizeBytes = entities.size() * sizeof(entt::entity);
+  size_t const dataSizeBytes = entities.size() * sizeof(ecs::Entity);
   MOCHI_ERROR_IF(
       dataSizeBytes > ComponentHeader::kMaxDataSize,
       error,
@@ -294,17 +294,17 @@ static void SerializeTagEntities(
 
 // Must match SerializeTagEntities.
 static void DeserializeTagEntities(
-    entt::registry& reg,
+    ecs::Registry& reg,
     ecs::ComponentTypeInfo const& componentType,
     ComponentHeader const& header,
     SpanStreamReader& stream,
     Error& error) {
   MOCHI_ERROR_IF(
-      header.dataSize != size_t(header.count) * sizeof(entt::entity), error, "Data size mismatch");
+      header.dataSize != size_t(header.count) * sizeof(ecs::Entity), error, "Data size mismatch");
   MOCHI_ERROR_RETURN(error);
   componentType.Clear(reg);
   for (uint32_t i = 0; i < header.count; ++i) {
-    entt::entity e = entt::null;
+    ecs::Entity e = entt::null;
     StreamRead(e, stream, error);
     MOCHI_ERROR_RETURN(error);
     MOCHI_ERROR_IF(
@@ -318,7 +318,7 @@ static void DeserializeTagEntities(
 
 // Serialize all data for one type of component, if it is currently in use.
 static void SerializeEntityComponentData(
-    entt::registry& reg,
+    ecs::Registry& reg,
     ecs::ComponentTypeInfo const& componentType,
     DynamicArrayStreamWriter& outStream,
     Error& error) {
@@ -342,8 +342,8 @@ static void SerializeEntityComponentData(
   // only be serialized for soft actors.
   auto const* attrib = typeInfo->GetAttribute<attribute::CaptureState>();
   MOCHI_ASSERT_VERBOSE(attrib != nullptr);
-  MOCHI_FILO_STACK_ALLOCATOR(entityAllocator, kFilteredEntityStackCount * sizeof(entt::entity));
-  DynamicArray<entt::entity> filteredEntities(&entityAllocator);
+  MOCHI_FILO_STACK_ALLOCATOR(entityAllocator, kFilteredEntityStackCount * sizeof(ecs::Entity));
+  DynamicArray<ecs::Entity> filteredEntities(&entityAllocator);
   auto const captureEntities = GetCaptureEntities(reg, allEntities, *attrib, filteredEntities);
   auto const entities = captureEntities.entities;
   if (entities.empty()) {
@@ -354,7 +354,7 @@ static void SerializeEntityComponentData(
   size_t const count = entities.size();
   MOCHI_ASSERT_VERBOSE(
       count <= ComponentHeader::kMaxCount,
-      "Too many entities to serialize. This shouldn't be possible unless entt::entity was redefined as a 64-bit type.");
+      "Too many entities to serialize. This shouldn't be possible unless ecs::Entity was redefined as a 64-bit type.");
 
   // Write a placeholder for the component type header
   size_t const headerPos = outStream.GetPosition();
@@ -363,14 +363,14 @@ static void SerializeEntityComponentData(
 
   // Instead of serializing the array of entities, we only serialize a hash.
   // This will be used to verify that the entities match when deserializing.
-  uint64_t const entityHash = SReflect::CalcHash64(entities.data(), count * sizeof(entt::entity));
+  uint64_t const entityHash = SReflect::CalcHash64(entities.data(), count * sizeof(ecs::Entity));
 
   // Write per-entity component data
   size_t const dataStartPos = outStream.GetPosition();
   if (captureEntities.requiresPerEntityAccess) {
     // Filtered components are not necessarily contiguous in the component storage.
     bool const isMemCopySafe = typeInfo->IsMemCopySafe();
-    for (entt::entity const entity : entities) {
+    for (ecs::Entity const entity : entities) {
       void const* src = componentType.TryGet(reg, entity);
       MOCHI_ASSERT_VERBOSE(src != nullptr);
       if (isMemCopySafe) {
@@ -427,7 +427,7 @@ static void SerializeEntityComponentData(
 
 // Deserialize all data for one non-tag component. Must match SerializeEntityComponentData.
 static void DeserializeEntityComponentData(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SpanStreamReader& stream,
     Span<SReflect::TypeId const> excludedAttributes,
     Error& error) {
@@ -454,8 +454,8 @@ static void DeserializeEntityComponentData(
   MOCHI_ERROR_IF(
       attrib == nullptr, error, "Component type is not valid in an entity capture block");
   MOCHI_ERROR_RETURN(error);
-  MOCHI_FILO_STACK_ALLOCATOR(entityAllocator, kFilteredEntityStackCount * sizeof(entt::entity));
-  DynamicArray<entt::entity> filteredEntities(&entityAllocator);
+  MOCHI_FILO_STACK_ALLOCATOR(entityAllocator, kFilteredEntityStackCount * sizeof(ecs::Entity));
+  DynamicArray<ecs::Entity> filteredEntities(&entityAllocator);
   auto const allEntities = componentType->GetEntities(reg);
   auto const captureEntities = GetCaptureEntities(reg, allEntities, *attrib, filteredEntities);
   auto const entities = captureEntities.entities;
@@ -466,7 +466,7 @@ static void DeserializeEntityComponentData(
   MOCHI_ERROR_RETURN(error);
 
   uint64_t const entityHash =
-      SReflect::CalcHash64(entities.data(), entities.size() * sizeof(entt::entity));
+      SReflect::CalcHash64(entities.data(), entities.size() * sizeof(ecs::Entity));
   MOCHI_ERROR_IF(
       header.entityHash != entityHash,
       error,
@@ -482,7 +482,7 @@ static void DeserializeEntityComponentData(
         "Data size mismatch");
     MOCHI_ERROR_RETURN(error);
     size_t const dataStartPos = stream.GetPosition();
-    for (entt::entity const entity : entities) {
+    for (ecs::Entity const entity : entities) {
       void* dst = componentType->TryGet(reg, entity);
       MOCHI_ASSERT_VERBOSE(dst != nullptr);
       if (isMemCopySafe) {
@@ -533,7 +533,7 @@ static void DeserializeEntityComponentData(
 }
 
 void mochi::capture::CaptureState(
-    entt::registry& reg,
+    ecs::Registry& reg,
     DynamicArray<uint8_t>& outData,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -611,7 +611,7 @@ static void ValidateCaptureFooter(CaptureFooter const& footer, Error& error) {
 }
 
 void mochi::capture::RestorePartialState(
-    entt::registry& reg,
+    ecs::Registry& reg,
     Span<uint8_t const> data,
     Span<SReflect::TypeId const> excludedAttributes,
     Error& error) {
@@ -726,13 +726,13 @@ void mochi::capture::RestorePartialState(
   }
 }
 
-void mochi::capture::RestoreState(entt::registry& reg, Span<uint8_t const> data, Error& error) {
+void mochi::capture::RestoreState(ecs::Registry& reg, Span<uint8_t const> data, Error& error) {
   RestorePartialState(reg, data, {}, error);
 }
 
 // Must match CaptureState and SerializeCtxComponentData.
 void mochi::capture::details::ReadCtxComponent(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     Span<uint8_t const> data,
     SReflect::TypeId typeId,
     void* outComponent,
@@ -765,7 +765,7 @@ void mochi::capture::details::ReadCtxComponent(
 }
 
 std::string
-mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Error& error) {
+mochi::capture::CaptureStateToJson(ecs::Registry& reg, bool prettyMultiLine, Error& error) {
   MOCHI_ERROR_RETURN(error, "");
   PrepareForCapture(reg);
 
@@ -790,9 +790,9 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
   // Serialize and categorize entity components by type.
   // Use std::map not std::unordered_map so that entities will be sorted.
   // This ensures that any name collisions will be resolved in a predictable order.
-  std::map<entt::entity, picojson::object> actorComponents;
-  std::map<entt::entity, picojson::object> constraintComponents;
-  std::map<entt::entity, picojson::object> miscComponents;
+  std::map<ecs::Entity, picojson::object> actorComponents;
+  std::map<ecs::Entity, picojson::object> constraintComponents;
+  std::map<ecs::Entity, picojson::object> miscComponents;
   ecs::EnumerateComponentsWithAttribute(
       reg,
       SReflect::GetTypeId<attribute::CaptureState>(),
@@ -802,12 +802,12 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
         auto const* attrib = typeInfo->GetAttribute<attribute::CaptureState>();
         MOCHI_ASSERT_VERBOSE(attrib != nullptr);
         MOCHI_FILO_STACK_ALLOCATOR(
-            entityAllocator, kFilteredEntityStackCount * sizeof(entt::entity));
-        DynamicArray<entt::entity> filteredEntities(&entityAllocator);
+            entityAllocator, kFilteredEntityStackCount * sizeof(ecs::Entity));
+        DynamicArray<ecs::Entity> filteredEntities(&entityAllocator);
         auto const allEntities = componentType.GetEntities(reg);
         auto const captureEntities =
             GetCaptureEntities(reg, allEntities, *attrib, filteredEntities);
-        for (entt::entity e : captureEntities.entities) {
+        for (ecs::Entity e : captureEntities.entities) {
           picojson::value* value = nullptr;
           bool const isTag = componentType.IsTag();
           if (ecs::Has<CActorInfo const>(reg, e)) {
@@ -931,7 +931,7 @@ static bool IsNextObjectEqual(
 }
 
 bool mochi::capture::IsEqualState(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     Span<uint8_t const> stateA,
     Span<uint8_t const> stateB) {
   // This function does not return an Error parameter because it should never fail, assuming the
@@ -1028,15 +1028,15 @@ bool mochi::capture::IsEqualState(
 }
 
 void mochi::capture::RegisterPreCaptureCallback(
-    entt::registry& reg,
-    std::function<void(entt::registry&)> fn) {
+    ecs::Registry& reg,
+    std::function<void(ecs::Registry&)> fn) {
   MOCHI_ASSERT(!!fn, "Invalid function");
   reg.ctx_or_set<CCaptureCallbacks>().preCapture.push_back(std::move(fn));
 }
 
 void mochi::capture::details::RegisterPostRestoreCallback(
-    entt::registry& reg,
-    std::function<void(entt::registry&, Error&)> fn) {
+    ecs::Registry& reg,
+    std::function<void(ecs::Registry&, Error&)> fn) {
   MOCHI_ASSERT(!!fn, "Invalid function");
 
   // Find or create global context component
@@ -1048,6 +1048,6 @@ void mochi::capture::details::RegisterPostRestoreCallback(
   callbacks->postRestore.push_back(std::move(fn));
 }
 
-void mochi::capture::InitializeOnce(entt::registry& reg) {
+void mochi::capture::InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CCaptureCallbacks>(reg);
 }

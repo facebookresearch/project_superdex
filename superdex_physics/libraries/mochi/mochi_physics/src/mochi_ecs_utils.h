@@ -35,14 +35,14 @@ inline constexpr int kEntityHandleSceneBits = 32;
 inline constexpr uint64_t kEntityHandleLocalEntityMask =
     (uint64_t{1} << kEntityHandleSceneBits) - 1;
 static_assert(
-    sizeof(entt::entity) == sizeof(uint32_t),
-    "A change to entt::entity size requires updating actor/constraint handle encoding.");
+    sizeof(ecs::Entity) == sizeof(uint32_t),
+    "A change to ecs::Entity size requires updating actor/constraint handle encoding.");
 
 [[nodiscard]] inline bool SceneHandleFitsInEntityHandle(SceneHandle sceneHandle) {
   return sceneHandle.value <= std::numeric_limits<uint32_t>::max();
 }
 
-[[nodiscard]] inline uint64_t PackEntityHandleValue(entt::entity e, SceneHandle sceneHandle) {
+[[nodiscard]] inline uint64_t PackEntityHandleValue(ecs::Entity e, SceneHandle sceneHandle) {
   auto const eValue = static_cast<uint32_t>(e);
   MOCHI_ASSERT_VERBOSE(
       SceneHandleFitsInEntityHandle(sceneHandle),
@@ -51,9 +51,9 @@ static_assert(
       static_cast<uint64_t>(eValue);
 }
 
-[[nodiscard]] SceneHandle GetSceneHandle(entt::registry const& reg);
+[[nodiscard]] SceneHandle GetSceneHandle(ecs::Registry const& reg);
 
-[[nodiscard]] inline ActorHandle GetActorHandle(entt::entity e, SceneHandle sceneHandle) {
+[[nodiscard]] inline ActorHandle GetActorHandle(ecs::Entity e, SceneHandle sceneHandle) {
   if (e == entt::null || !sceneHandle.IsValid()) {
     return ActorHandle{};
   }
@@ -61,7 +61,7 @@ static_assert(
   return ActorHandle{PackEntityHandleValue(e, sceneHandle)};
 }
 
-[[nodiscard]] inline ConstraintHandle GetConstraintHandle(entt::entity e, SceneHandle sceneHandle) {
+[[nodiscard]] inline ConstraintHandle GetConstraintHandle(ecs::Entity e, SceneHandle sceneHandle) {
   if (e == entt::null || !sceneHandle.IsValid()) {
     return ConstraintHandle{};
   }
@@ -69,19 +69,19 @@ static_assert(
   return ConstraintHandle{PackEntityHandleValue(e, sceneHandle)};
 }
 
-// Extract the entt::entity from an ActorHandle.
-[[nodiscard]] inline entt::entity ExtractEntity(ActorHandle handle) {
-  return static_cast<entt::entity>(handle.value & kEntityHandleLocalEntityMask);
+// Extract the ecs::Entity from an ActorHandle.
+[[nodiscard]] inline ecs::Entity ExtractEntity(ActorHandle handle) {
+  return static_cast<ecs::Entity>(handle.value & kEntityHandleLocalEntityMask);
 }
 
-// Extract the entt::entity from a ConstraintHandle.
-[[nodiscard]] inline entt::entity ExtractEntity(ConstraintHandle handle) {
-  return static_cast<entt::entity>(handle.value & kEntityHandleLocalEntityMask);
+// Extract the ecs::Entity from a ConstraintHandle.
+[[nodiscard]] inline ecs::Entity ExtractEntity(ConstraintHandle handle) {
+  return static_cast<ecs::Entity>(handle.value & kEntityHandleLocalEntityMask);
 }
 
-// Get the entt::entity corresponding to an ActorHandle.
+// Get the ecs::Entity corresponding to an ActorHandle.
 // Does NOT guarantee the entity is still valid. See also GetEntity().
-[[nodiscard]] inline entt::entity GetEntityUnchecked(ActorHandle handle) {
+[[nodiscard]] inline ecs::Entity GetEntityUnchecked(ActorHandle handle) {
   return handle.IsValid() ? ExtractEntity(handle) : entt::null;
 }
 
@@ -95,13 +95,13 @@ template <typename HandleT>
   return EntityHandleBelongsToScene(handle, sceneHandle);
 }
 
-// Get the entt::entity corresponding to an ActorHandle.
+// Get the ecs::Entity corresponding to an ActorHandle.
 // Sets an error if the handle belongs to a different scene or the entity is no longer valid.
-[[nodiscard]] entt::entity GetEntity(entt::registry const& reg, ActorHandle handle, Error& error);
+[[nodiscard]] ecs::Entity GetEntity(ecs::Registry const& reg, ActorHandle handle, Error& error);
 
-// Get the entt::entity corresponding to an ConstraintHandle.
+// Get the ecs::Entity corresponding to an ConstraintHandle.
 // Does NOT guarantee the entity is still valid. See also GetEntity().
-[[nodiscard]] inline entt::entity GetEntityUnchecked(ConstraintHandle handle) {
+[[nodiscard]] inline ecs::Entity GetEntityUnchecked(ConstraintHandle handle) {
   return handle.IsValid() ? ExtractEntity(handle) : entt::null;
 }
 
@@ -111,10 +111,10 @@ template <typename HandleT>
   return EntityHandleBelongsToScene(handle, sceneHandle);
 }
 
-// Get the entt::entity corresponding to a ConstraintHandle.
+// Get the ecs::Entity corresponding to a ConstraintHandle.
 // Sets an error if the handle belongs to a different scene or the entity is no longer valid.
-[[nodiscard]] entt::entity
-GetEntity(entt::registry const& reg, ConstraintHandle handle, Error& error);
+[[nodiscard]] ecs::Entity
+GetEntity(ecs::Registry const& reg, ConstraintHandle handle, Error& error);
 
 /**************************************************************************
   Component Utils
@@ -136,7 +136,7 @@ GetEntity(entt::registry const& reg, ConstraintHandle handle, Error& error);
 // Else, add a component of type ComponentT and set ComponentT::referenceCount to 1. Works with
 // any default-constructible component type that has an integer member named "referenceCount".
 template <class ComponentT>
-inline ComponentT* AddOrIncRefComponent(entt::registry& reg, entt::entity e) {
+inline ComponentT* AddOrIncRefComponent(ecs::Registry& reg, ecs::Entity e) {
   auto* comp = ecs::TryGet<ComponentT>(reg, e);
   if (comp) {
     ++comp->referenceCount;
@@ -152,7 +152,7 @@ inline ComponentT* AddOrIncRefComponent(entt::registry& reg, entt::entity e) {
 // done with it. This will decrement Component::referenceCount and remove the component when it
 // reaches zero.
 template <class ComponentT>
-inline void RemoveOrDecRefComponent(entt::registry& reg, entt::entity e) {
+inline void RemoveOrDecRefComponent(ecs::Registry& reg, ecs::Entity e) {
   auto* comp = ecs::TryGet<ComponentT>(reg, e);
   MOCHI_ASSERT(
       comp != nullptr,
@@ -169,7 +169,7 @@ inline void RemoveOrDecRefComponent(entt::registry& reg, entt::entity e) {
 // Call AddOrIncRefComponent if (increment == true), else call DecRefComponent.
 // Return the component address if a component was added or its reference counter incremented.
 template <class ComponentT>
-inline ComponentT* AddRemoveOrRefComponent(entt::registry& reg, entt::entity e, bool increment) {
+inline ComponentT* AddRemoveOrRefComponent(ecs::Registry& reg, ecs::Entity e, bool increment) {
   if (increment) {
     return AddOrIncRefComponent<ComponentT>(reg, e);
   } else {

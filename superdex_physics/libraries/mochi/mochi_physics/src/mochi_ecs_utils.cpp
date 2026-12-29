@@ -20,29 +20,29 @@
 
 namespace mochi {
 
-SceneHandle GetSceneHandle(entt::registry const& reg) {
+SceneHandle GetSceneHandle(ecs::Registry const& reg) {
   return reg.ctx<CSceneHandle const>().value;
 }
 
-entt::entity GetEntity(entt::registry const& reg, ActorHandle handle, Error& error) {
+ecs::Entity GetEntity(ecs::Registry const& reg, ActorHandle handle, Error& error) {
   MOCHI_ERROR_RETURN(error, entt::null);
   MOCHI_ERROR_IF_NOT(
       ActorHandleBelongsToScene(handle, GetSceneHandle(reg)), error, "Invalid ActorHandle.");
   MOCHI_ERROR_RETURN(error, entt::null);
-  entt::entity e = GetEntityUnchecked(handle);
+  ecs::Entity e = GetEntityUnchecked(handle);
   MOCHI_ERROR_IF_NOT(reg.valid(e), error, "Invalid ActorHandle.");
   MOCHI_ERROR_RETURN(error, entt::null);
   return e;
 }
 
-entt::entity GetEntity(entt::registry const& reg, ConstraintHandle handle, Error& error) {
+ecs::Entity GetEntity(ecs::Registry const& reg, ConstraintHandle handle, Error& error) {
   MOCHI_ERROR_RETURN(error, entt::null);
   MOCHI_ERROR_IF_NOT(
       ConstraintHandleBelongsToScene(handle, GetSceneHandle(reg)),
       error,
       "Invalid ConstraintHandle.");
   MOCHI_ERROR_RETURN(error, entt::null);
-  entt::entity e = GetEntityUnchecked(handle);
+  ecs::Entity e = GetEntityUnchecked(handle);
   MOCHI_ERROR_IF_NOT(reg.valid(e), error, "Invalid ConstraintHandle.");
   MOCHI_ERROR_RETURN(error, entt::null);
   return e;

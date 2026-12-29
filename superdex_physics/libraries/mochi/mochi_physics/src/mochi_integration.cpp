@@ -21,7 +21,7 @@
 
 using namespace mochi;
 
-void mochi::integration::ClearMultiStepIntegrationData(entt::registry& reg, entt::entity e) {
+void mochi::integration::ClearMultiStepIntegrationData(ecs::Registry& reg, ecs::Entity e) {
   if (auto* intRigidPoses = ecs::TryGet<CIntegrationRigidStates>(reg, e)) {
     intRigidPoses->prevSteps.clear();
   }
@@ -50,14 +50,14 @@ void mochi::integration::ClearMultiStepIntegrationData(entt::registry& reg, entt
 }
 
 template <typename T>
-static void SetZeroIfPresent(entt::registry& reg, entt::entity e) {
+static void SetZeroIfPresent(ecs::Registry& reg, ecs::Entity e) {
   if (auto* velocity = ecs::TryGet<T>(reg, e)) {
     velocity->value.SetZero();
   }
 }
 
 template <TimeStep kStep>
-static void SetZeroVelocities(entt::registry& reg, entt::entity e) {
+static void SetZeroVelocities(ecs::Registry& reg, ecs::Entity e) {
   SetZeroIfPresent<CRigidVel<kStep>>(reg, e);
   SetZeroIfPresent<CVelocitySlice<real, kStep>>(reg, e);
   SetZeroIfPresent<CVelocitySlice<real, kStep, DisplacementLayer::Skinned>>(reg, e);
@@ -69,7 +69,7 @@ static void SetZeroVelocities(entt::registry& reg, entt::entity e) {
   }
 }
 
-void mochi::integration::ParkAtRest(entt::registry& reg, entt::entity e) {
+void mochi::integration::ParkAtRest(ecs::Registry& reg, ecs::Entity e) {
   ClearMultiStepIntegrationData(reg, e);
   if (auto* prev = ecs::TryGet<CRigidState<TimeStep::Previous>>(reg, e)) {
     prev->value = ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value;

@@ -150,9 +150,9 @@ MOCHI_FORCE_INLINE int constexpr GetNumConstrainedTargets(ConstraintType type) {
 }
 
 // Get the parent articulated actor for a link actor, or entt::null if not a link
-entt::entity TryGetParentArticulatedActor(
+ecs::Entity TryGetParentArticulatedActor(
     ecs::PartialRegistry<CArticulatedEntity const> reg,
-    entt::entity actor);
+    ecs::Entity actor);
 
 /*
   Component storing basic information of the constraint: name, type, etc.
@@ -161,7 +161,7 @@ struct CConstraintInfo : NoCopy {
   CConstraintInfo(
       ecs::PartialRegistry<CArticulatedEntity const> reg,
       ConstraintType typeIn,
-      std::vector<entt::entity>&& actorsIn,
+      std::vector<ecs::Entity>&& actorsIn,
       std::vector<std::vector<int>>&& actorDofsIn,
       std::vector<std::vector<int>>&& actorTargetsIn,
       ConstraintParams const& params)
@@ -221,7 +221,7 @@ struct CConstraintInfo : NoCopy {
 
   ConstraintType type = {};
   std::string name;
-  std::vector<entt::entity> actors; // actors affected by this constraint
+  std::vector<ecs::Entity> actors; // actors affected by this constraint
   std::vector<std::vector<int>> actorDofs; // per-actor dofs affected by this constraint
   std::vector<std::vector<int>>
       actorTargets; // per-actor target indices affected by this constraint
@@ -240,13 +240,13 @@ struct CConstraintInfo : NoCopy {
  private:
   static bool ComputeHasMixedLinks(
       ecs::PartialRegistry<CArticulatedEntity const> reg,
-      std::vector<entt::entity> const& actors) {
+      std::vector<ecs::Entity> const& actors) {
     MOCHI_ASSERT(isize(actors) <= 2, "Constraints cannot act on more than two actors");
     if (isize(actors) != 2) {
       return false;
     }
-    entt::entity const actorAParent = TryGetParentArticulatedActor(reg, actors[0]);
-    entt::entity const actorBParent = TryGetParentArticulatedActor(reg, actors[1]);
+    ecs::Entity const actorAParent = TryGetParentArticulatedActor(reg, actors[0]);
+    ecs::Entity const actorBParent = TryGetParentArticulatedActor(reg, actors[1]);
     // At least one of the actors is a link actor (or both would be entt::null, and therefore
     // equal), and they are not link actors of the same articulation.
     return actorAParent != actorBParent;
@@ -258,7 +258,7 @@ struct CConstraintInfo : NoCopy {
   It points back to the constraint entities.
 */
 struct CConstraintMemberInfo : NoCopy {
-  std::vector<entt::entity> constraints;
+  std::vector<ecs::Entity> constraints;
 };
 
 /*
@@ -413,113 +413,113 @@ struct CConstraintPrescribedMotion : public NoCopy {
 
 // Initialize entity as a constraint of type RigidSphericalJointConstraint
 void InitConstraint_RigidSphericalJoint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidSphericalJointConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RigidPrismaticJointConstraint
 void InitConstraint_RigidPrismaticJoint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPrismaticJointConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type DeformableNodeToDeformableNodeConstraint
 void InitConstraint_DeformableNodeToDeformableNode(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodeToDeformableNodeConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type DeformableNodeToRigidConstraint
 void InitConstraint_DeformableNodeToRigid(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodeToRigidConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type JointRotationRangeConstraint
 void InitConstraint_JointRotationRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     JointRotationRangeConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type JointRotationTrackingConstraint
 void InitConstraint_JointRotationTracking(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     JointRotationTrackingConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RodElementRotationToRigidConstraint
 void InitConstraint_RodElementRotationToRigid(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodElementRotationToRigidConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RodElementRotationConstraint
 void InitConstraint_RodElementRotation(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodElementRotationConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RigidPivotPositionConstraint
 void InitConstraint_RigidPivotPosition(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotPositionConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RigidPivotToRigidTargetConstraint
 void InitConstraint_RigidPivotToRigidTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotToRigidTargetConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type RigidPivotRotationConstraint
 void InitConstraint_RigidPivotRotation(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidPivotRotationConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type DeformableNodePositionConstraint
 void InitConstraint_DeformableNodePosition(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     DeformableNodePositionConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type ArticulatedSingleDofTargetConstraint
 void InitConstraint_ArticulatedSingleDofTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedSingleDofTargetConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type Articulated3dRotationTargetConstraint
 void InitConstraint_Articulated3dRotationTarget(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Articulated3dRotationTargetConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type ArticulatedSingleDofRangeConstraint
 void InitConstraint_ArticulatedSingleDofRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedSingleDofRangeConstraintParams const& params,
     Error& error);
 
 // Initialize entity as a constraint of type Articulated3dRotationRangeConstraint
 void InitConstraint_Articulated3dRotationRange(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Articulated3dRotationRangeConstraintParams const& params,
     Error& error);
 
@@ -606,8 +606,8 @@ template <TimeStep kTimeStep, typename T>
 // format.
 template <TimeStep kTimeStep>
 void EvalConstraint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real> outC,
     Span<real> outJac,
     Span<real> outJacTarget,
@@ -616,13 +616,13 @@ void EvalConstraint(
 // Function for constraint assembly
 template <GradTarget kGradTarget>
 void AssembleConstraint(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     AssemblyParams const& params,
     CCompoundConstraintSnle& outConstraintSnle);
 
 namespace constraint {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

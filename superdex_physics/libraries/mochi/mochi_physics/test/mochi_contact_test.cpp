@@ -74,7 +74,7 @@ using namespace mochi;
 using namespace mochi::experimental;
 using namespace mochi::test;
 namespace {
-void UpdateArticulatedFullPose(entt::registry& reg, entt::entity entity) {
+void UpdateArticulatedFullPose(ecs::Registry& reg, ecs::Entity entity) {
   auto const* joints = reg.get<CArticulatedBodyShape const>(entity).shape->GetJointsData();
   auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(entity);
   auto const& parents = reg.get<CArticulatedParents const>(entity);
@@ -96,7 +96,7 @@ void UpdateArticulatedFullPose(entt::registry& reg, entt::entity entity) {
       fullDofs);
 }
 
-void AddToArticulatedPose(entt::registry& reg, entt::entity entity, int localDof, real eps) {
+void AddToArticulatedPose(ecs::Registry& reg, ecs::Entity entity, int localDof, real eps) {
   auto& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(entity).value;
   ColumnVector<real> delta(reg.get<CArticulatedProps const>(entity).reducedDofsDim);
   delta.SetZero();
@@ -587,7 +587,7 @@ static auto GetActiveCollisionNormals(
   CSimulationParams params;
   params.experimentalEval.explicitNormals = explicitNormals;
   CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
-  entt::entity const collider{};
+  ecs::Entity const collider{};
   collisions.SetUp(MakeSingletonConstSpan(collider));
   auto& result = collisions.front().collisionResult;
   result.sampleIndices = std::move(sampleIndices);
@@ -694,7 +694,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
     for (bool const explicitNormals : {false, true}) {
       simulationParams.experimentalEval.explicitNormals = explicitNormals;
       CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
-      entt::entity const collider{};
+      ecs::Entity const collider{};
       collisions.SetUp(MakeSingletonConstSpan(collider));
       auto& result = collisions.front().collisionResult;
       result.sampleIndices = {2, 0, 2};
@@ -732,7 +732,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
 
 // Runs the collision detection of kTimeStep on every island.
 template <TimeStep kTimeStep>
-static void DetectCollisions(entt::registry& reg) {
+static void DetectCollisions(ecs::Registry& reg) {
   for (auto [island] : reg.view<TagIsland>().each()) {
     CollisionDetectionPipeline<kTimeStep>(reg, reg.get<CIslandDescendants const>(island));
   }
@@ -830,7 +830,7 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
     PreStepEcs(reg);
 
     // Compute both roots as a step does, for an unchanged state.
-    entt::entity const e = GetEntity(offsetCube);
+    ecs::Entity const e = GetEntity(offsetCube);
     ecs::InvokeOnEntity(&rigid::EntityPreFirstStage, reg, e);
     ecs::InvokeOnEntity(&rigid::EntityPreStage, reg, e);
     auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
@@ -882,7 +882,7 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
   ASSERT_NE(cube, nullptr);
 
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   using CurrentCollisions = CActiveCollisions</*kIsSync*/ false, TimeStep::Current>;
 
   reg.ctx<CSceneTime>().Advance(0.001);
@@ -936,7 +936,7 @@ TEST_P(FarColliderContactTest, ContactsMoveWithTheCube) {
   // Grid SDF positions round in the grid's space, whose data is 32 m from its origin.
   double const positionTol = GetParam() == FarCollider::GridSdf ? 1e-5 : 1e-6;
 
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   auto& root = reg.get<CRootTransform>(e);
   DetectCollisions<TimeStep::StageStart>(reg);
 
@@ -1047,7 +1047,7 @@ TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
   _scene->SetSolverParams(solverParams, ExpectOK{});
 
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   reg.ctx<CSceneTime>().Advance(0.001);
   PreStepEcs(reg);
   DetectCollisions<TimeStep::StageStart>(reg);
@@ -1061,7 +1061,7 @@ TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
   auto const& current = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
   for (Actor* const planeActor : planes) {
-    entt::entity const plane = GetEntity(planeActor);
+    ecs::Entity const plane = GetEntity(planeActor);
     auto const currentIt = std::ranges::find(current, plane, &ActiveCollision::colliderEntity);
     ASSERT_NE(current.end(), currentIt);
     auto const& result = currentIt->collisionResult;
@@ -1322,8 +1322,8 @@ TEST_F(MidPhaseCullingTest, BoundsContainFarGeometry) {
   };
 
   real constexpr kFar = 1048576_r;
-  entt::entity const a = createBox(5_r / 64_r, kFar, kFar + 0.5_r);
-  entt::entity const b = createBox(kFar, -3_r / 32_r, 3_r / 32_r);
+  ecs::Entity const a = createBox(5_r / 64_r, kFar, kFar + 0.5_r);
+  ecs::Entity const b = createBox(kFar, -3_r / 32_r, 3_r / 32_r);
 
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
@@ -1355,7 +1355,7 @@ TEST_F(MidPhaseCullingTest, KeepsContactFarAlongAPlane) {
       Quaternion{0.8_r + 4_r * kFloatEpsilon, 0.6_r + 3_r * kFloatEpsilon, 0_r, 0_r},
       Real3{-1024_r, 0_r, 0_r}};
   params.contact.penaltyThresholdDefault = 0_r;
-  entt::entity const box = GetEntity(_scene->CreateRigidActor(params, ExpectOK{}));
+  ecs::Entity const box = GetEntity(_scene->CreateRigidActor(params, ExpectOK{}));
 
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
@@ -1394,7 +1394,7 @@ class MochiMappedSdfUpdates : public test::MochiSceneTestBase,
 
   // Whether some actor's conservative potential colliders hold [collider]. Only sync lists can hold
   // a soft actor: async lists hold only static colliders.
-  bool IsPotentialCollider(entt::entity collider) const {
+  bool IsPotentialCollider(ecs::Entity collider) const {
     bool isListed = false;
     GetRegistry().view<CConservativePotentialColliders</*kIsSync*/ true> const>().each(
         [&](auto const& colliders) { isListed = isListed || Contains(colliders, collider); });
@@ -1405,7 +1405,7 @@ class MochiMappedSdfUpdates : public test::MochiSceneTestBase,
   // its kTimeStep map takes the tet's kTimeStep barycenter, or infinity if the map finds no tet. A
   // map that missed less than half a cube side of motion still contains that barycenter.
   template <TimeStep kTimeStep>
-  real GetMapError(entt::entity e) const {
+  real GetMapError(ecs::Entity e) const {
     auto const& reg = GetRegistry();
     auto const& mesh = *reg.get<CTetrahedralMesh const>(e).mesh;
     Real3 const center = mesh.GetAabb().GetCenter();
@@ -1441,7 +1441,7 @@ class MochiMappedSdfUpdates : public test::MochiSceneTestBase,
 TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   // A cube with a mapped SDF falling through empty space.
   Actor* const cube = CreateSoftCube(Real3{0_r, 1_r, 0_r}, ColliderType::Sdf);
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   auto const& current = GetRegistry().get<CContactSamples<TimeStep::Current> const>(e).positions;
   auto const& start = GetRegistry().get<CContactSamples<TimeStep::StageStart> const>(e).positions;
   DynamicArray<Real3> const initialCurrent(current);
@@ -1782,9 +1782,9 @@ struct IslandAssembly {
 };
 
 // The SNLE problem of the only island of a scene, at its current state.
-static SnleProblem<real> CreateSingleIslandProblem(entt::registry& reg) {
+static SnleProblem<real> CreateSingleIslandProblem(ecs::Registry& reg) {
   // There should be exactly one island.
-  entt::entity island = entt::null;
+  ecs::Entity island = entt::null;
   for (auto [e] : reg.view<TagIsland>().each()) {
     EXPECT_FALSE(reg.valid(island));
     island = e;
@@ -1816,7 +1816,7 @@ static SnleProblem<real> CreateSingleIslandProblem(entt::registry& reg) {
 }
 
 static IslandAssembly AssembleSingleIsland(
-    entt::registry& reg,
+    ecs::Registry& reg,
     GradTarget gradTarget,
     bool assemRes = true,
     bool assemDRes = true) {
@@ -1903,8 +1903,8 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
  protected:
   static constexpr real kDtStage = 1e-2_r;
 
-  entt::entity _colliding = entt::null;
-  entt::entity _collider = entt::null;
+  ecs::Entity _colliding = entt::null;
+  ecs::Entity _collider = entt::null;
 
   int _numDofsA = 0;
   int _numDofsB = 0;
@@ -1994,7 +1994,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     PreStep();
   }
 
-  void SetTransformFromState(entt::entity entity, TransformRT const& rigidState) {
+  void SetTransformFromState(ecs::Entity entity, TransformRT const& rigidState) {
     auto& reg = GetRegistry();
     rigid::ComputeRootTransformCurrent(
         reg.get<CRigidBodyInertia const>(entity),
@@ -2002,7 +2002,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
         reg.get<CRootTransform>(entity));
   }
 
-  void SetStageStartTransformFromState(entt::entity entity, TransformRT const& rigidState) {
+  void SetStageStartTransformFromState(ecs::Entity entity, TransformRT const& rigidState) {
     auto& reg = GetRegistry();
     rigid::ComputeRootTransformAtStageStart(
         reg.get<CRigidBodyInertia const>(entity),
@@ -2012,7 +2012,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
 
   // Find out if a global DOF index is associated with the colliding or the collider entity.
   // Return the entity and the local DOF index for that entity.
-  virtual std::pair<entt::entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) {
+  virtual std::pair<ecs::Entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) {
     auto const& reg = GetRegistry();
     auto dofOffsetA = reg.get<CDofOffset>(_colliding).dofsOffset;
     auto dofOffsetB = (_numDofsB != 0) ? reg.get<CDofOffset>(_collider).dofsOffset : 0;
@@ -2082,7 +2082,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
         }
       }
     };
-    for (entt::entity e : reg.view<CFrictionAnchors<AnchorSet::Pending>>()) {
+    for (ecs::Entity e : reg.view<CFrictionAnchors<AnchorSet::Pending>>()) {
       seed(reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(e));
       seed(reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(e));
       ecs::InvokeOnEntity(&UpdateFrictionAnchors, reg, e);
@@ -2273,7 +2273,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
   // stage setup does with implicit normals, so that friction and damping slip from the stage start.
   void UpdateStageStartSamples() {
     auto& reg = GetRegistry();
-    for (entt::entity const island : reg.view<CIslandDescendants const>()) {
+    for (ecs::Entity const island : reg.view<CIslandDescendants const>()) {
       UpdateStageStartDataPipeline(reg, reg.get<CIslandDescendants const>(island));
     }
   }
@@ -2614,7 +2614,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     return model;
   }
 
-  void InitSoftCubeStageStart(entt::entity e) {
+  void InitSoftCubeStageStart(ecs::Entity e) {
     auto& reg = GetRegistry();
 
     // Set up contact samples at stage start
@@ -3222,14 +3222,14 @@ INSTANTIATE_TEST_SUITE_P(
 // auxiliary Jacobian.
 class MochiLinkColliderContactTestBase : public MochiContactTestBase {
   ColumnVector<real> _colliderPose;
-  DynamicArray<entt::entity> _colliderLinks;
+  DynamicArray<ecs::Entity> _colliderLinks;
 
   // Update the rigid states of the collider links from the articulated pose.
   void UpdateColliderLinks() {
     auto& reg = GetRegistry();
     UpdateArticulatedFullPose(reg, _collider);
     auto const& fullPose = reg.get<CArticulatedFullPose const>(_collider).value;
-    for (entt::entity const link : _colliderLinks) {
+    for (ecs::Entity const link : _colliderLinks) {
       int const offset = reg.get<CDofOffset const>(link).poseOffset;
       auto& rigidState = reg.get<CRigidState<TimeStep::Current>>(link);
       rigid::EntitySetSolution(
@@ -3301,7 +3301,7 @@ class MochiLinkColliderContactTestBase : public MochiContactTestBase {
 
     auto& reg = GetRegistry();
     for (ActorHandle const link : colliderActor->GetNestedLinkActors(test::ExpectOK{})) {
-      entt::entity const entity = GetEntity(link);
+      ecs::Entity const entity = GetEntity(link);
       reg.get<CTimeIntegratorState>(entity).dtStage = kDtStage;
       _colliderLinks.push_back(entity);
     }
@@ -3485,10 +3485,10 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
     _scene->EnableLayerContactSymmetric("Collider", "Collider", false, test::ExpectOK{});
     _scene->EnableLayerContactSymmetric("Colliding", "Collider", true, test::ExpectOK{});
 
-    entt::entity const articulated = GetEntity(articulatedActor);
-    entt::entity const colliding = GetEntity(collidingActor);
-    entt::entity const boxEntity = GetEntity(box);
-    for (entt::entity const entity : {colliding, boxEntity}) {
+    ecs::Entity const articulated = GetEntity(articulatedActor);
+    ecs::Entity const colliding = GetEntity(collidingActor);
+    ecs::Entity const boxEntity = GetEntity(box);
+    for (ecs::Entity const entity : {colliding, boxEntity}) {
       if (auto* const intState = reg.try_get<CTimeIntegratorState>(entity)) {
         intState->dtStage = 1e-2_r;
       }
@@ -3500,11 +3500,11 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
 
     SkinnedScene scene;
     scene.assembly = AssembleSingleIsland(reg, GradTarget::Current);
-    DynamicArray<entt::entity> dofActors{articulated};
+    DynamicArray<ecs::Entity> dofActors{articulated};
     if (!isBoxStatic) {
       dofActors.push_back(boxEntity);
     }
-    for (entt::entity const actor : dofActors) {
+    for (ecs::Entity const actor : dofActors) {
       int const offset = reg.get<CDofOffset const>(actor).dofsOffset;
       for (int dof = 0; dof < reg.get<CActorDofInfo const>(actor).dofsSize; ++dof) {
         scene.dofs.push_back(offset + dof);
@@ -3595,8 +3595,8 @@ class MochiSoftSkinnedStaticContact : public MochiContactTestBase {
   // nested soft actor, through skinned::EntityAssembleBody.
   using Mode = ThreeBoneSoftSkinnedMode;
 
-  entt::entity _articulated = entt::null;
-  entt::entity _soft = entt::null;
+  ecs::Entity _articulated = entt::null;
+  ecs::Entity _soft = entt::null;
   ColumnVector<real> _pose;
   ColumnVector<real> _softState;
   Mode _mode;
@@ -3658,7 +3658,7 @@ class MochiSoftSkinnedStaticContact : public MochiContactTestBase {
     UpdateStageStartSamples();
   }
 
-  std::pair<entt::entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) override {
+  std::pair<ecs::Entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) override {
     auto const& reg = GetRegistry();
     int const articulatedOffset = reg.get<CDofOffset const>(_articulated).dofsOffset;
     if (globalDof >= articulatedOffset && globalDof < articulatedOffset + kSkeletonDofs) {
@@ -4628,7 +4628,7 @@ TEST_P(MochiMappedColliderStageStartTest, ImplicitPositionsMatchFullQuery) {
     _scene->SetSolverParams(solverParams, test::ExpectOK{});
 
     auto& reg = GetRegistry();
-    entt::entity const island = reg.get<CIslandMemberInfo const>(_colliding).island;
+    ecs::Entity const island = reg.get<CIslandMemberInfo const>(_colliding).island;
     CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
 
     DynamicArray<int> sampleIndices;
@@ -4797,7 +4797,7 @@ class DeepFlowBiharmonicRom : public MochiContactTestBase {
     return CreateSoftActor(_scene, params, experimentalParams, test::ExpectOK());
   }
 
-  void PostResetStateRom(entt::entity entity) {
+  void PostResetStateRom(ecs::Entity entity) {
     auto& reg = GetRegistry();
 
     // Update FOM state
@@ -4872,8 +4872,8 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
  protected:
   // This class needs to overwrite the 'colliding' and 'collider' actors to use rigid bodies.
   // '_artA' and '_artB' store the articulated bodies for state updates.
-  entt::entity _artA = entt::null;
-  entt::entity _artB = entt::null;
+  ecs::Entity _artA = entt::null;
+  ecs::Entity _artB = entt::null;
   ColumnVector<real> _posA;
   ColumnVector<real> _posB;
   ColumnVector<real> _posAOld;
@@ -5000,7 +5000,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
     island::PreStep(reg, /*updateSleepState*/ true);
   }
 
-  std::pair<entt::entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) override {
+  std::pair<ecs::Entity, int> GetEntityAndLocalDofFromGlobalDof(int globalDof) override {
     // In this case the global DOFs belong to _artA or _artB, not the colliding or collider
     // entities, which are full DOF rigid bodies. See InitializeScene().
     auto const& reg = GetRegistry();
@@ -5048,7 +5048,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
     UpdateStageStartState(art);
   }
 
-  void AddToPose(entt::entity art, int localDof, real eps, ColumnVector<real>& pose) {
+  void AddToPose(ecs::Entity art, int localDof, real eps, ColumnVector<real>& pose) {
     auto const& reg = GetRegistry();
     ColumnVector<real> delta(reg.get<CArticulatedProps const>(art).reducedDofsDim);
     delta.SetZero();
@@ -5061,7 +5061,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
 
   // Updates the stage-start transforms of the articulated actor, and the stage-start states of all
   // its links, from its stage-start pose, as articulated::compound::PreStagePipeline does.
-  void UpdateStageStartState(entt::entity art) {
+  void UpdateStageStartState(ecs::Entity art) {
     auto& reg = GetRegistry();
     auto const* joints = reg.get<CArticulatedBodyShape const>(art).shape->GetJointsData();
     ColumnVector<real> fullPose(reg.get<CArticulatedFullPose const>(art).value.Rows());
@@ -5076,7 +5076,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
         reg.get<CArticulatedJointTransforms<TimeStep::StageStart>>(art),
         reg.get<CArticulatedLinkTransforms<TimeStep::StageStart>>(art),
         fullPose);
-    for (entt::entity const link : reg.get<CGroupMembers const>(art).actors) {
+    for (ecs::Entity const link : reg.get<CGroupMembers const>(art).actors) {
       int const offset = reg.get<CDofOffset const>(link).poseOffset;
       auto& rigidState = reg.get<CRigidState<TimeStep::StageStart>>(link);
       mochi::rigid::EntitySetSolution(
@@ -5090,12 +5090,12 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
 
   // Updates the full pose of the articulated actor, and the current states of all its links, from
   // its current pose, as UpdateDerivedStateFromPose does.
-  void UpdateFullState(entt::entity art) {
+  void UpdateFullState(ecs::Entity art) {
     auto& reg = GetRegistry();
     UpdateArticulatedFullPose(reg, art);
 
     auto const& posFull = reg.get<CArticulatedFullPose const>(art).value;
-    for (entt::entity const link : reg.get<CGroupMembers const>(art).actors) {
+    for (ecs::Entity const link : reg.get<CGroupMembers const>(art).actors) {
       int const offset = reg.get<CDofOffset const>(link).poseOffset;
       auto& rigidState = reg.get<CRigidState<TimeStep::Current>>(link);
       mochi::rigid::EntitySetSolution(
@@ -5107,7 +5107,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
     }
   }
 
-  void CopyToPreviousState(entt::entity body) {
+  void CopyToPreviousState(ecs::Entity body) {
     auto& reg = GetRegistry();
 
     auto const& rigidState = reg.get<CRigidState<TimeStep::Current> const>(body).value;
@@ -5241,7 +5241,7 @@ TEST_P(MochiLinkSelfContact, ContactAssembly) {
   // The links must be assembled from rigid contact sums.
   auto const& reg = GetRegistry();
   bool hasSumsContact = false;
-  for (entt::entity const link : reg.get<CGroupMembers const>(_collider).actors) {
+  for (ecs::Entity const link : reg.get<CGroupMembers const>(_collider).actors) {
     if (auto const* jacs = reg.try_get<CCollJacs<CollRole::Colliding> const>(link)) {
       for (auto const& jac : *jacs) {
         hasSumsContact |= jac.query && !jac.query->sampleIndices.empty() && jac.useContactSums;
@@ -5352,14 +5352,14 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionedPairsCanExceedActorPairs) {
   _scene->EnableLayerContactAsymmetric("SkinB", "LinksA", true, test::ExpectOK{});
 
   auto& reg = GetRegistry();
-  entt::entity const entityA = GetEntity(actorA->GetHandle());
-  entt::entity const entityB = GetEntity(actorB->GetHandle());
+  ecs::Entity const entityA = GetEntity(actorA->GetHandle());
+  ecs::Entity const entityB = GetEntity(actorB->GetHandle());
   EXPECT_EQ(kNumPartitions, isize(reg.get<CContactPartitions const>(entityA)));
   EXPECT_EQ(kNumPartitions, isize(reg.get<CContactPartitions const>(entityB)));
 
   _scene->Step(1e-3_r);
 
-  entt::entity const island = reg.get<CIslandMemberInfo const>(entityA).island;
+  ecs::Entity const island = reg.get<CIslandMemberInfo const>(entityA).island;
   ASSERT_EQ(island, reg.get<CIslandMemberInfo const>(entityB).island);
   auto const& actors = reg.get<CIslandDescendants const>(island).actors;
   int numActiveCollisions = 0;
@@ -5399,7 +5399,7 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionsKeepTheOriginOfPlaneContacts) {
       std::array{4e-3_r, 3e-3_r, 3e-3_r, 3e-3_r, 3e-3_r}, test::ExpectOK{});
   DetectCollisions<TimeStep::Current>(reg);
 
-  entt::entity const e = GetEntity(actor->GetHandle());
+  ecs::Entity const e = GetEntity(actor->GetHandle());
   auto const& planeCollisions =
       reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
@@ -5558,18 +5558,18 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
     box->SetRootTransform(transform, test::ExpectOK{});
   }
 
-  bool UsesSkinnedContactInSolver(entt::entity skinEntity) {
+  bool UsesSkinnedContactInSolver(ecs::Entity skinEntity) {
     return GetRegistry().get<CSkinnedContactSnle const>(skinEntity).useInSolver;
   }
 
-  real GetPrismaticPose(entt::entity skinEntity) {
+  real GetPrismaticPose(ecs::Entity skinEntity) {
     return GetRegistry().get<CArticulatedReducedPose<TimeStep::Current> const>(skinEntity).value[0];
   }
 
   static void ExpectJacDataMatches(
       std::vector<JacData> const& jacs,
       int jacId,
-      entt::entity otherEntity,
+      ecs::Entity otherEntity,
       ContactDetectionResult const& result) {
     ASSERT_GE(jacId, 0);
     ASSERT_LT(jacId, isize(jacs));
@@ -5581,7 +5581,7 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
 
   // Returns the number of active collisions checked.
   template <bool kIsSync>
-  int ExpectActiveCollisionsMatchJacData(entt::entity e) const {
+  int ExpectActiveCollisionsMatchJacData(ecs::Entity e) const {
     auto const& reg = GetRegistry();
     auto const& collisions = reg.get<CActiveCollisions<kIsSync, TimeStep::Current> const>(e);
     auto const& collidingJacs = reg.get<CCollJacs<CollRole::Colliding> const>(e);
@@ -5607,13 +5607,13 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
   void ExpectJacDataMatchesActiveCollisions() const {
     auto const& reg = GetRegistry();
     reg.view<CCollJacs<CollRole::Colliding> const>().each(
-        [&](entt::entity e, auto const& collidingJacs) {
+        [&](ecs::Entity e, auto const& collidingJacs) {
           int const numCollisions = ExpectActiveCollisionsMatchJacData</*kIsSync*/ false>(e) +
               ExpectActiveCollisionsMatchJacData</*kIsSync*/ true>(e);
           EXPECT_EQ(numCollisions, isize(collidingJacs));
         });
     reg.view<CCollJacs<CollRole::Collider> const>().each(
-        [&](entt::entity collider, auto const& colliderJacs) {
+        [&](ecs::Entity collider, auto const& colliderJacs) {
           int numSyncCollisions = 0;
           reg.view<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>().each(
               [&](auto const& collisions) {
@@ -5631,7 +5631,7 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
     ExpectJacDataMatchesActiveCollisions();
   }
 
-  void ExpectEmptyAndNonemptyPartitions(entt::entity skinEntity) {
+  void ExpectEmptyAndNonemptyPartitions(ecs::Entity skinEntity) {
     auto const& partitions = GetRegistry().get<CContactPartitions const>(skinEntity);
     bool hasEmpty = false;
     bool hasNonempty = false;
@@ -5647,7 +5647,7 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
   }
 
   template <bool kIsSync>
-  std::pair<int, int> CountContactsByDofType(entt::entity skinEntity, entt::entity boxEntity) {
+  std::pair<int, int> CountContactsByDofType(ecs::Entity skinEntity, ecs::Entity boxEntity) {
     auto const& reg = GetRegistry();
     auto const& partitions = reg.get<CContactPartitions const>(skinEntity);
     auto const& collisions =
@@ -5678,7 +5678,7 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
     real maxForceWithoutSoftDofs = 0_r;
   };
 
-  BlendedContactStats GetBlendedContactStats(entt::entity skinEntity, entt::entity boxEntity) {
+  BlendedContactStats GetBlendedContactStats(ecs::Entity skinEntity, ecs::Entity boxEntity) {
     auto const& reg = GetRegistry();
     auto const& collisions =
         reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(skinEntity);
@@ -5715,8 +5715,8 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
   // skinned contact SNLE for the first time.
   void ExpectSnleSetUpAfterZeroDofStep(bool registerForceQuery) {
     auto [skin, box] = CreateActors(/*isBoxStatic=*/true, kZeroDofBoxMaxX);
-    entt::entity const skinEntity = GetEntity(skin->GetHandle());
-    entt::entity const boxEntity = GetEntity(box->GetHandle());
+    ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+    ecs::Entity const boxEntity = GetEntity(box->GetHandle());
     if (registerForceQuery) {
       skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
     }
@@ -5745,8 +5745,8 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
     if (!preferElastoPlasticFriction) {
       test::PreferVelocityRegularizedFriction(_scene);
     }
-    entt::entity const skinEntity = GetEntity(skin->GetHandle());
-    entt::entity const boxEntity = GetEntity(box->GetHandle());
+    ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+    ecs::Entity const boxEntity = GetEntity(box->GetHandle());
     ExpectEmptyAndNonemptyPartitions(skinEntity);
 
     skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
@@ -5793,8 +5793,8 @@ TEST_F(ZeroDofSkinContact, StaticBoxReportsForceFromAsyncContactWithVelocityRegu
 
 TEST_F(ZeroDofSkinContact, DynamicBoxMovesFromSyncContact) {
   auto [skin, box] = CreateActors(/*isBoxStatic=*/false);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   ExpectEmptyAndNonemptyPartitions(skinEntity);
 
   skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
@@ -5817,8 +5817,8 @@ TEST_F(ZeroDofSkinContact, DynamicBoxMovesFromSyncContact) {
 
 TEST_F(ZeroDofSkinContact, MixedPartitionsPreserveAsyncSolverContactAndQueries) {
   auto [skin, box] = CreateActors(/*isBoxStatic=*/true, kMixedBoxMaxX);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   ExpectEmptyAndNonemptyPartitions(skinEntity);
 
   skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
@@ -5858,8 +5858,8 @@ TEST_F(ZeroDofSkinContact, MixedPartitionsPreserveAsyncSolverContactAndQueries) 
 
 TEST_F(ZeroDofSkinContact, BlendedContactSkipsOnlyPartitionsWithoutSoftDofs) {
   auto [skin, box] = CreateBlendedActors(kMixedBoxMaxX);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   Step();
 
@@ -5872,8 +5872,8 @@ TEST_F(ZeroDofSkinContact, BlendedContactSkipsOnlyPartitionsWithoutSoftDofs) {
 
 TEST_F(ZeroDofSkinContact, BlendedContactWithoutSoftDofsReportsForceOutsideSolver) {
   auto [skin, box] = CreateBlendedActors(kZeroDofBoxMaxX);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   skin->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   Step();
 
@@ -5887,8 +5887,8 @@ TEST_F(ZeroDofSkinContact, BlendedContactWithoutSoftDofsReportsForceOutsideSolve
 
 TEST_F(ZeroDofSkinContact, StaticBoxWithoutQuerySkipsAsyncContact) {
   auto [skin, box] = CreateActors(/*isBoxStatic=*/true);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   Step();
 
   auto const [zeroDofContacts, nonzeroDofContacts] =
@@ -5900,8 +5900,8 @@ TEST_F(ZeroDofSkinContact, StaticBoxWithoutQuerySkipsAsyncContact) {
 
 TEST_F(ZeroDofSkinContact, MixedPartitionsWithoutQueryAssembleDofContacts) {
   auto [skin, box] = CreateActors(/*isBoxStatic=*/true, kMixedBoxMaxX);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
   real const initialPose = GetPrismaticPose(skinEntity);
   Step();
 
@@ -5915,8 +5915,8 @@ TEST_F(ZeroDofSkinContact, MixedPartitionsWithoutQueryAssembleDofContacts) {
 
 TEST_F(ZeroDofSkinContact, SolverUseStopsWhenOnlyZeroDofContactRemains) {
   auto [skin, box] = CreateActors(/*isBoxStatic=*/true, kMixedBoxMaxX);
-  entt::entity const skinEntity = GetEntity(skin->GetHandle());
-  entt::entity const boxEntity = GetEntity(box->GetHandle());
+  ecs::Entity const skinEntity = GetEntity(skin->GetHandle());
+  ecs::Entity const boxEntity = GetEntity(box->GetHandle());
 
   Step();
   EXPECT_GT(CountContactsByDofType</*kIsSync*/ false>(skinEntity, boxEntity).second, 0);
@@ -6055,7 +6055,7 @@ TEST_P(ContactTorqueScene, Consistency) {
             .translation;
     Real3 torqueFromContacts = {};
     for (auto const& cp : points) {
-      entt::entity const colliding = GetEntity(cp.actorA);
+      ecs::Entity const colliding = GetEntity(cp.actorA);
       // The unrounded root transforms, from the rigid states rather than the stored roundings.
       auto const preciseRoot = [&](TransformRT const& state) {
         return mochi::rigid::RigidStateToPreciseRootTransform(
@@ -6248,11 +6248,11 @@ INSTANTIATE_TEST_SUITE_P(
 // anchored slip's component along the tangential anchor offset, over the presliding displacement.
 // The slip is the tangential part of the sum of the stage displacement and anchor offset, which can
 // nearly cancel, so its rounding error can reach a few ulps of their lengths.
-static std::pair<real, real> IslandContactTrustMargin(entt::registry& reg, entt::entity island) {
+static std::pair<real, real> IslandContactTrustMargin(ecs::Registry& reg, ecs::Entity island) {
   auto const& simParams = reg.ctx<CSimulationParams const>();
   real margin = kInf;
   real maxLengthRatio = 0_r;
-  auto const lowerByCollisions = [&]<bool kIsSync>(entt::entity colliding) {
+  auto const lowerByCollisions = [&]<bool kIsSync>(ecs::Entity colliding) {
     auto const* collisions =
         reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current> const>(colliding);
     if (!collisions) {
@@ -6293,7 +6293,7 @@ static std::pair<real, real> IslandContactTrustMargin(entt::registry& reg, entt:
       }
     }
   };
-  for (entt::entity const actor : reg.get<CIslandDescendants const>(island).actors) {
+  for (ecs::Entity const actor : reg.get<CIslandDescendants const>(island).actors) {
     lowerByCollisions.template operator()</*kIsSync*/ true>(actor);
     lowerByCollisions.template operator()</*kIsSync*/ false>(actor);
   }
@@ -6321,7 +6321,7 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
   test::TestIslandsAfterTouch(
       _scene,
       /*dt*/ 0.02_r,
-      [](entt::registry& reg, entt::entity island, SnleProblem<real>& problem) {
+      [](ecs::Registry& reg, ecs::Entity island, SnleProblem<real>& problem) {
         // Assembled with the exact contact friction Hessian, which reports the margins of the
         // contacts. The assembly updates the contacts, from which the contact paths compute the
         // margins as ComputeCollisionResponse does, but optimized builds may round the same
@@ -6447,12 +6447,12 @@ class MochiParallelSoftPlate : public test::MochiSceneTestBase {
 // deformable::EvaluateAsyncContacts). The assembly matches the serial one.
 TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
   AddGroundPlane(_scene);
-  entt::entity const plate = GetEntity(AddMinimalSoftPlate(_scene));
+  ecs::Entity const plate = GetEntity(AddMinimalSoftPlate(_scene));
   GetRegistry().emplace_or_replace<TagQueryActiveContacts>(plate);
   test::TestIslandsAfterTouch(
       _scene,
       /*dt*/ 0.02_r,
-      [&](entt::registry& reg, entt::entity /*island*/, SnleProblem<real>& /*problem*/) {
+      [&](ecs::Registry& reg, ecs::Entity /*island*/, SnleProblem<real>& /*problem*/) {
         auto& collisions =
             ecs::Get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(reg, plate);
 

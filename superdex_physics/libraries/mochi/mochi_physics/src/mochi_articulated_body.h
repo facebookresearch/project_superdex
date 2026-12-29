@@ -269,8 +269,8 @@ struct CArticulatedCycleJoints : public std::vector<ConstraintHandle>, NoCopy {}
 
 // Components registered to an articulated rigid actor
 struct CArticulatedEntity : public NoCopy {
-  CArticulatedEntity(entt::entity e, int linkIndexIn) : entity(e), linkIndex(linkIndexIn) {}
-  entt::entity entity;
+  CArticulatedEntity(ecs::Entity e, int linkIndexIn) : entity(e), linkIndex(linkIndexIn) {}
+  ecs::Entity entity;
   int linkIndex; // Index of the link in the articulated actor
 };
 
@@ -358,16 +358,16 @@ struct CArticulatedSkinnedBodyLinkResidual : ArticulatedLinkResidual {
 
 // Emplace data to process a skinned mesh.
 void InitSkinnedMesh(
-    entt::registry& reg,
-    entt::entity entity,
-    entt::entity articulated,
+    ecs::Registry& reg,
+    ecs::Entity entity,
+    ecs::Entity articulated,
     std::shared_ptr<Shape const> shape,
     Error& error);
 
 // Emplace the surface discretization of a skinned mesh, and its active faces when subsampling.
 void InitDiscretizationSkinMesh(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Shape const& shape,
     std::optional<BoundarySubsamplingParams> boundarySubsampling,
     ActorBoundaryElementType elementType,
@@ -376,9 +376,9 @@ void InitDiscretizationSkinMesh(
 // Emplace data to process a colliding skinned mesh, whose surface discretization must already be
 // emplaced.
 void InitCollidingSkinMesh(
-    entt::registry& reg,
-    entt::entity e,
-    entt::entity articulated,
+    ecs::Registry& reg,
+    ecs::Entity e,
+    ecs::Entity articulated,
     Shape const& shape,
     Span<ContactPartitionStrategy const> strategies,
     ContactParams const& contactParams);
@@ -406,8 +406,8 @@ namespace articulated::compound {
 
 // General method to initialize an articulated actor.
 void InitArticulatedBodyActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ArticulatedActorParams const& params,
     bool useContact,
     std::shared_ptr<ArticulatedBodyShape const> articulatedShapePtr,
@@ -417,42 +417,38 @@ void InitArticulatedBodyActor(
 
 // Errors if the articulated actor has skinning, which differentiability doesn't support. The params
 // overload checks the same rule before creation.
-void ValidateDifferentiabilitySupport(entt::registry const& reg, entt::entity e, Error& error);
+void ValidateDifferentiabilitySupport(ecs::Registry const& reg, ecs::Entity e, Error& error);
 void ValidateDifferentiabilitySupport(ArticulatedActorParams const& params, Error& error);
 
 // Initialization specific to a differentiable scene
-void InitDifferentiableActor(entt::registry& reg, entt::entity e, Error& error);
+void InitDifferentiableActor(ecs::Registry& reg, ecs::Entity e, Error& error);
 
 // Update the DoF offsets of the links, relative to the articulated actor, and the sparsity of its
 // constraints. Necessary on creation and after a change of constraints.
-void UpdateFullDofInfo(entt::registry& reg, entt::entity e);
+void UpdateFullDofInfo(ecs::Registry& reg, ecs::Entity e);
 
 // Set the articulated body's pose by projecting world-from-local link transforms onto it, and
 // recompute derived state. Snaps the links onto the joint manifold so they stay consistent with the
 // projected reduced pose.
 void SetArticulatedPoseFromLinks(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<TransformRT const> worldFromLinks);
 
 // Set the articulated body's dofs
-void SetArticulatedBodyPose(
-    entt::registry& reg,
-    entt::entity e,
-    Span<real const> pose,
-    Error& error);
+void SetArticulatedBodyPose(ecs::Registry& reg, ecs::Entity e, Span<real const> pose, Error& error);
 
 // Set the articulated body's root transform (world-from-root) and recompute derived state (the link
 // world transforms depend on the root via forward kinematics).
 void SetArticulatedRootTransform(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     TransformRT const& worldFromRoot);
 
 // Get the link transforms
 void GetLinkTransforms(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<TransformRT> outWorldFromLinks,
     Error& error);
 
@@ -467,67 +463,67 @@ void GetArticulatedJointVelocities(
 // Get the time derivatives of the articulated body's dofs. Velocity is implicitly represented by
 // current and previous state, so it's computed by finite differences.
 void GetArticulatedJointVelocities(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     Span<real> outVel,
     Error& error);
 
 // Get the wrench transmitted by each non-cycle joint, from CQueryArticulatedJointWrenches.
 void GetJointWrenches(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     Span<Real3> outForces,
     Span<Real3> outTorques,
     Error& error);
 
 // Get the force transmitted by a non-cycle joint, from CQueryArticulatedJointWrenches.
 [[nodiscard]] Real3
-GetJointForce(entt::registry const& reg, entt::entity e, int jointIndex, Error& error);
+GetJointForce(ecs::Registry const& reg, ecs::Entity e, int jointIndex, Error& error);
 
 // Get the torque transmitted by a non-cycle joint, from CQueryArticulatedJointWrenches.
 [[nodiscard]] Real3
-GetJointTorque(entt::registry const& reg, entt::entity e, int jointIndex, Error& error);
+GetJointTorque(ecs::Registry const& reg, ecs::Entity e, int jointIndex, Error& error);
 
 // Set the time derivatives of the articulated body's dofs. The function sets the previous state of
 // the actor's joints and the velocity of the bones.
 void SetArticulatedJointVelocities(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> vel,
     Error& error);
 
 // Add a pose controller (unless one already exists)
 void AddPoseController(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Scene* scene,
     PoseControllerParams const& params,
     Error& error);
 
 // Initialize the pose controller for differentiability
-void InitializeDifferentiablePoseController(entt::registry& reg, entt::entity e);
+void InitializeDifferentiablePoseController(ecs::Registry& reg, ecs::Entity e);
 
 // Remove the pose controller with differentiability
-void RemoveDifferentiablePoseController(entt::registry& reg, entt::entity e);
+void RemoveDifferentiablePoseController(ecs::Registry& reg, ecs::Entity e);
 
 // Get the last target world-from-local link transforms set to the pose controller
 void GetTargetLinkTransforms(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     Span<TransformRT> outWorldFromTargets,
     Error& error);
 
 // Set the target world-from-local link transforms for the pose controller. Returns whether the
 // stored target changed.
 bool SetTargetLinkTransforms(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<TransformRT const> worldFromTargets,
     Error& error);
 
 // Set the target pose (as joint dofs) for the pose controller. Returns whether the stored target
 // changed.
-bool SetTargetPose(entt::registry& reg, entt::entity e, Span<real const> pose, Error& error);
+bool SetTargetPose(ecs::Registry& reg, ecs::Entity e, Span<real const> pose, Error& error);
 
 // Set the target pose and link transforms for the pose controller from joint-level and link-level
 // control targets. Returns whether the stored target changed. Fails, keeping the stored targets, if
@@ -539,8 +535,8 @@ bool SetTargetPose(entt::registry& reg, entt::entity e, Span<real const> pose, E
 // controlled, and from forward kinematics otherwise. Descendants compose from the merged parent
 // transform, so a partially controlled parent influences its whole subtree.
 [[nodiscard]] bool SetTargetPoseAndLinkTransforms(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> pose,
     Span<bool const> isLinkPosControlled,
     Span<bool const> isLinkRotControlled,
@@ -549,18 +545,18 @@ bool SetTargetPose(entt::registry& reg, entt::entity e, Span<real const> pose, E
 
 // Reset the target world-from-local link transforms for the pose controller
 void ResetTargetLinkTransforms(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<TransformRT const> worldFromTargets,
     Error& error);
 
 // Reset the target pose (as joint dofs) for the pose controller
-void ResetTargetPose(entt::registry& reg, entt::entity e, Span<real const> pose, Error& error);
+void ResetTargetPose(ecs::Registry& reg, ecs::Entity e, Span<real const> pose, Error& error);
 
 // Set the target velocity (as time-derivatives of joint dofs) for the pose controller
 void SetTargetJointVelocities(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> vel,
     Error& error);
 
@@ -571,8 +567,8 @@ void SetTargetJointVelocities(
 // step, while a solve-free assembly (@p preserveHistory) keeps the current targets. Then the
 // prescribed motion is cleared.
 void ApplyControllerStepStart(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ecs::CtxGlobal<CSceneTime const> time,
     ecs::OptionalCtxGlobal<TagAssemblyPreserveHistory const> preserveHistory,
     CControllerTarget<TimeStep::Current> const& target,
@@ -584,8 +580,8 @@ void ApplyControllerStepStart(
 // as they may be owned by another module). JointTracking params for links without a controllable
 // joint are set to zero gains.
 void GetPoseControllerParams(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     PoseControllerParams& outParams,
     Error& error);
 
@@ -593,30 +589,30 @@ void GetPoseControllerParams(
 // Each array must be empty, size 1 (broadcast to all links), or size numLinks. An empty array will
 // broadcast using a default-constructed PoseTrackingParams (zero gains) to all links.
 void SetPoseControllerParams(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     PoseControllerParams const& params,
     Error& error);
 
 // Query the force of the pose controller
-Span<real const> GetPoseControllerForce(entt::registry& reg, entt::entity e, Error& error);
+Span<real const> GetPoseControllerForce(ecs::Registry& reg, ecs::Entity e, Error& error);
 
 // To be run pre-simulation step for all articulated body actors
-void PreStepArticulatedBodyActorAsync(entt::registry& reg, entt::entity e);
+void PreStepArticulatedBodyActorAsync(ecs::Registry& reg, ecs::Entity e);
 
 /*
  * Pipeline to update quantities that are a function of the state (aka derived state) of the
  * articulated body actor and make them consistent with the state.
  */
-void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void UpdateDerivedStatePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 // Pipeline to update the articulated Jacobians for a gradient target: on the state at the end of
 // the step (GradTarget::Current) or at its start (GradTarget::Previous), or on the current or
 // previous controller targets (GradTarget::CurrentInput, GradTarget::PreviousInput).
 void UpdateJacobiansPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     GradTarget gradTarget,
-    Span<entt::entity const> entities);
+    Span<ecs::Entity const> entities);
 
 /*
  * Update the Jacobian from joint DoFs to full-space DoFs (DBones/DJoints), evaluated on the state
@@ -644,8 +640,8 @@ void UpdateJacobianState(
  * subsampling is enabled.
  */
 void ResolveAllNodeSkinningDisplacementsPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities);
 
 // Bound the maximum world-space speed of an articulated skin by the largest speed of its bones
 // over their boxes (see ComputeSkinBoneMaxSpeed), scaled by the largest sum of absolute weights of
@@ -700,9 +696,9 @@ void AssembleTransmissionForces(
  *   ArticulatedSkinParams).
  * The joints are those of the actor's shape.
  */
-[[nodiscard]] DynamicArray<std::pair<entt::entity, entt::entity>> CollectDefaultNoContactPairs(
-    entt::registry const& reg,
-    entt::entity e);
+[[nodiscard]] DynamicArray<std::pair<ecs::Entity, ecs::Entity>> CollectDefaultNoContactPairs(
+    ecs::Registry const& reg,
+    ecs::Entity e);
 
 /**
  * System to assemble the objective, residual and dresidual of the inertia forces acting on joints
@@ -902,7 +898,7 @@ void EntityAssemble(
 void ProjectFullResidual(
     AssemblyParams const& params,
     ecs::RequiredTag<TagArticulatedActor>,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CArticulatedRestTransforms const& restTransforms,
     CArticulatedLinkTransforms<TimeStep::Current> const& currLinkTxs,
     CArticulatedJacobian const& jacobian,
@@ -916,20 +912,20 @@ void ProjectFullResidual(
 /*
  * Pipeline executed before each time step.
  */
-void PreStepPipeline(entt::registry& reg);
+void PreStepPipeline(ecs::Registry& reg);
 
 /*
  * Copies the links' current velocities to the compound's CArticulatedLinkVels, which is otherwise
  * updated only after a solve.
  */
-void SyncLinkVelocities(entt::registry& reg, entt::entity compound);
+void SyncLinkVelocities(ecs::Registry& reg, ecs::Entity compound);
 
 /*
  * Reconstructs the begin-of-step @ref TimeStep::Previous state from the integration history if
  * history is present and the integration method allows, otherwise it estimates the state from
  * constant velocity.
  */
-void ReconstructPreviousStepPipeline(entt::registry& reg);
+void ReconstructPreviousStepPipeline(ecs::Registry& reg);
 
 /*
  * Executed before the first time integration stage of the time step.
@@ -949,9 +945,9 @@ void EntityPreFirstStage(
  * Pipeline executed before each time integration stage.
  */
 void PreStagePipeline(
-    entt::registry& reg,
-    Span<entt::entity const> compounds,
-    Span<entt::entity const> links);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> compounds,
+    Span<ecs::Entity const> links);
 
 /**
  * @brief Pipeline executed after each time integration stage.
@@ -962,17 +958,17 @@ void PreStagePipeline(
  * @ref solver::ResolveAllNodeSkinningAndBlendingPipeline).
  */
 void PostStagePipeline(
-    entt::registry& reg,
-    Span<entt::entity const> compounds,
-    Span<entt::entity const> links);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> compounds,
+    Span<ecs::Entity const> links);
 
 /*
  * Pipeline executed after the last time integration stage of the time step.
  */
 void PostLastStagePipeline(
-    entt::registry& reg,
-    Span<entt::entity const> compounds,
-    Span<entt::entity const> links);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> compounds,
+    Span<ecs::Entity const> links);
 
 /*
  * ECS system to record the target state of an articulated pose controller.
@@ -981,8 +977,8 @@ void RecordTargetState(
     CArticulatedProps const& articulatedProps,
     CControllerTarget<TimeStep::Current> const& controllerTarget,
     CControllerConstraints const& controllerConstraints,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CRecordingData& outData);
 
 /*
@@ -1230,10 +1226,10 @@ void EntityPostNewSolution(
 } // namespace articulated::rigid
 
 namespace articulated {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 // Get the mass of an articulated actor.
-[[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] real GetActorMass(ecs::Registry const& reg, ecs::Entity actor);
 } // namespace articulated
 
 } // namespace mochi

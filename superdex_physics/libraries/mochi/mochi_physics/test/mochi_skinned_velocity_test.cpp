@@ -135,8 +135,8 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
   }
 
   static ColumnVector<real> GetFinalSkinPositionsWorld(
-      entt::registry const& reg,
-      entt::entity entity) {
+      ecs::Registry const& reg,
+      ecs::Entity entity) {
     auto const& rest = reg.get<CArticulatedSkinningData const>(entity).restCoords;
     auto const& displacement =
         reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
@@ -173,7 +173,7 @@ TEST_F(SkinnedVelocityTest, StepSynchronizesLinkVelocityMirror) {
   actor->SetArticulatedJointVelocities(DynamicArray<real>{1.7_r}, test::ExpectOK{});
 
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto& linkVelocities = reg.get<CArticulatedLinkVels>(entity);
   ASSERT_EQ(2, isize(linkVelocities));
   for (RigidBodyVel& linkVelocity : linkVelocities) {
@@ -220,7 +220,7 @@ TEST_F(SkinnedVelocityTest, PoseChangeUpdatesNestedSoftVelocity) {
   ASSERT_EQ(1, isize(softHandles));
 
   auto& reg = GetRegistry();
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
+  ecs::Entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
   ASSERT_TRUE((reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(nestedEntity)));
   Quaternion const rotation = RotateRootByQuarterTurn(parent);
 
@@ -241,7 +241,7 @@ TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   ASSERT_EQ(1, isize(softHandles));
 
   auto& reg = GetRegistry();
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
+  ecs::Entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
   EXPECT_FALSE(reg.all_of<CCurrentSkinnedVelocity>(nestedEntity));
   EXPECT_FALSE((reg.all_of<CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>>(
       nestedEntity)));
@@ -258,7 +258,7 @@ TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   Actor* stateParent = _scene->CreateSoftSkinnedActor(stateParams, test::ExpectOK{});
   auto const stateSoftHandles = stateParent->GetNestedSoftActors(test::ExpectOK{});
   ASSERT_EQ(1, isize(stateSoftHandles));
-  entt::entity const stateNestedEntity = GetEntity(_scene->GetActor(stateSoftHandles[0]));
+  ecs::Entity const stateNestedEntity = GetEntity(_scene->GetActor(stateSoftHandles[0]));
   EXPECT_TRUE(
       (reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(stateNestedEntity)));
   reg.emplace_or_replace<TagActorIsAwake>(stateNestedEntity);
@@ -277,8 +277,8 @@ TEST_F(
   ASSERT_EQ(1, isize(softHandles));
 
   auto& reg = GetRegistry();
-  entt::entity const parentEntity = GetEntity(parent);
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
+  ecs::Entity const parentEntity = GetEntity(parent);
+  ecs::Entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
   auto const& links = reg.get<CGroupMembers const>(parentEntity).actors;
   ASSERT_EQ(2, isize(links));
   ASSERT_TRUE((reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(nestedEntity)));
@@ -320,7 +320,7 @@ TEST_F(
     linkVelocity.SetOmega({123_r, 123_r, 123_r});
   }
   skinnedVelocity.SetConstant(456_r);
-  for (entt::entity const link : links) {
+  for (ecs::Entity const link : links) {
     auto& linkVelocity = reg.get<CRigidVel<TimeStep::Current>>(link).value;
     linkVelocity.SetVCom({-1_r, -1_r, -1_r});
     linkVelocity.SetOmega({-1_r, -1_r, -1_r});
@@ -354,7 +354,7 @@ TEST_F(SkinnedVelocityTest, NestedSoftVelocityMatchesSimultaneousFiniteDifferenc
   ASSERT_EQ(1, isize(softHandles));
 
   auto& reg = GetRegistry();
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
+  ecs::Entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
   DynamicArray<real> pose = {-0.29_r};
   DynamicArray<real> articulatedVelocity = {1.25_r};
 
@@ -409,8 +409,8 @@ TEST_F(SkinnedVelocityTest, NestedSoftMaxGeometrySpeedBoundsForwardDifference) {
   ASSERT_EQ(1, isize(softHandles));
 
   auto& reg = GetRegistry();
-  entt::entity const parentEntity = GetEntity(parent);
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
+  ecs::Entity const parentEntity = GetEntity(parent);
+  ecs::Entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
   DynamicArray<real> const pose = {-0.29_r};
   DynamicArray<real> const articulatedVelocity = {1.25_r};
 

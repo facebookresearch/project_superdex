@@ -38,7 +38,7 @@ using FrictionAnchorReg = ecs::PartialRegistry<TagRigidActor const, TagStaticAct
 // Whether contacts with the collider keep friction anchors, and so can use elasto-plastic friction:
 // only rigid colliders, static or dynamic, whose local frame follows the material. All async
 // colliders are static, so it only varies for sync contact.
-[[nodiscard]] inline bool HasFrictionAnchors(FrictionAnchorReg reg, entt::entity collider) {
+[[nodiscard]] inline bool HasFrictionAnchors(FrictionAnchorReg reg, ecs::Entity collider) {
   return reg.any_of<TagRigidActor, TagStaticActor>(collider);
 }
 
@@ -46,8 +46,8 @@ using FrictionAnchorReg = ecs::PartialRegistry<TagRigidActor const, TagStaticAct
 // collider.
 struct FrictionAnchor {
   static_assert(
-      std::is_same_v<std::underlying_type_t<entt::entity>, uint32_t>,
-      "Colliders are stored as the integral value of entt::entity.");
+      std::is_same_v<std::underlying_type_t<ecs::Entity>, uint32_t>,
+      "Colliders are stored as the integral value of ecs::Entity.");
 
   int sample = 0;
   uint32_t collider = 0; // entt::to_integral, which reflection can serialize
@@ -252,7 +252,7 @@ void UpdateFrictionAnchors(
     CFrictionAnchorIndex<AnchorSet::Active>& outIndex);
 
 // Emplaces empty friction anchor components on an actor with contact samples.
-void EmplaceFrictionAnchors(entt::registry& reg, entt::entity e);
+void EmplaceFrictionAnchors(ecs::Registry& reg, ecs::Entity e);
 
 // Points the index to the group of each sample with anchors.
 template <AnchorSet kSet>
@@ -266,13 +266,13 @@ void IndexFrictionAnchors(
 // which keeps the Active anchors the last step used), applies the queued clear requests to both
 // sets, and indexes Active. Only the actors whose anchors changed are promoted and indexed (see
 // CFrictionAnchorIndex::anchorsChanged).
-void PrepareFrictionAnchors(entt::registry& reg, bool promotePending);
+void PrepareFrictionAnchors(ecs::Registry& reg, bool promotePending);
 
 // Empties both anchor sets of every actor, and the clear requests, at the start of a step in a
 // scene that does not allow elasto-plastic friction (see AllowsElastoPlasticFriction), so that
 // anchors left by an earlier setting or a restored state do not come back as preload once it is
 // allowed again.
-void ClearFrictionAnchors(entt::registry& reg);
+void ClearFrictionAnchors(ecs::Registry& reg);
 
 // Building blocks of PrepareFrictionAnchors, declared for tests that drive single actors.
 
@@ -282,6 +282,6 @@ void PromotePendingFrictionAnchors(
     CFrictionAnchors<AnchorSet::Active>& outActive);
 
 // Applies and clears the queued requests to reset friction preload, in both anchor sets.
-void ApplyFrictionAnchorClearRequests(entt::registry& reg);
+void ApplyFrictionAnchorClearRequests(ecs::Registry& reg);
 
 } // namespace mochi

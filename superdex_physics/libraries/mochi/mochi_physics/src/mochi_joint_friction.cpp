@@ -24,10 +24,8 @@
 
 using namespace mochi;
 
-bool articulated::HasJointDryFriction(
-    entt::registry const& reg,
-    Span<entt::entity const> entities) {
-  return std::ranges::any_of(entities, [&](entt::entity e) {
+bool articulated::HasJointDryFriction(ecs::Registry const& reg, Span<ecs::Entity const> entities) {
+  return std::ranges::any_of(entities, [&](ecs::Entity e) {
     auto const* friction = ecs::TryGet<CArticulatedJointFrictionParams const>(reg, e);
     return friction && HasDryFriction(*friction);
   });

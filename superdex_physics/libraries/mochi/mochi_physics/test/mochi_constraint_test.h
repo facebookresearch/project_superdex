@@ -55,19 +55,19 @@ void TuneValuesForRangeConstraint(real& c, real& dc);
 
 // Sets the world translation t, which the state stores relative to its state origin.
 template <TimeStep kTimeStep>
-void SetRigidTranslation(entt::registry& reg, entt::entity e, Real3 const& t) {
+void SetRigidTranslation(ecs::Registry& reg, ecs::Entity e, Real3 const& t) {
   auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
   state.SetTranslation(Rebase(t, /*from=*/{}, reg.get<CRootTransform const>(e).GetStateOrigin()));
 }
 
 template <TimeStep kTimeStep>
-void SetRigidRotation(entt::registry& reg, entt::entity e, Quaternion const& r) {
+void SetRigidRotation(ecs::Registry& reg, ecs::Entity e, Quaternion const& r) {
   auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
   state.SetRotation(r);
 }
 
 template <TimeStep kTimeStep>
-void SetRigidState(entt::registry& reg, entt::entity e, Real3 const& t, Quaternion const& r) {
+void SetRigidState(ecs::Registry& reg, ecs::Entity e, Real3 const& t, Quaternion const& r) {
   SetRigidTranslation<kTimeStep>(reg, e, t);
   SetRigidRotation<kTimeStep>(reg, e, r);
 }
@@ -75,13 +75,13 @@ void SetRigidState(entt::registry& reg, entt::entity e, Real3 const& t, Quaterni
 void AddToTransformRT(int i, real eps, TransformRT& outTransform);
 
 template <TimeStep kTimeStep>
-void AddToRigidState(entt::registry& reg, entt::entity e, int i, real eps) {
+void AddToRigidState(ecs::Registry& reg, ecs::Entity e, int i, real eps) {
   auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
   AddToTransformRT(i, eps, state);
 }
 
 template <TimeStep kTimeStep>
-void SetSoftState(entt::registry& reg, entt::entity e, Real3 const& disp, int node = 0) {
+void SetSoftState(ecs::Registry& reg, ecs::Entity e, Real3 const& disp, int node = 0) {
   auto& sol = reg.get<CDisplacementSlice<real, kTimeStep>>(e).value;
   for (int i = 0; i < 3; ++i) {
     sol[3 * node + i] = disp[i];
@@ -89,13 +89,13 @@ void SetSoftState(entt::registry& reg, entt::entity e, Real3 const& disp, int no
 }
 
 template <TimeStep kTimeStep>
-void AddToSoftState(entt::registry& reg, entt::entity e, int i, real eps, int node = 0) {
+void AddToSoftState(ecs::Registry& reg, ecs::Entity e, int i, real eps, int node = 0) {
   auto& sol = reg.get<CDisplacementSlice<real, kTimeStep>>(e).value;
   sol[3 * node + i] += eps;
 }
 
 template <TimeStep kTimeStep>
-void UpdateLinkStates(entt::registry& reg, entt::entity e) {
+void UpdateLinkStates(ecs::Registry& reg, ecs::Entity e) {
   auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
   auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
   auto const& pose = reg.get<CArticulatedReducedPose<kTimeStep> const>(e).value;
@@ -122,8 +122,8 @@ void UpdateLinkStates(entt::registry& reg, entt::entity e) {
 
 template <TimeStep kTimeStep>
 void SetArticulatedStateFromJointTransform(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     TransformRT const& transform) {
   auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
   auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
@@ -135,8 +135,8 @@ void SetArticulatedStateFromJointTransform(
 
 template <TimeStep kTimeStep>
 void SetArticulatedStateFromDofs(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ColumnVectorView<real const> dofs,
     int offset = 0) {
   auto& pose = reg.get<CArticulatedReducedPose<kTimeStep>>(e).value;
@@ -145,7 +145,7 @@ void SetArticulatedStateFromDofs(
 }
 
 template <TimeStep kTimeStep>
-void AddToArticulatedState(entt::registry& reg, entt::entity e, int i, real eps, int offset = 0) {
+void AddToArticulatedState(ecs::Registry& reg, ecs::Entity e, int i, real eps, int offset = 0) {
   auto& pose = reg.get<CArticulatedReducedPose<kTimeStep>>(e).value;
   auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
   auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
@@ -157,22 +157,22 @@ void AddToArticulatedState(entt::registry& reg, entt::entity e, int i, real eps,
 }
 
 template <TimeStep kTimeStep>
-void SetPositionTarget(entt::registry& reg, entt::entity e, Real3 const& p) {
+void SetPositionTarget(ecs::Registry& reg, ecs::Entity e, Real3 const& p) {
   reg.get<CConstraintTarget<Real3, kTimeStep>>(e).value = p;
 }
 
 template <TimeStep kTimeStep>
-void AddToPositionTarget(entt::registry& reg, entt::entity e, int i, real eps) {
+void AddToPositionTarget(ecs::Registry& reg, ecs::Entity e, int i, real eps) {
   reg.get<CConstraintTarget<Real3, kTimeStep>>(e).value[i] += eps;
 }
 
 template <TimeStep kTimeStep>
-void SetRotationTarget(entt::registry& reg, entt::entity e, Quaternion const& r) {
+void SetRotationTarget(ecs::Registry& reg, ecs::Entity e, Quaternion const& r) {
   reg.get<CConstraintTarget<Quaternion, kTimeStep>>(e).value = r;
 }
 
 template <TimeStep kTimeStep>
-void AddToRotationTarget(entt::registry& reg, entt::entity e, int i, real eps) {
+void AddToRotationTarget(ecs::Registry& reg, ecs::Entity e, int i, real eps) {
   auto& rot = reg.get<CConstraintTarget<Quaternion, kTimeStep>>(e).value;
   Real3 delta{};
   delta[i] = eps;
@@ -180,14 +180,14 @@ void AddToRotationTarget(entt::registry& reg, entt::entity e, int i, real eps) {
 }
 
 template <TimeStep kTimeStep>
-void SetTransformTarget(entt::registry& reg, entt::entity e, Real3 const& p, Quaternion const& r) {
+void SetTransformTarget(ecs::Registry& reg, ecs::Entity e, Real3 const& p, Quaternion const& r) {
   auto& transform = reg.get<CConstraintTarget<TransformRT, kTimeStep>>(e).value;
   transform.SetTranslation(p);
   transform.SetRotation(r);
 }
 
 template <TimeStep kTimeStep>
-void AddToTransformTarget(entt::registry& reg, entt::entity e, int i, real eps) {
+void AddToTransformTarget(ecs::Registry& reg, ecs::Entity e, int i, real eps) {
   auto& transform = reg.get<CConstraintTarget<TransformRT, kTimeStep>>(e).value;
   AddToTransformRT(i, eps, transform);
 }
@@ -198,9 +198,9 @@ void AddToTransformTarget(entt::registry& reg, entt::entity e, int i, real eps) 
 ********************************************************************************/
 class ConstraintTestBase : public test::MochiSceneTestBase {
  protected:
-  entt::entity _entityConstraint = {};
-  DynamicArray<entt::entity> _entitiesActors;
-  entt::entity _entityCompound = {};
+  ecs::Entity _entityConstraint = {};
+  DynamicArray<ecs::Entity> _entitiesActors;
+  ecs::Entity _entityCompound = {};
   int _conSize = -1;
   int _supSize = -1;
   int _targetSize = -1;
@@ -237,7 +237,7 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
         .assemDRes = assemDRes,
         .fittedSaturationHessian = SaturationHessianParams::All(false),
         .gradTarget = kGradTarget};
-    entt::registry& reg = GetRegistry();
+    ecs::Registry& reg = GetRegistry();
     auto& result = reg.get<CCompoundConstraintSnle>(_entityCompound);
     result.SetZero(params);
     for (auto [e, linkResidual] : reg.view<CArticulatedConstraintLinkResidual>().each()) {
@@ -352,7 +352,7 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
   void RunTest_CJac() {
     InitState(kTimeStep);
 
-    entt::registry& reg = GetRegistry();
+    ecs::Registry& reg = GetRegistry();
     RowMatrix<real> cjac(_conSize, _supSize);
     bool isActive{};
     EvalConstraint<kTimeStep>(reg, _entityConstraint, {}, cjac, {}, isActive);
@@ -387,7 +387,7 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
   void RunTest_CJacTarget() {
     InitTarget(kTimeStep);
 
-    entt::registry& reg = GetRegistry();
+    ecs::Registry& reg = GetRegistry();
     RowMatrix<real> cjac(_conSize, _targetSize);
     bool isActive{};
     EvalConstraint<kTimeStep>(reg, _entityConstraint, {}, {}, cjac, isActive);

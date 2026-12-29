@@ -249,7 +249,7 @@ void skinned::AddArticulatedDResidual(
     return;
   }
 
-  for (entt::entity const soft : composition.soft) {
+  for (ecs::Entity const soft : composition.soft) {
     // Nested soft actors without posed energy terms have no scratch memory.
     if (auto const* scratchMemory = reg.try_get<CSoftSkinnedAssemblyScratchMemory const>(soft)) {
       MOCHI_ASSERT_VERBOSE(outArticulatedSnle.UseReduced(), "Reduced SNLE must be enabled.");
@@ -258,8 +258,7 @@ void skinned::AddArticulatedDResidual(
   }
 }
 
-static void
-InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error& error) {
+static void InitSoftSkinnedMesh(ecs::Registry& reg, ecs::Entity e, bool useContact, Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_PROFILE_SCOPE();
 
@@ -302,7 +301,7 @@ static VariantJacobian::MatrixBlockDiag CreateSkinningJacobianRest(int nNodes) {
 }
 
 // Emplace data to process the posed energy terms (see CSkinnedEnergy).
-static void InitEnergyTerms(entt::registry& reg, entt::entity e) {
+static void InitEnergyTerms(ecs::Registry& reg, ecs::Entity e) {
   MOCHI_PROFILE_SCOPE();
   auto const& posed = ecs::Get<CSkinnedEnergy const>(reg, e);
 
@@ -446,14 +445,14 @@ static void ResolveSkinning(
 }
 
 void skinned::ResolveAllNodeSkinningDisplacementsPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities) {
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEach(
       &ResolveSkinning<TimeStep::Current, /* kForceUseAllNodes */ true>, reg, entities);
 }
 
-void skinned::SynchronizeAfterExternalChange(entt::registry& reg, entt::entity e) {
+void skinned::SynchronizeAfterExternalChange(ecs::Registry& reg, ecs::Entity e) {
   skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(e));
 
   auto const parent = ecs::Get<CSkinnedComposition const>(reg, e).articulated;
@@ -479,7 +478,7 @@ void skinned::UpdateSkinningVelocity(
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 1024 * sizeof(Real3));
   ColumnVector<real> scratch(outVelocity.value.Rows(), &allocator);
 
-  entt::entity const articulated = composition.articulated;
+  ecs::Entity const articulated = composition.articulated;
   auto const& linkTransforms =
       reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(articulated);
   auto const& linkVels = reg.get<CArticulatedLinkVels const>(articulated);
@@ -517,7 +516,7 @@ void skinned::UpdateMaxGeometrySpeed(
   real const reach = MaxPackedVector3Norm<kSpaceDim3>(softDisplacement.value.GetConstSpan()) +
       timeStep * softSpeed;
 
-  entt::entity const articulated = composition.articulated;
+  ecs::Entity const articulated = composition.articulated;
   real const boneSpeed = ComputeSkinBoneMaxSpeed(
       boneBounds,
       reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(articulated),
@@ -527,8 +526,8 @@ void skinned::UpdateMaxGeometrySpeed(
 }
 
 void skinned::InitSkinnedActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     NestedSoftActorParams const& params,
     bool useContact,
     Error& error) {
@@ -773,7 +772,7 @@ void skinned::EntityReconstructPreviousStep(
   integration::ReconstructPreviousVelocityFromHistoryOrCopy(method, intVels, currVel, outPrevVel);
 }
 
-void skinned::PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void skinned::PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -805,7 +804,7 @@ void skinned::EntityPostStage(
   intVels.stages[intState.currentStage].value = currVel.value;
 }
 
-void skinned::PostLastStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void skinned::PostLastStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -813,7 +812,7 @@ void skinned::PostLastStagePipeline(entt::registry& reg, Span<entt::entity const
   ecs::InvokeForEach(&ComputeVelocityAtTimeStepEnd, reg, entities);
 }
 
-void skinned::UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void skinned::UpdateDerivedStatePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -822,9 +821,9 @@ void skinned::UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity 
 }
 
 void skinned::UpdateJacobiansPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> compoundActors,
-    Span<entt::entity const> entities) {
+    ecs::Registry& reg,
+    Span<ecs::Entity const> compoundActors,
+    Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -836,7 +835,7 @@ void skinned::UpdateJacobiansPipeline(
       "Compute soft skinned Jacobian wrt soft", &ResolveJacobianDSoft, reg, entities);
 }
 
-void skinned::InitializeOnce(entt::registry& reg) {
+void skinned::InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CSkinnedComposition>(reg);
   ecs::RegisterComponent<CNodePositions>(reg);
   ecs::RegisterComponent<CSoftSkinnedAssemblyScratchMemory>(reg);

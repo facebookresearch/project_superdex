@@ -406,8 +406,8 @@ class SceneSyncTest : public MochiDebuggerTest {
 
   // Put every island to sleep.
   static void ForceSleepAllIslands(Scene* scene) {
-    entt::registry& reg = assert_cast<SceneImpl*>(scene)->GetRegistry();
-    for (entt::entity island : reg.view<CIslandMembers>()) {
+    ecs::Registry& reg = assert_cast<SceneImpl*>(scene)->GetRegistry();
+    for (ecs::Entity island : reg.view<CIslandMembers>()) {
       sleep::ForceSleep(reg, island);
     }
   }

@@ -133,7 +133,7 @@ CActiveBoundaryFaces CreateActiveBoundaryFaces(
     CFemSurfaceDiscretization const& surfaceDiscrVariant);
 
 namespace discretization {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace discretization
 
 } // namespace mochi

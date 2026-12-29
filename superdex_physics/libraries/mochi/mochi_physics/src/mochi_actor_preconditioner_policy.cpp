@@ -37,7 +37,7 @@ namespace {
 using StepObservation = IslandActorPreconditionerPolicy::StepObservation;
 
 struct EligibleActors {
-  DynamicArray<entt::entity> entities;
+  DynamicArray<ecs::Entity> entities;
   bool hasSoftActor = false;
 };
 
@@ -121,12 +121,12 @@ static_assert(CanKeepAmgTrialsStartedAtTrigger(kShellAmgCost));
 static constexpr int64_t kBjIncreaseForAmgRetryPercent = 30;
 
 [[nodiscard]] static EligibleActors CollectEligibleActors(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
   EligibleActors actors;
   actors.entities.reserve(descendants.softActors.size() + descendants.shellActors.size());
 
-  auto const visit = [&](entt::entity actor, bool isSoft) {
+  auto const visit = [&](ecs::Entity actor, bool isSoft) {
     if (!IsEligibleForAdaptivePreconditioner(reg, actor)) {
       return;
     }
@@ -398,7 +398,7 @@ void IslandActorPreconditionerPolicy::EnterBlockJacobiAfterAmgDivergence() {
   _mode = Mode::BlockJacobiAfterAmgDivergence;
 }
 
-bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity actor) {
+bool IsEligibleForAdaptivePreconditioner(ecs::Registry const& reg, ecs::Entity actor) {
   auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, actor);
   return actorSnle && actorSnle->useInSolver && !actorSnle->UseReduced() &&
       !actorSnle->GetActivePreconditionerTypeOverride() &&
@@ -408,7 +408,7 @@ bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity
 // The policy in the copies of the island's actors if all of them were made with the island's
 // current actors, and otherwise the initial policy. The island must have soft or shell actors.
 [[nodiscard]] static IslandActorPreconditionerPolicy GetPolicyFromActorCopies(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
   // Only soft and shell actors have copies. Each solve copies the policy to all of them, so copies
   // that all match the island's actors are all from the last solve with these actors.
@@ -418,7 +418,7 @@ bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity
       !softActors.empty() || !shellActors.empty(), "The island must have soft or shell actors.");
   uint64_t const actorsHash = island::HashNonCompoundActors(descendants);
   auto const& copies = ecs::FindPool<CActorPreconditionerPolicyCopy>(reg);
-  auto const matches = [&](entt::entity actor) {
+  auto const matches = [&](ecs::Entity actor) {
     return copies.get(actor).islandActorsHash == actorsHash;
   };
   if (std::ranges::all_of(softActors, matches) && std::ranges::all_of(shellActors, matches)) {
@@ -429,7 +429,7 @@ bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity
 
 void ConfigureIslandActorPreconditionerPolicy(
     IslandActorPreconditionerPolicy& outPolicy,
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     KrylovSolverParams const& linearParams) {
   bool const enabled = linearParams.preconditionerType == PreconditionerType::AdaptivePerActor &&
@@ -465,7 +465,7 @@ void ConfigureIslandActorPreconditionerPolicy(
 
 void UpdateIslandActorPreconditionerPolicyAndCopies(
     IslandActorPreconditionerPolicy& policy,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     CIslandSolverStats const& stats) {
   // Only soft and shell actors can be eligible or have copies.
@@ -476,7 +476,7 @@ void UpdateIslandActorPreconditionerPolicyAndCopies(
 
   uint64_t const actorsHash = island::HashNonCompoundActors(descendants);
   auto& copies = ecs::FindPool<CActorPreconditionerPolicyCopy>(reg);
-  auto const copyTo = [&](entt::entity actor) {
+  auto const copyTo = [&](ecs::Entity actor) {
     auto& copy = copies.get(actor);
     copy.islandActorsHash = actorsHash;
     copy.policy = policy;

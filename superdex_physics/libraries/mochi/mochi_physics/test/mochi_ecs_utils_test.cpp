@@ -33,7 +33,7 @@ namespace {
 TEST(HandleUtils, GetActorHandle) {
   // Test basic encoding with valid scene handle and entity.
   SceneHandle scene{42};
-  auto const entity = static_cast<entt::entity>(123);
+  auto const entity = static_cast<ecs::Entity>(123);
 
   ActorHandle handle = GetActorHandle(entity, scene);
 
@@ -48,7 +48,7 @@ TEST(HandleUtils, GetActorHandle) {
 TEST(HandleUtils, GetConstraintHandle) {
   // Test basic encoding with valid scene handle and entity.
   SceneHandle scene{99};
-  auto const entity = static_cast<entt::entity>(456);
+  auto const entity = static_cast<ecs::Entity>(456);
 
   ConstraintHandle handle = GetConstraintHandle(entity, scene);
 
@@ -62,23 +62,23 @@ TEST(HandleUtils, GetConstraintHandle) {
 
 TEST(HandleUtils, ExtractEntityFromActorHandle) {
   SceneHandle scene{7};
-  auto const originalEntity = static_cast<entt::entity>(789);
+  auto const originalEntity = static_cast<ecs::Entity>(789);
   ActorHandle handle = GetActorHandle(originalEntity, scene);
   EXPECT_EQ(originalEntity, ExtractEntity(handle));
 }
 
 TEST(HandleUtils, ExtractEntityFromConstraintHandle) {
   SceneHandle scene{13};
-  auto const originalEntity = static_cast<entt::entity>(321);
+  auto const originalEntity = static_cast<ecs::Entity>(321);
   ConstraintHandle handle = GetConstraintHandle(originalEntity, scene);
   EXPECT_EQ(originalEntity, ExtractEntity(handle));
 }
 
 TEST(HandleUtils, InvalidInputs) {
   // Test that invalid inputs produce invalid handles.
-  auto const validEntity = static_cast<entt::entity>(100);
+  auto const validEntity = static_cast<ecs::Entity>(100);
   SceneHandle validScene{5};
-  entt::entity invalidEntity = entt::null;
+  ecs::Entity invalidEntity = entt::null;
   SceneHandle invalidScene{0};
 
   ActorHandle actorHandle = GetActorHandle(validEntity, validScene);
@@ -104,7 +104,7 @@ TEST(HandleUtils, DifferentScenesProduceDifferentActorHandles) {
   // Verify that same entity in different scenes has different actor handles.
   SceneHandle scene1{10};
   SceneHandle scene2{20};
-  auto const entity = static_cast<entt::entity>(500);
+  auto const entity = static_cast<ecs::Entity>(500);
 
   ActorHandle handle1 = GetActorHandle(entity, scene1);
   ActorHandle handle2 = GetActorHandle(entity, scene2);
@@ -122,7 +122,7 @@ TEST(HandleUtils, DifferentScenesProduceDifferentConstraintHandles) {
   // Verify that same entity in different scenes has different constraint handles.
   SceneHandle scene1{10};
   SceneHandle scene2{20};
-  auto const entity = static_cast<entt::entity>(500);
+  auto const entity = static_cast<ecs::Entity>(500);
 
   ConstraintHandle handle1 = GetConstraintHandle(entity, scene1);
   ConstraintHandle handle2 = GetConstraintHandle(entity, scene2);
@@ -139,7 +139,7 @@ TEST(HandleUtils, DifferentScenesProduceDifferentConstraintHandles) {
 TEST(HandleUtils, ActorHandleBelongsToScene) {
   SceneHandle scene1{10};
   SceneHandle scene2{20};
-  auto const entity = static_cast<entt::entity>(500);
+  auto const entity = static_cast<ecs::Entity>(500);
   ActorHandle handle = GetActorHandle(entity, scene1);
 
   EXPECT_TRUE(ActorHandleBelongsToScene(handle, scene1));
@@ -150,7 +150,7 @@ TEST(HandleUtils, ActorHandleBelongsToScene) {
 TEST(HandleUtils, ConstraintHandleBelongsToScene) {
   SceneHandle scene1{10};
   SceneHandle scene2{20};
-  auto const entity = static_cast<entt::entity>(500);
+  auto const entity = static_cast<ecs::Entity>(500);
   ConstraintHandle handle = GetConstraintHandle(entity, scene1);
 
   EXPECT_TRUE(ConstraintHandleBelongsToScene(handle, scene1));
@@ -162,17 +162,17 @@ TEST(HandleUtils, GetActorEntityRejectsDifferentScene) {
   ecs::Registry reg;
   reg.set<CSceneHandle>(SceneHandle{20});
   ActorHandle handle = GetActorHandle(reg.create(), SceneHandle{10});
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetActorEntityRejectsDestroyedEntity) {
   ecs::Registry reg;
   SceneHandle scene{10};
   reg.set<CSceneHandle>(scene);
-  entt::entity entity = reg.create();
+  ecs::Entity entity = reg.create();
   ActorHandle handle = GetActorHandle(entity, scene);
   reg.destroy(entity);
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetActorEntityReturnsEarlyForPresetError) {
@@ -180,24 +180,24 @@ TEST(HandleUtils, GetActorEntityReturnsEarlyForPresetError) {
   Error error;
   MOCHI_ERROR_SET(error, "Pre-set error.");
 
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, ActorHandle{}, error));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, ActorHandle{}, error));
 }
 
 TEST(HandleUtils, GetConstraintEntityRejectsDifferentScene) {
   ecs::Registry reg;
   reg.set<CSceneHandle>(SceneHandle{20});
   ConstraintHandle handle = GetConstraintHandle(reg.create(), SceneHandle{10});
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetConstraintEntityRejectsDestroyedEntity) {
   ecs::Registry reg;
   SceneHandle scene{10};
   reg.set<CSceneHandle>(scene);
-  entt::entity entity = reg.create();
+  ecs::Entity entity = reg.create();
   ConstraintHandle handle = GetConstraintHandle(entity, scene);
   reg.destroy(entity);
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, handle, test::ExpectNotOK{}));
 }
 
 TEST(HandleUtils, GetConstraintEntityReturnsEarlyForPresetError) {
@@ -205,13 +205,13 @@ TEST(HandleUtils, GetConstraintEntityReturnsEarlyForPresetError) {
   Error error;
   MOCHI_ERROR_SET(error, "Pre-set error.");
 
-  EXPECT_EQ(entt::entity{entt::null}, GetEntity(reg, ConstraintHandle{}, error));
+  EXPECT_EQ(ecs::Entity{entt::null}, GetEntity(reg, ConstraintHandle{}, error));
 }
 
 TEST(HandleUtils, HandleBelongsToSceneRejectsOverflowSceneHandle) {
   SceneHandle scene{10};
   SceneHandle overflowScene{uint64_t{1} << 32};
-  auto const entity = static_cast<entt::entity>(500);
+  auto const entity = static_cast<ecs::Entity>(500);
 
   EXPECT_TRUE(SceneHandleFitsInEntityHandle(scene));
   EXPECT_FALSE(SceneHandleFitsInEntityHandle(overflowScene));
@@ -224,7 +224,7 @@ TEST(HandleUtils, RoundTripConsistency) {
   SceneHandle scene{888};
 
   for (uint32_t i = 0; i < 1000; i += 100) {
-    auto const entity = static_cast<entt::entity>(i);
+    auto const entity = static_cast<ecs::Entity>(i);
 
     ActorHandle actorHandle = GetActorHandle(entity, scene);
     EXPECT_EQ(ExtractEntity(actorHandle), entity);

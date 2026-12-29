@@ -134,7 +134,7 @@ enum class ActorMeshSource {
 };
 } // namespace
 
-[[nodiscard]] static ActorMeshSource GetActorMeshSource(entt::registry const& reg, entt::entity e) {
+[[nodiscard]] static ActorMeshSource GetActorMeshSource(ecs::Registry const& reg, ecs::Entity e) {
   // Use the primary simplicial simulation mesh before falling back to surface meshes.
   // Note: Skinned and blended actors also have a surface mesh, but their primary mesh is the
   // skin/blended simulation mesh.
@@ -157,8 +157,8 @@ enum class ActorMeshSource {
 
 template <typename ShapeT>
 static void QueryNodesInVolumeLocalImpl(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     ShapeT const& volumeLocal,
     bool boundaryOnly,
     std::function<void(int, Real3)> const& callback,
@@ -218,15 +218,15 @@ struct CUserData : public NoCopy {
 */
 class ActorInterfaceImpl : public ActorInterface {
  public:
-  ActorInterfaceImpl(entt::registry& reg, entt::entity e, Scene* scene)
+  ActorInterfaceImpl(ecs::Registry& reg, ecs::Entity e, Scene* scene)
       : reg(reg), e(e), scene(scene) {
     MOCHI_ASSERT(e != entt::null);
     MOCHI_ASSERT(scene != nullptr);
   }
 
   // The ONLY data members
-  entt::registry& reg;
-  entt::entity e;
+  ecs::Registry& reg;
+  ecs::Entity e;
   Scene* scene;
 
   // Wake whatever this actor could affect. See sleep::WakeUp.
@@ -2128,10 +2128,8 @@ class ActorInterfaceImpl : public ActorInterface {
     return bc ? bc->dofValues : Span<real const>{};
   }
 
-  static void ErrorIfBoundaryConditionSetterUnsupported(
-      entt::registry const& reg,
-      entt::entity e,
-      Error& error) {
+  static void
+  ErrorIfBoundaryConditionSetterUnsupported(ecs::Registry const& reg, ecs::Entity e, Error& error) {
     MOCHI_ERROR_IF(
         ecs::Has<TagNestedSoftActor>(reg, e),
         error,
@@ -2147,7 +2145,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   // The state captured after a differentiable step must hold the boundary conditions of the step.
-  static bool IsBoundaryConditionChangeRefused(entt::registry const& reg) {
+  static bool IsBoundaryConditionChangeRefused(ecs::Registry const& reg) {
     return reg.try_ctx<TagDifferentiabilityEnabled>() && reg.try_ctx<TagInPostStepCallbacks>();
   }
 
@@ -2758,8 +2756,8 @@ void experimental::GetArticulatedRootDofsFromLinkTransform(
   auto const* actorImpl = dynamic_cast<ActorInterfaceImpl const*>(actor);
   MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor implementation.");
   MOCHI_ERROR_RETURN(error);
-  entt::registry const& reg = actorImpl->reg;
-  entt::entity const e = actorImpl->e;
+  ecs::Registry const& reg = actorImpl->reg;
+  ecs::Entity const e = actorImpl->e;
   MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, e), error, "Not an articulated actor.");
   MOCHI_ERROR_RETURN(error);
 
@@ -3056,7 +3054,7 @@ void experimental::EnableNewtonEulerInertia(Actor* actor, bool enable, Error& er
     MOCHI_LOG_WARNING_ONCE("\nNewton-Euler inertia is not supported with differentiability.");
   }
 
-  auto enableActor = [&](entt::entity actor) {
+  auto enableActor = [&](ecs::Entity actor) {
     if (enable) {
       reg.emplace_or_replace<TagUseNewtonEulerInertia>(actor);
     } else {
@@ -3117,11 +3115,11 @@ experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex, E
   return actorImpl->GetSoftMaterialParamsField(elementIndex, error);
 }
 
-ActorInterfacePtr CreateActorInterface(entt::registry& reg, entt::entity e, Scene* scene) {
+ActorInterfacePtr CreateActorInterface(ecs::Registry& reg, ecs::Entity e, Scene* scene) {
   return std::make_unique<ActorInterfaceImpl>(reg, e, scene);
 }
 
-ActorRegistryAndEntity<entt::registry> GetActorRegistryAndEntity(Actor* actor, Error& error) {
+ActorRegistryAndEntity<ecs::Registry> GetActorRegistryAndEntity(Actor* actor, Error& error) {
   MOCHI_ERROR_IF(!actor, error, "Invalid actor");
   MOCHI_ERROR_RETURN(error, {});
   auto* actorImpl = dynamic_cast<ActorInterfaceImpl*>(actor);
@@ -3130,7 +3128,7 @@ ActorRegistryAndEntity<entt::registry> GetActorRegistryAndEntity(Actor* actor, E
   return {.reg = &actorImpl->reg, .e = actorImpl->e};
 }
 
-ActorRegistryAndEntity<entt::registry const> GetActorRegistryAndEntity(
+ActorRegistryAndEntity<ecs::Registry const> GetActorRegistryAndEntity(
     Actor const* actor,
     Error& error) {
   MOCHI_ERROR_IF(!actor, error, "Invalid actor");
@@ -3160,7 +3158,7 @@ real experimental::GetContactForceWorldBatch(
 }
 
 namespace actor {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CActorPreconditionerPolicyCopy>(reg);
   ecs::RegisterComponent<CUserData>(reg);
 }

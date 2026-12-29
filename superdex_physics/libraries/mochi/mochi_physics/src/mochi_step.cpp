@@ -64,12 +64,12 @@ static void ForEachCurrentBoundsUpdateSystem(Invoke&& invoke) {
   invoke(&rod::UpdateBounds<TimeStep::Current>);
 }
 
-void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
+void mochi::UpdateMaxGeometrySpeeds(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   auto const awakeStepBoundsView = ecs::GetView<CConservativeStepBounds, TagActorIsAwake const>(
       reg, entt::exclude<TagStaticActor>);
-  for (entt::entity const entity : awakeStepBoundsView) {
+  for (ecs::Entity const entity : awakeStepBoundsView) {
     awakeStepBoundsView.get<CConservativeStepBounds>(entity).maxGeometrySpeed =
         std::numeric_limits<real>::quiet_NaN();
   }
@@ -102,7 +102,7 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
 }
 
 // Tight world-space bounds of the actor's current geometry.
-static Aabb GetCurrentWorldAabb(entt::registry const& reg, entt::entity e) {
+static Aabb GetCurrentWorldAabb(ecs::Registry const& reg, ecs::Entity e) {
   // Every actor with CConservativeStepBounds should have these
   auto const& root = ecs::Get<CRootTransform const>(reg, e);
   auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
@@ -111,7 +111,7 @@ static Aabb GetCurrentWorldAabb(entt::registry const& reg, entt::entity e) {
 
 // Pads step bounds for contact penalty falloff (if any) and a small absolute margin, which also
 // covers the rounding of their placement, except far from the origin (see GetRoundingPadding).
-static Aabb PadStepBoundsForContact(entt::registry const& reg, entt::entity e, Aabb stepBounds) {
+static Aabb PadStepBoundsForContact(ecs::Registry const& reg, ecs::Entity e, Aabb stepBounds) {
   stepBounds = ExpandConservativeBoundsWithContactPadding(stepBounds, reg, e);
   static real kAbsPadding = 0.01_r;
   return ExpandShape(stepBounds, kAbsPadding);
@@ -125,7 +125,7 @@ static Aabb GetInfiniteAabb() {
   return aabb;
 }
 
-void mochi::UpdateConservativeStepBounds(entt::registry& reg, entt::entity e) {
+void mochi::UpdateConservativeStepBounds(ecs::Registry& reg, ecs::Entity e) {
   auto& outStepBounds = ecs::Get<CConservativeStepBounds>(reg, e);
 
   // If timestep is infinity, then we are doing quasistatic optimization, simply set all the bounds
@@ -184,18 +184,18 @@ void mochi::UpdateConservativeStepBounds(entt::registry& reg, entt::entity e) {
   outStepBounds.worldAabb = stepBounds;
 }
 
-void mochi::ParkConservativeStepBounds(entt::registry& reg, entt::entity e) {
+void mochi::ParkConservativeStepBounds(ecs::Registry& reg, ecs::Entity e) {
   ecs::Get<CConservativeStepBounds>(reg, e).worldAabb =
       PadStepBoundsForContact(reg, e, GetCurrentWorldAabb(reg, e));
 }
 
 // Updates the step bounds of awake actors. Sleeping actors keep their parked bounds, which do not
 // depend on the time step, unless a restore has made them stale.
-static void UpdateAwakeConservativeStepBounds(entt::registry& reg) {
+static void UpdateAwakeConservativeStepBounds(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
 
   if (reg.try_ctx<TagParkedStepBoundsStale>()) {
-    for (entt::entity e : ecs::GetView<CConservativeStepBounds>(
+    for (ecs::Entity e : ecs::GetView<CConservativeStepBounds>(
              reg, entt::exclude<TagStaticActor, TagActorIsAwake>)) {
       ParkConservativeStepBounds(reg, e);
     }
@@ -205,13 +205,13 @@ static void UpdateAwakeConservativeStepBounds(entt::registry& reg) {
   if (IsFinite(reg.ctx<CSceneTime const>().DeltaTime())) {
     UpdateMaxGeometrySpeeds(reg);
   }
-  for (entt::entity e : ecs::GetView<CConservativeStepBounds, TagActorIsAwake const>(
+  for (ecs::Entity e : ecs::GetView<CConservativeStepBounds, TagActorIsAwake const>(
            reg, entt::exclude<TagStaticActor>)) {
     UpdateConservativeStepBounds(reg, e);
   }
 }
 
-void mochi::PreStepEcs(entt::registry& reg) {
+void mochi::PreStepEcs(ecs::Registry& reg) {
   // Called before each simulation step to prepare actors for simulation
   MOCHI_PROFILE_SCOPE();
 
@@ -268,7 +268,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
     // RomFomSwitchingPipeline emplaces and removes several components/tags. Must run before the
     // state-shift systems below, whose dispatch depends on TagRomActor.
     ecs::GetView<CRomFomSwitchingParams>(reg).each(
-        [&](entt::entity e, CRomFomSwitchingParams const& params) {
+        [&](ecs::Entity e, CRomFomSwitchingParams const& params) {
           rom::RomFomSwitchingPipeline(reg, e, params);
         });
 
@@ -301,7 +301,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   // wake requests. A solve-free assembly does not change the sleep state.
   if (advanceStep) {
     ecs::GetView<CStaticPrescribedMotion const, CRootTransform const>(reg).each(
-        [&](entt::entity e, auto const&, CRootTransform const& root) {
+        [&](ecs::Entity e, auto const&, CRootTransform const& root) {
           if (root.worldFromLocalPrev != root.GetWorldFromLocal()) {
             sleep::WakeUp(reg, e);
           }
@@ -358,7 +358,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   }
 }
 
-void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& descendants) {
+void mochi::PreStepIslandAsync(ecs::Registry& reg, CIslandDescendants const& descendants) {
   TaskSemaphore sem;
 
   // A solve-free assembly (@ref TagAssemblyPreserveHistory) runs on state that is restored
@@ -421,7 +421,7 @@ void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& de
  * - Contact-derived queries are updated by UpdateActorContactQueriesAsync.
  */
 static void
-UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, entt::registry& reg, entt::entity e) {
+UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, ecs::Registry& reg, ecs::Entity e) {
   bool const isDeformable = ecs::
       HasAny<TagSoftActor, TagBlendedActor, TagSkinnedArticulatedActor, TagShellActor, TagRodActor>(
           reg, e);
@@ -510,25 +510,25 @@ UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, entt::registry& reg
 // Schedule contact-derived queries from coherent Current state. Wait on sem before changing actor
 // state or recording query results.
 static void
-UpdateActorContactQueriesAsync(TaskSemaphore const& sem, entt::registry& reg, entt::entity e) {
+UpdateActorContactQueriesAsync(TaskSemaphore const& sem, ecs::Registry& reg, ecs::Entity e) {
   ecs::TryScheduleInvokeOnEntity(sem, "UpdateQuerySdfDistances", &UpdateQuerySdfDistances, reg, e);
 
   // All dynamic actors
   // Writes CQueryContactPoints and/or CQueryNodeContactForces. Needs
-  // entt::registry to look up info on the collider entity.
+  // ecs::Registry to look up info on the collider entity.
   ecs::TryScheduleInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
       sem, "UpdateQueryActiveContactsWorldSpace", &UpdateQueryActiveContactsWorldSpace, reg, e);
-  // Writes CQueryActorContactForces. Needs entt::registry to look up info on the collider entity.
+  // Writes CQueryActorContactForces. Needs ecs::Registry to look up info on the collider entity.
   ecs::TryScheduleInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
       sem, "UpdateQueryActorContactForces", &UpdateQueryActorContactForces, reg, e);
 }
 
-void mochi::UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants const& descendants) {
+void mochi::UpdateIslandContactQueries(ecs::Registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
   // Contact-derived queries require assembly (see QueryRequiresAssembly), so only actors tagged
   // with TagQueryRequiresAssembly can have any.
-  auto const needsUpdate = [&](entt::entity e) {
+  auto const needsUpdate = [&](ecs::Entity e) {
     return ecs::Has<TagQueryRequiresAssembly>(reg, e);
   };
   if (std::ranges::none_of(descendants.actors, needsUpdate)) {
@@ -545,10 +545,10 @@ void mochi::UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants c
   sem.Wait();
 }
 
-void mochi::UpdateAllActorQueries(entt::registry& reg, bool includeAssemblyQueries) {
+void mochi::UpdateAllActorQueries(ecs::Registry& reg, bool includeAssemblyQueries) {
   TaskSemaphore sem;
   ecs::GetView<CActorInfo const, CIslandMemberInfo const>(reg).each(
-      [&](entt::entity e, auto const& /*actorInfo*/, auto const& islandMemberInfo) {
+      [&](ecs::Entity e, auto const& /*actorInfo*/, auto const& islandMemberInfo) {
         // Queries are normally updated for actors in islands (not static actors).
         // Therefore, we will process those same actors here.
         if (islandMemberInfo.island != entt::null) {
@@ -564,7 +564,7 @@ void mochi::UpdateAllActorQueries(entt::registry& reg, bool includeAssemblyQueri
   sem.Wait();
 }
 
-static void PostStepIslandAsync(entt::registry& reg, CIslandDescendants const& descendants) {
+static void PostStepIslandAsync(ecs::Registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
   TaskSemaphore sem;
 
@@ -599,12 +599,12 @@ static void PostStepIslandAsync(entt::registry& reg, CIslandDescendants const& d
   sem.Wait();
 }
 
-void mochi::StepEcs(entt::registry& reg) {
+void mochi::StepEcs(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   TaskSemaphore eachTask;
 
   ecs::GetView<CIslandDescendants const, TagIslandIsAwake const>(reg).each(
-      [&](entt::entity island, CIslandDescendants const& descendants) {
+      [&](ecs::Entity island, CIslandDescendants const& descendants) {
         Schedule(eachTask, "StepIsland", [island, &reg, &descendants]() {
           // Keep nested island parallelism under TSAN so CI exercises synchronization paths.
           bool const useLocalSingleThreadedMode =
@@ -624,18 +624,18 @@ void mochi::StepEcs(entt::registry& reg) {
   eachTask.Wait();
 }
 
-void mochi::PostStepEcs(entt::registry& reg) {
+void mochi::PostStepEcs(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
 
   // Update CPrevRigidVelocity of soft actors
   ecs::InvokeForEachGlobal(&soft::UpdateRigidVelocity, reg);
 
   // Swap active elements, if necessary.
-  ecs::GetView<TagRomActor>(reg).each([&](entt::entity e) { rom::SwapActiveElements(reg, e); });
+  ecs::GetView<TagRomActor>(reg).each([&](ecs::Entity e) { rom::SwapActiveElements(reg, e); });
 }
 
 namespace mochi::step {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   // CBoundingVolume is not captured, so recompute deforming bounds after restore. Must run after
   // the articulated post-restore systems, which rebuild the skinned displacements read here.
   ForEachCurrentBoundsUpdateSystem(

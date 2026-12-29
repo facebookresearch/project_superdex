@@ -28,7 +28,7 @@ namespace mochi::transmission {
 
 // Internal helper function for transmission access with error handling
 static Transmission*
-GetTransmission(entt::registry& reg, entt::entity e, int transmissionIndex, Error& error) {
+GetTransmission(ecs::Registry& reg, ecs::Entity e, int transmissionIndex, Error& error) {
   MOCHI_ERROR_IF_NOT(
       ecs::Has<TagArticulatedActor>(reg, e),
       error,
@@ -48,8 +48,8 @@ GetTransmission(entt::registry& reg, entt::entity e, int transmissionIndex, Erro
 
 // Internal helper function to attach any transmission actuator type
 static void AttachTransmissionActuatorImpl(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     std::unique_ptr<TransmissionActuator>&& actuator,
     Error& error) {
@@ -59,8 +59,8 @@ static void AttachTransmissionActuatorImpl(
 }
 
 int AddLinearTransmission(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     experimental::LinearTransmissionParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -101,8 +101,8 @@ int AddLinearTransmission(
 }
 
 int AddSpatialTendon(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     experimental::SpatialTendonParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
@@ -225,8 +225,8 @@ int AddSpatialTendon(
 }
 
 void AttachDisplacementControlActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::DisplacementControlActuatorParams const& params,
     Error& error) {
@@ -252,8 +252,8 @@ void AttachDisplacementControlActuator(
 }
 
 void AttachForceControlActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::ForceControlActuatorParams const& params,
     Error& error) {
@@ -264,8 +264,8 @@ void AttachForceControlActuator(
 }
 
 void AttachMcKibbenActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::McKibbenActuatorParams const& params,
     Error& error) {
@@ -294,8 +294,8 @@ void AttachMcKibbenActuator(
 }
 
 void SetTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real const> stateVariables,
     Error& error) {
@@ -314,8 +314,8 @@ void SetTransmissionActuatorStateVariables(
 }
 
 real GetTransmissionDisplacement(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Error& error) {
   Transmission const* transmission = GetTransmission(reg, e, transmissionIndex, error);
@@ -327,8 +327,8 @@ real GetTransmissionDisplacement(
 }
 
 void GetTransmissionDisplacementJacobian(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real> outJacobian,
     Error& error) {
@@ -349,8 +349,8 @@ void GetTransmissionDisplacementJacobian(
 }
 
 void GetTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real> outStateVariables,
     Error& error) {
@@ -368,8 +368,8 @@ void GetTransmissionActuatorStateVariables(
 }
 
 int GetNumTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Error& error) {
   Transmission const* transmission = GetTransmission(reg, e, transmissionIndex, error);

@@ -18,7 +18,7 @@
 
 namespace mochi::rom::hyper {
 
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<rom::hyper::CDynamicSampleMeshBshManager>(reg);
 }
 

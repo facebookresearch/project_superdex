@@ -48,8 +48,8 @@ using namespace mochi;
 using namespace mochi::experimental;
 
 static void EmplaceSoftActorDiscretization(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     std::shared_ptr<TetrahedralMeshShape const> shape) {
   reg.emplace<CShape>(e, shape);
   reg.emplace<CTetrahedralMesh>(e, shape->GetMesh());
@@ -66,8 +66,8 @@ static void EmplaceSoftActorDiscretization(
 }
 
 static void EmplaceSoftActorContactSdf(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     std::shared_ptr<TetrahedralMeshShape const> shape,
     std::shared_ptr<DeepFlowShape const> flow,
     SoftActorParams const& params,
@@ -126,8 +126,8 @@ static void EmplaceSoftActorContactSdf(
 }
 
 static void EmplaceSoftActorContact(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     SoftActorParams const& params,
     ExperimentalSoftActorParams const& experimentalParams,
     bool useContact,
@@ -183,8 +183,8 @@ static void EmplaceSoftActorContact(
 }
 
 static void EmplaceSoftActorRigidPivotAndRecentering(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     TetrahedralMesh const& solverMesh,
     CFemVolumeDiscretizationP1Q1 const& femVolDisc) {
   Real3 rigidPivotPos = {};
@@ -230,8 +230,8 @@ static CDirichletBC<real> MakeNestedSoftBoundaryConditions(
 }
 
 void mochi::InitSoftActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     SoftActorParams const& params,
     ExperimentalSoftActorParams const& experimentalParams,
     bool useContact,
@@ -416,7 +416,7 @@ void mochi::InitSoftActor(
   ecs::InvokeOnEntity(&soft::UpdateSoftMass, reg, e);
 }
 
-void mochi::WarnIfSoftDampingInactive(entt::registry const& reg, entt::entity e) {
+void mochi::WarnIfSoftDampingInactive(ecs::Registry const& reg, ecs::Entity e) {
   auto const& material = ecs::Get<CSoftMaterialParams const>(reg, e);
   if (!ecs::Has<TagUseInertia>(reg, e) && material.massDampingCoefficient > 0_r) {
     MOCHI_LOG_WARNING("Nonzero soft mass damping inactive because hasInertia is false.");

@@ -51,13 +51,13 @@ struct CActorConvergenceWeights : NoCopy {
  * CActorConvergenceWeights::isValid == false). No-op otherwise.
  */
 void UpdateActorConvergenceWeights(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     CActorSnle const& actorSnle,
     CActorConvergenceWeights& outWeights);
 
 /** @brief Invalidates convergence weights. Called e.g. when mass or material properties change. */
-inline void InvalidateActorConvergenceWeights(entt::registry& reg, entt::entity actor) {
+inline void InvalidateActorConvergenceWeights(ecs::Registry& reg, ecs::Entity actor) {
   if (auto* weights = ecs::TryGet<CActorConvergenceWeights>(reg, actor)) {
     weights->isValid = false;
   }
@@ -65,8 +65,8 @@ inline void InvalidateActorConvergenceWeights(entt::registry& reg, entt::entity 
 
 /** @brief Invalidates weights for configuration-dependent actors. */
 inline void InvalidateConfigDependentActorConvergenceWeights(
-    entt::registry& reg,
-    entt::entity actor) {
+    ecs::Registry& reg,
+    ecs::Entity actor) {
   if (ecs::HasAny<TagArticulatedActor, TagRigidActor, TagRomActor, TagRodActor>(reg, actor)) {
     // - Articulated actors have configuration-dependent Jacobian and generalized masses, and their
     //   weights count joint inertia only in dynamic steps.

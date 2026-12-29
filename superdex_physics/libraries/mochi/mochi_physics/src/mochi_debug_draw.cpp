@@ -281,9 +281,10 @@ class DebugDrawCollectorImpl final : public DebugDrawCollector {
 */
 class DebugDrawSystemImpl final : public DebugDrawSystem {
  public:
-  explicit DebugDrawSystemImpl(DebugDrawSystem&& system) : DebugDrawSystem(std::move(system)) {}
+  DebugDrawSystemImpl(DebugDrawSystem&& system, ecs::Registry& registry)
+      : DebugDrawSystem(std::move(system)), _registry(registry) {}
 
-  bool HasAllRequiredComponents(entt::entity e) const {
+  bool HasAllRequiredComponents(ecs::Entity e) const {
     for (auto const* pool : this->requiredComponentTypes) {
       if (!pool->contains(e)) {
         // This entity is missing one of the required components
@@ -293,7 +294,7 @@ class DebugDrawSystemImpl final : public DebugDrawSystem {
     return true;
   }
 
-  int GetNumExcludedComponents(entt::entity e) const {
+  int GetNumExcludedComponents(ecs::Entity e) const {
     int count = 0;
     for (auto const* pool : this->excludedComponentTypes) {
       if (pool->contains(e)) {
@@ -303,55 +304,55 @@ class DebugDrawSystemImpl final : public DebugDrawSystem {
     return count;
   }
 
-  // This function is called by the entt::registry just AFTER one of this system's REQUIRED
+  // This function is called by the ecs::Registry just AFTER one of this system's REQUIRED
   // components was added to an entity.
-  void OnRequiredComponentConstruct(entt::registry& reg, entt::entity e) {
+  void OnRequiredComponentConstruct(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
     if (this->isEnabled && this->onEntityEnable) {
       if (HasAllRequiredComponents(e) && (GetNumExcludedComponents(e) == 0)) {
         // This entity meets all requirements, but it did not previously.
-        this->onEntityEnable(reg, e, true);
+        this->onEntityEnable(_registry, e, true);
       }
     }
   }
 
-  // This function is called by the entt::registry just BEFORE one of this system's REQUIRED
+  // This function is called by the ecs::Registry just BEFORE one of this system's REQUIRED
   // components is removed from an entity.
-  void OnRequiredComponentDestroy(entt::registry& reg, entt::entity e) {
+  void OnRequiredComponentDestroy(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
     if (this->isEnabled && this->onEntityEnable) {
       if (HasAllRequiredComponents(e) && (GetNumExcludedComponents(e) == 0)) {
         // This entity previously met all requirements, but now a required component is being
         // removed.
-        this->onEntityEnable(reg, e, false);
+        this->onEntityEnable(_registry, e, false);
       }
     }
   }
 
-  // This function is called by the entt::registry just AFTER one of this system's EXCLUDED
+  // This function is called by the ecs::Registry just AFTER one of this system's EXCLUDED
   // components was added to an entity.
-  void OnExcludedComponentConstruct(entt::registry& reg, entt::entity e) {
+  void OnExcludedComponentConstruct(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
     if (this->isEnabled && this->onEntityEnable) {
       if (HasAllRequiredComponents(e) && (GetNumExcludedComponents(e) == 1)) {
         // This entity previously met all requirements, but we just added the first excluded
         // component.
-        this->onEntityEnable(reg, e, false);
+        this->onEntityEnable(_registry, e, false);
       }
     }
   }
 
-  // This function is called by the entt::registry just BEFORE one of this system's EXCLUDED
+  // This function is called by the ecs::Registry just BEFORE one of this system's EXCLUDED
   // components is removed from an entity.
-  void OnExcludedComponentDestroy(entt::registry& reg, entt::entity e) {
+  void OnExcludedComponentDestroy(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
     if (isEnabled && this->onEntityEnable) {
       if (HasAllRequiredComponents(e) && (GetNumExcludedComponents(e) == 1)) {
         // This entity will meet all requirements, now that the last excluded component is being
         // removed.
-        this->onEntityEnable(reg, e, true);
+        this->onEntityEnable(_registry, e, true);
       }
     }
   }
 
-  using EcsPool = entt::sparse_set const*;
-  using EcsObserver = entt::sink<entt::sigh<void(entt::registry&, entt::entity)>>;
+  using EcsPool = ecs::SparseSet const*;
+  using EcsObserver = entt::sink<entt::sigh<void(ecs::Registry::Base&, ecs::Entity)>>;
 
   // Required:
   std::vector<EcsPool> requiredComponentTypes;
@@ -364,6 +365,9 @@ class DebugDrawSystemImpl final : public DebugDrawSystem {
   std::vector<EcsObserver> observeExcludedOnDestroy;
 
   bool isEnabled = false;
+
+ private:
+  ecs::Registry& _registry;
 };
 
 /**************************************************************************************************
@@ -373,7 +377,7 @@ class DebugDrawImpl final : public DebugDrawInternal {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(DebugDrawImpl);
 
  public:
-  DebugDrawImpl(entt::registry& registry, TaskScheduler& scheduler)
+  DebugDrawImpl(ecs::Registry& registry, TaskScheduler& scheduler)
       : _myThreadId(std::this_thread::get_id()), _registry(registry), _scheduler(scheduler) {}
 
   ~DebugDrawImpl() override {
@@ -401,7 +405,7 @@ class DebugDrawImpl final : public DebugDrawInternal {
   void SetThreadAffinity() override {
     _myThreadId = std::this_thread::get_id();
   }
-  entt::registry& GetRegistry() override {
+  ecs::Registry& GetRegistry() override {
     return _registry;
   }
   void RegisterSystemImpl(
@@ -426,7 +430,7 @@ class DebugDrawImpl final : public DebugDrawInternal {
   void OnSystemEnable(DebugDrawSystemImpl* system, bool enable);
 
   std::thread::id _myThreadId;
-  entt::registry& _registry;
+  ecs::Registry& _registry;
   TaskScheduler& _scheduler;
   bool _isEnabled = false;
   bool _hasFinalizedSystems = false;
@@ -518,8 +522,9 @@ void DebugDrawImpl::OnSystemEnable(DebugDrawSystemImpl* system, bool enable) {
 
     // Then notify it about entities that it cares about
     if (system->onEntityEnable) {
-      entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
-      for (entt::entity e : view) {
+      entt::basic_runtime_view<ecs::Entity> view{
+          system->requiredComponentTypes, system->excludedComponentTypes};
+      for (ecs::Entity e : view) {
         system->onEntityEnable(_registry, e, true);
       }
     }
@@ -553,8 +558,9 @@ void DebugDrawImpl::OnSystemEnable(DebugDrawSystemImpl* system, bool enable) {
       sink.disconnect<&DebugDrawSystemImpl::OnExcludedComponentDestroy>(system);
     }
     if (system->onEntityEnable) {
-      entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
-      for (entt::entity e : view) {
+      entt::basic_runtime_view<ecs::Entity> view{
+          system->requiredComponentTypes, system->excludedComponentTypes};
+      for (ecs::Entity e : view) {
         system->onEntityEnable(_registry, e, false);
       }
     }
@@ -638,8 +644,9 @@ DebugDrawData DebugDrawImpl::GatherData() {
     if (system->onDrawEntityWorldSpace) {
       // Iterate over the entities with the required components and call the system.
       // Data is in world-space and may simply pass through to the caller's Collector.
-      entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
-      for (entt::entity e : view) {
+      entt::basic_runtime_view<ecs::Entity> view{
+          system->requiredComponentTypes, system->excludedComponentTypes};
+      for (ecs::Entity e : view) {
         system->onDrawEntityWorldSpace(_registry, e, _collector);
       }
     }
@@ -648,8 +655,9 @@ DebugDrawData DebugDrawImpl::GatherData() {
       // Iterate over the entities with the required components and call the system. This time,
       // transform all the data using the entity's CRootTransform component. Note that
       // CRootTransform is always a member of requiredComponentTypes in this case.
-      entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
-      for (entt::entity e : view) {
+      entt::basic_runtime_view<ecs::Entity> view{
+          system->requiredComponentTypes, system->excludedComponentTypes};
+      for (ecs::Entity e : view) {
         auto const& root = ecs::Get<CRootTransform>(_registry, e);
         _collector.SetTransform(root.GetWorldFromLocal());
         system->onDrawEntityLocalSpace(_registry, e, _collector);
@@ -684,7 +692,7 @@ void DebugDrawImpl::EnableActor(ActorHandle actor, bool enable, Error& error) {
 // If a component is not already required by the system, then add it and hook up the
 // necessary callbacks.
 template <class ComponentT>
-void EnsureSystemRequiresComponent(entt::registry& reg, DebugDrawSystemImpl* systemImpl) {
+void EnsureSystemRequiresComponent(ecs::Registry& reg, DebugDrawSystemImpl* systemImpl) {
   auto const* typeToAdd = &reg.storage<ComponentT>();
   auto typeIt = std::find(
       systemImpl->requiredComponentTypes.begin(),
@@ -712,7 +720,7 @@ void DebugDrawImpl::RegisterSystemImpl(
     return;
   }
 
-  auto systemImpl = std::make_unique<DebugDrawSystemImpl>(std::move(system));
+  auto systemImpl = std::make_unique<DebugDrawSystemImpl>(std::move(system), _registry);
 
   // Reserve memory
   int reserveSize = isize(requiredTypes) + (systemImpl->onDrawEntityLocalSpace ? 2 : 1);
@@ -753,7 +761,7 @@ void DebugDrawImpl::RegisterSystemImpl(
 
 // Static Method
 std::unique_ptr<DebugDrawInternal> DebugDrawInternal::Create(
-    entt::registry& registry,
+    ecs::Registry& registry,
     TaskScheduler& scheduler) {
   return std::make_unique<DebugDrawImpl>(registry, scheduler);
 }

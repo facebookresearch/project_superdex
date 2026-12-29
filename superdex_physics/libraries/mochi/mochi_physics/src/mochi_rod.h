@@ -238,8 +238,8 @@ struct CRodExportParams : NoCopy {
 
 // Initialize a rod actor in the ECS registry from its actor params and shape.
 void InitRodActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodActorParams const& params,
     std::shared_ptr<PolylineShape const> shapePtr,
     Error& error);
@@ -464,7 +464,7 @@ void EntityPostLastStage(
     CReferenceElementFrameAxes const& referenceAxes,
     CRodPlasticState* plasticState);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 // Compute deformed visual surface node positions (and optionally normals) for a rod actor.
 // Uses the rod-specific affine embedding rather than the linear MeshEmbedding used by soft/shell.
@@ -530,12 +530,12 @@ void UpdateSurfaceContactBounds(
     CBoundingVolume& outBounds);
 
 // Get the mass of a rod actor.
-[[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] real GetActorMass(ecs::Registry const& reg, ecs::Entity actor);
 
 // Get the current pose of a rod actor (see Actor::GetRodPose).
 void GetPose(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     Span<real> outDisplacements,
     Span<real> outElementFrameAxes,
     Error& error);
@@ -544,8 +544,8 @@ void GetPose(
 // warns on shape-tolerance violations, copies frame axes unchanged, and zeroes twist DoFs.
 // Does not invalidate step history or wake the actor.
 void SetPose(
-    entt::registry& reg,
-    entt::entity actor,
+    ecs::Registry& reg,
+    ecs::Entity actor,
     Span<real const> displacements,
     Span<real const> elementFrameAxes,
     Error& error);

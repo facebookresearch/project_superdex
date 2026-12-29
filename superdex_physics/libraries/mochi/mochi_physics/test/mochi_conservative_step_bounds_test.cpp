@@ -200,7 +200,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     ecs::InvokeForEachGlobal(&articulated::compound::UpdateVSym, reg);
 
     auto const articulatedView = reg.view<CArticulatedLinkVels const, CGroupMembers const>();
-    for (entt::entity const articulated : articulatedView) {
+    for (ecs::Entity const articulated : articulatedView) {
       auto const& linkVelocities = articulatedView.get<CArticulatedLinkVels const>(articulated);
       auto const& links = articulatedView.get<CGroupMembers const>(articulated).actors;
       ASSERT_EQ(linkVelocities.size(), links.size());
@@ -221,7 +221,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     }
   }
 
-  void ExpectBoundsContainPostStepUnitCube(entt::entity actor) {
+  void ExpectBoundsContainPostStepUnitCube(ecs::Entity actor) {
     auto const& reg = GetRegistry();
     Aabb const bounds = reg.get<CConservativeStepBounds const>(actor).worldAabb;
     TransformRT const& worldFromLocal = reg.get<CRootTransform const>(actor).GetWorldFromLocal();
@@ -231,7 +231,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     }
   }
 
-  void ExpectBoundsContainPostStepSkin(entt::entity actor) {
+  void ExpectBoundsContainPostStepSkin(ecs::Entity actor) {
     auto const& reg = GetRegistry();
     Aabb const bounds = reg.get<CConservativeStepBounds const>(actor).worldAabb;
     auto const& rest = reg.get<CArticulatedSkinningData const>(actor).restCoords;
@@ -255,7 +255,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, RigidMaxGeometrySpeedMatchesLinearSpe
   params.colliderType = ColliderType::None;
   params.hasGravity = false;
   Actor* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   actor->SetVelocity({2_r, -3_r, 6_r}, {}, test::ExpectOK{});
   PrepareVelocityGradientsForBounds();
@@ -332,7 +332,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, ShellMaxGeometrySpeedUsesDeformableDi
   params.hasGravity = false;
   params.colliderType = ColliderType::None;
   Actor* actor = _scene->CreateShellActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
   velocity[3] = 3_r;
@@ -350,7 +350,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, RigidMaxGeometrySpeedRotationAndRecom
   params.colliderType = ColliderType::None;
   params.hasGravity = false;
   Actor* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   actor->SetVelocity({}, {0_r, 0_r, 2_r}, test::ExpectOK{});
   PrepareVelocityGradientsForBounds();
@@ -372,7 +372,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, SoftMaxGeometrySpeedUsesResolvedNodal
   params.hasGravity = false;
   params.hasStress = false;
   Actor* actor = _scene->CreateSoftActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
   for (int i = 0; i < isize(velocity); i += kSpaceDim3) {
@@ -459,7 +459,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBounds
   params.links[0].centerOfMass = Real3{2_r, -1.5_r, 3_r};
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   auto const& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto const& skinning = reg.get<CArticulatedSkinningData const>(entity);
   TransformRT const& preTransform = skinning.skinningTransform.GetBonePreTransform(0);
 
@@ -499,7 +499,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedGrowsBoneRe
   Actor* parent =
       _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(std::nullopt), test::ExpectOK{});
   ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
-  entt::entity const nested =
+  ecs::Entity const nested =
       GetEntity(_scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]));
   DynamicArray<real> velocity(parent->GetNumDofs(), 0_r);
   velocity[5] = kAngularSpeed;
@@ -543,7 +543,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftStateVelocityIsNotRecompute
   Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
   Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
-  entt::entity const nestedEntity = GetEntity(nested);
+  ecs::Entity const nestedEntity = GetEntity(nested);
   auto& reg = GetRegistry();
   ASSERT_TRUE(reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(nestedEntity));
 
@@ -633,7 +633,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, BlendedBoundsContainCombinedMotion) {
     softVelocity[kSpaceDim3 * node + 2] = 0_r;
   }
 
-  entt::entity const parentEntity = GetEntity(parent);
+  ecs::Entity const parentEntity = GetEntity(parent);
   GetRegistry().get<CConservativeStepBounds>(parentEntity).needsNextStepRelaxation = false;
   _scene->Step(kTimeStep);
 
@@ -646,7 +646,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, RigidLinearVelocity) {
   params.colliderType = ColliderType::None;
   params.hasGravity = false;
   Actor* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   actor->SetVelocity({12_r, 16_r, 0_r}, {}, test::ExpectOK{});
   GetRegistry().get<CConservativeStepBounds>(actorEntity).needsNextStepRelaxation = false;
@@ -668,14 +668,14 @@ TEST_F(ConservativeStepBoundsVelocityTest, RigidAngularVelocity) {
   // Offset center-of-mass rotation exercises the AABB-center velocity contribution.
   params.centerOfMass = Real3{3_r, 0.5_r, 0.5_r};
   Actor* offsetActor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const offsetActorEntity = GetEntity(offsetActor);
+  ecs::Entity const offsetActorEntity = GetEntity(offsetActor);
   offsetActor->SetVelocity({}, {0_r, 0_r, 10_r}, test::ExpectOK{});
   GetRegistry().get<CConservativeStepBounds>(offsetActorEntity).needsNextStepRelaxation = false;
 
   // Centered rotation at this speed makes containment depend on the velocity-radius contribution.
   params.centerOfMass = Real3{0.5_r, 0.5_r, 0.5_r};
   Actor* centeredActor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  entt::entity const centeredActorEntity = GetEntity(centeredActor);
+  ecs::Entity const centeredActorEntity = GetEntity(centeredActor);
   centeredActor->SetVelocity({}, {0_r, 0_r, 20_r}, test::ExpectOK{});
   GetRegistry().get<CConservativeStepBounds>(centeredActorEntity).needsNextStepRelaxation = false;
 
@@ -691,7 +691,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinLargeRotation) {
   params.links[0].hasGravity = false;
   params.jointVelocities = DynamicArray<real>{0_r, 0_r, 0_r, 0_r, 0_r, kAngularSpeed};
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
-  entt::entity const actorEntity = GetEntity(actor);
+  ecs::Entity const actorEntity = GetEntity(actor);
 
   _scene->Step(kBoundsTimeStep);
   ASSERT_FALSE(

@@ -260,7 +260,7 @@ void blended::SetupCollidingJacobians(
         DMap<DQuad, DMapSkinning> const dmap(&dquad, &skinningMap);
         dmap.GetJac(jacData.query->sampleIndices, jacs, jacData.JacScratch());
       } else {
-        entt::entity const soft = composition.soft[softId];
+        ecs::Entity const soft = composition.soft[softId];
         DMapBlending const dblend(blendingData[softId]);
         int const softDofOffset = reg.get<CDofOffset const>(soft).dofsOffset;
         if (auto const* romJacobian = reg.try_get<rom::CRomJacobian const>(soft)) {

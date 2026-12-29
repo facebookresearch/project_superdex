@@ -312,11 +312,11 @@ TEST_F(MochiContactFilter, ActorVsActor) {
   // C-A. F has a NaN lower bound, H a NaN upper bound and G infinite bounds; G comes first, so the
   // axis choice starts from a non-finite center.
   auto& reg = GetRegistry();
-  auto entities = [&](auto... actors) { return std::multiset<entt::entity>{GetEntity(actors)...}; };
+  auto entities = [&](auto... actors) { return std::multiset<ecs::Entity>{GetEntity(actors)...}; };
   auto syncColliders = [&](ActorHandle actor) {
     auto const& colliders =
         reg.get<CConservativePotentialColliders</*kIsSync*/ true> const>(GetEntity(actor));
-    return std::multiset<entt::entity>(colliders.begin(), colliders.end());
+    return std::multiset<ecs::Entity>(colliders.begin(), colliders.end());
   };
   real const nan = std::numeric_limits<real>::quiet_NaN();
   for (bool const swapXZ : {false, true}) {

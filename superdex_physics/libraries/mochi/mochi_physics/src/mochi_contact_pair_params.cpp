@@ -23,30 +23,29 @@
 namespace mochi {
 
 CContactPairParamsOverrideTable::EntityPair CContactPairParamsOverrideTable::CanonicalPair(
-    entt::entity a,
-    entt::entity b) {
+    ecs::Entity a,
+    ecs::Entity b) {
   return entt::to_integral(a) <= entt::to_integral(b) ? EntityPair{a, b} : EntityPair{b, a};
 }
 
-ContactPairParamsOverride const* CContactPairParamsOverrideTable::Find(
-    entt::entity a,
-    entt::entity b) const {
+ContactPairParamsOverride const* CContactPairParamsOverrideTable::Find(ecs::Entity a, ecs::Entity b)
+    const {
   auto const it = _records.find(CanonicalPair(a, b));
   return it == _records.end() ? nullptr : &it->second;
 }
 
 void CContactPairParamsOverrideTable::Set(
-    entt::entity a,
-    entt::entity b,
+    ecs::Entity a,
+    ecs::Entity b,
     ContactPairParamsOverride const& paramsOverride) {
   _records.insert_or_assign(CanonicalPair(a, b), paramsOverride);
 }
 
-void CContactPairParamsOverrideTable::Clear(entt::entity a, entt::entity b) {
+void CContactPairParamsOverrideTable::Clear(ecs::Entity a, ecs::Entity b) {
   _records.erase(CanonicalPair(a, b));
 }
 
-void CContactPairParamsOverrideTable::RemoveEntity(entt::entity entity) {
+void CContactPairParamsOverrideTable::RemoveEntity(ecs::Entity entity) {
   std::erase_if(_records, [entity](auto const& record) {
     return record.first.first == entity || record.first.second == entity;
   });

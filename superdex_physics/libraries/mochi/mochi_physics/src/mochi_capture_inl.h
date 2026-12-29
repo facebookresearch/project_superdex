@@ -23,12 +23,12 @@ namespace details {
 
 // Callbacks run in registration order. An error stops the remaining callbacks.
 void RegisterPostRestoreCallback(
-    entt::registry& reg,
-    std::function<void(entt::registry&, Error&)> fn);
+    ecs::Registry& reg,
+    std::function<void(ecs::Registry&, Error&)> fn);
 
 // Implementation of the typed ReadCtxComponent. Do not call directly.
 void ReadCtxComponent(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     Span<uint8_t const> data,
     SReflect::TypeId typeId,
     void* outComponent,
@@ -38,7 +38,7 @@ void ReadCtxComponent(
 
 template <typename T>
 inline void ReadCtxComponent(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     Span<uint8_t const> data,
     T& outComponent,
     Error& error) {
@@ -46,9 +46,9 @@ inline void ReadCtxComponent(
 }
 
 template <typename... Policies, typename SystemT, bool>
-inline void RegisterPostRestoreSystem(SystemT system, entt::registry& reg) {
+inline void RegisterPostRestoreSystem(SystemT system, ecs::Registry& reg) {
   mochi::capture::details::RegisterPostRestoreCallback(
-      reg, [system = std::move(system)](entt::registry& reg, Error& error) {
+      reg, [system = std::move(system)](ecs::Registry& reg, Error& error) {
         MOCHI_ERROR_RETURN(error);
         ecs::InvokeForEachGlobal<Policies...>(system, reg);
       });

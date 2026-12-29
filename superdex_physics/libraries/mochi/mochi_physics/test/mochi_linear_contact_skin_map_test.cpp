@@ -116,12 +116,12 @@ TEST(CLinearContactSkinElementMap, AppliesDofOffsetOnlyWhenBuildingScalarAndBsr3
   EXPECT_SPAN_EQ(MakeConstSpan(std::array{0, 1, 2}), map.PhysicsNodeIndices(0));
 
   ecs::Registry reg;
-  entt::entity const actor = reg.create();
+  ecs::Entity const actor = reg.create();
   reg.emplace<CLinearContactSkinElementMap>(actor, std::move(map));
   auto& dofOffset = reg.emplace<CDofOffset>(actor);
   dofOffset.dofsOffset = 9;
   auto& collisions = reg.emplace<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(actor, 1);
-  entt::entity const collider = entt::null;
+  ecs::Entity const collider = entt::null;
   collisions.SetUp(MakeSingletonConstSpan(collider));
 
   auto const expectGraphs = [&] {
@@ -170,7 +170,7 @@ TEST(CLinearContactSkinElementMap, AppliesDofOffsetOnlyWhenBuildingScalarAndBsr3
 TEST(CLinearContactSkinElementMap, CouplesEachSyncContactWithItsColliderDofs) {
   LinearMapFixture fixture;
   ecs::Registry reg;
-  entt::entity const actor = reg.create();
+  ecs::Entity const actor = reg.create();
   reg.emplace<CLinearContactSkinElementMap>(actor, fixture.Build(ActorBoundaryElementType::P1Q1));
   reg.emplace<CDofOffset>(actor);
   std::array const colliders = {reg.create(), reg.create(), reg.create()};

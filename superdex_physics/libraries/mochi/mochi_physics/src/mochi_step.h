@@ -29,15 +29,15 @@ namespace mochi {
 
 // Recompute the maximum world-space geometry speed for every dynamic geometry owner. Current rigid
 // velocities must have clean vsym; PreStepEcs prepares it before calling this function.
-void UpdateMaxGeometrySpeeds(entt::registry& reg);
+void UpdateMaxGeometrySpeeds(ecs::Registry& reg);
 
 // Updates the dynamic actor's conservative step bounds for the current time step from its maximum
 // geometry speed.
-void UpdateConservativeStepBounds(entt::registry& reg, entt::entity e);
+void UpdateConservativeStepBounds(ecs::Registry& reg, ecs::Entity e);
 
 // Sets the dynamic actor's conservative step bounds to those of an actor at rest: its current
 // bounds, padded only for contact. Sleeping actors keep them, independently of the time step.
-void ParkConservativeStepBounds(entt::registry& reg, entt::entity e);
+void ParkConservativeStepBounds(ecs::Registry& reg, ecs::Entity e);
 
 /**
  * @brief Runs the scene-wide pre-step pipeline to prepare all scene entities for the next
@@ -49,16 +49,16 @@ void ParkConservativeStepBounds(entt::registry& reg, entt::entity e);
  *
  * @see CSceneTime
  */
-void PreStepEcs(entt::registry& reg);
+void PreStepEcs(ecs::Registry& reg);
 
-void StepEcs(entt::registry& reg);
-void PostStepEcs(entt::registry& reg);
+void StepEcs(ecs::Registry& reg);
+void PostStepEcs(ecs::Registry& reg);
 
-void PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& descendants);
+void PreStepIslandAsync(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 // Save the contact queries of an island's actors after the final stage solve, before step-end
 // finalization (last assembly stage).
-void UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants const& descendants);
+void UpdateIslandContactQueries(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 /**
  * @brief Recompute scene queries, optionally including contact-derived queries.
@@ -72,11 +72,11 @@ void UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants const& d
  * @param includeAssemblyQueries If false, queries that require contact detection or force assembly
  * (see QueryRequiresAssembly) are left unchanged.
  */
-void UpdateAllActorQueries(entt::registry& reg, bool includeAssemblyQueries);
+void UpdateAllActorQueries(ecs::Registry& reg, bool includeAssemblyQueries);
 
 namespace step {
 // Call once on startup, after all other modules' InitializeOnce.
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace step
 
 } // namespace mochi

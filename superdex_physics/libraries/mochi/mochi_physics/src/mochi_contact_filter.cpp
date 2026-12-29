@@ -41,8 +41,8 @@ void CContactFilterTable::EnableLayerContact(
 }
 
 void CContactFilterTable::EnableEntityContact(
-    entt::entity collidingEntity,
-    entt::entity colliderEntity,
+    ecs::Entity collidingEntity,
+    ecs::Entity colliderEntity,
     bool enable) {
   MOCHI_ASSERT(collidingEntity != entt::null);
   MOCHI_ASSERT(colliderEntity != entt::null);
@@ -54,7 +54,7 @@ void CContactFilterTable::EnableEntityContact(
   }
 }
 
-void CContactFilterTable::RemoveEntity(entt::entity e) {
+void CContactFilterTable::RemoveEntity(ecs::Entity e) {
   for (auto it = entitiesWithNoContact.begin(); it != entitiesWithNoContact.end();) {
     if (it->first == e || it->second == e) {
       it = entitiesWithNoContact.erase(it);
@@ -92,7 +92,7 @@ ContactLayerId mochi::GetOrAddContactLayerId(
 }
 
 CContactLayer&
-mochi::EmplaceContactLayer(entt::registry& reg, entt::entity e, std::string_view layerName) {
+mochi::EmplaceContactLayer(ecs::Registry& reg, ecs::Entity e, std::string_view layerName) {
   auto& table = reg.ctx<CContactFilterTable>();
   auto& layer = reg.emplace_or_replace<CContactLayer>(e);
   layer.id = GetOrAddContactLayerId(table, layerName);
@@ -101,7 +101,7 @@ mochi::EmplaceContactLayer(entt::registry& reg, entt::entity e, std::string_view
 }
 
 namespace mochi::contact_filter {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CContactFilterTable>(reg);
   ecs::RegisterComponent<CContactLayer>(reg);
 }

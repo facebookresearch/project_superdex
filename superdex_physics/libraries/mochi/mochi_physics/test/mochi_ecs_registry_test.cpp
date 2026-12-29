@@ -128,7 +128,7 @@ TEST(EcsRegistry, NoComponents) {
 
 template <class T>
 void ExpectComponentInfo(
-    entt::registry& reg,
+    ecs::Registry& reg,
     ecs::ComponentTypeInfo const& info,
     char const* expectedName,
     bool isTag) {
@@ -203,8 +203,8 @@ TEST(EcsRegistry, FindPool) {
   ecs::RegisterComponent<CCompA>(regBA);
   ecs::FinalizeComponentRegistration(regBA);
 
-  for (entt::registry* reg : {&regAB, &regBA}) {
-    entt::entity const e = reg->create();
+  for (ecs::Registry* reg : {&regAB, &regBA}) {
+    ecs::Entity const e = reg->create();
     reg->emplace<CCompA>(e, 11);
     EXPECT_EQ(&reg->storage<CCompA>(), &ecs::FindPool<CCompA>(*reg));
     EXPECT_EQ(&reg->storage<CCompA>(), &ecs::GetOrAddPool<CCompA>(*reg));
@@ -236,7 +236,7 @@ TEST(EcsRegistry, FindPool) {
   // GetOrAddPool creates it.
   auto& pool = ecs::GetOrAddPool<CCompA>(unregistered);
   ASSERT_EQ(&pool, unregistered.GetTable<CCompA>().GetStorage());
-  entt::entity const e = unregistered.create();
+  ecs::Entity const e = unregistered.create();
   pool.emplace(e);
 
   // A view doesn't see pools that are added after it. The view that a system iterates over does,
@@ -255,7 +255,7 @@ TEST(EcsRegistry, FindPool) {
 TEST(EcsRegistry, LookupsMatchEntt) {
   ecs::Registry reg;
   constexpr auto kPageSize = ecs::ComponentTable::kPageSize;
-  DynamicArray<entt::entity> all(4 * kPageSize);
+  DynamicArray<ecs::Entity> all(4 * kPageSize);
   reg.create(all.begin(), all.end());
   // Only the second and the third share a page of the tables.
   std::array entities{
@@ -267,10 +267,10 @@ TEST(EcsRegistry, LookupsMatchEntt) {
 
   auto const expectMatch = [&](DynamicArray<int> const& values, int numPages) {
     auto const& pool = reg.storage<CCompA>();
-    entt::basic_storage<entt::entity, CCompA> const& components = pool;
-    entt::sparse_set const& tags = reg.storage<TagA>();
+    entt::basic_storage<ecs::Entity, CCompA> const& components = pool;
+    ecs::SparseSet const& tags = reg.storage<TagA>();
     DynamicArray<int> found;
-    for (entt::entity const e : entities) {
+    for (ecs::Entity const e : entities) {
       ASSERT_EQ(components.contains(e), ecs::Has<CCompA>(reg, e));
       EXPECT_EQ(tags.contains(e), ecs::Has<TagA>(reg, e));
       if (components.contains(e)) {
@@ -300,12 +300,12 @@ TEST(EcsRegistry, LookupsMatchEntt) {
   expectMatch({2, 1, 1, 5}, 3);
 
   // The new entity reuses the index of the destroyed one.
-  entt::entity const destroyed = entities[1];
+  ecs::Entity const destroyed = entities[1];
   reg.destroy(destroyed);
   entities[1] = reg.create();
   EXPECT_EQ(entt::to_entity(destroyed), entt::to_entity(entities[1]));
   expectMatch({1, 1, 5}, 3);
-  entt::sparse_set& untypedStorage = reg.storage<CCompA>();
+  ecs::SparseSet& untypedStorage = reg.storage<CCompA>();
   untypedStorage.emplace(entities[1]);
   expectMatch({0, 1, 1, 5}, 3);
   reg.erase<CCompA>(entities[2]); // The last component, which takes its place, is in the same page
@@ -317,7 +317,7 @@ TEST(EcsRegistry, LookupsMatchEntt) {
   EXPECT_EQ(1, reg.GetTable<TagA>().GetPageListCapacity());
 
   // Verbose builds detect a component that was added without updating the table.
-  entt::basic_storage<entt::entity, CCompA>& enttStorage = reg.storage<CCompA>();
+  entt::basic_storage<ecs::Entity, CCompA>& enttStorage = reg.storage<CCompA>();
   enttStorage.emplace(entities[0]);
   int numFailures = 0;
   auto const prevAssertFn = GetAssertionFailureCallback();
@@ -332,7 +332,7 @@ TEST(EcsRegistry, LookupsMatchEntt) {
 
 TEST(EcsRegistry, TablesDontGrowAsEntitiesAreReplaced) {
   ecs::Registry reg;
-  entt::entity e = reg.create();
+  ecs::Entity e = reg.create();
   reg.emplace<CCompA>(e);
   auto const& table = reg.GetTable<CCompA>();
   int const capacity = table.GetPageListCapacity();
@@ -353,7 +353,7 @@ TEST(EcsRegistry, HasAllAndHasAny) {
   ecs::RegisterComponent<TagA>(reg);
 
   // The entity has CCompA and the tag TagA, not CCompB, and CCompC has no pool.
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<CCompA>(e);
   reg.emplace<TagA>(e);
 
@@ -385,7 +385,7 @@ TEST(EcsRegistry, EnumerateComponentTypesForEntity) {
   auto onEach = [&](ecs::ComponentTypeInfo const& typeInfo) { types.push_back(&typeInfo); };
 
   // Helper to collect component types on an entity (already in sorted order)
-  auto collectTypesForEntity = [&](entt::entity e) {
+  auto collectTypesForEntity = [&](ecs::Entity e) {
     types.clear();
     ecs::EnumerateComponentTypesForEntity(reg, e, onEach);
   };
@@ -399,8 +399,8 @@ TEST(EcsRegistry, EnumerateComponentTypesForEntity) {
   ecs::FinalizeComponentRegistration(reg);
 
   // Create two entities
-  entt::entity a = reg.create();
-  entt::entity b = reg.create();
+  ecs::Entity a = reg.create();
+  ecs::Entity b = reg.create();
 
   // No components yet
   collectTypesForEntity(a);
@@ -525,7 +525,7 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
       ecs::InitializeComponentRegistryOnce(reg);
       ecs::RegisterComponent<CCompA>(reg);
       ecs::FinalizeComponentRegistration(reg);
-      DynamicArray<entt::entity> const entities{reg.create(), reg.create()};
+      DynamicArray<ecs::Entity> const entities{reg.create(), reg.create()};
       if (entitiesHaveA) {
         reg.insert<CCompA>(entities.begin(), entities.end());
         reg.emplace<CCompC>(reg.create());
@@ -578,7 +578,7 @@ TEST(EcsRegistry, TryGet) {
   ASSERT_EQ(5, componentTypes.size());
 
   // Create entiteis
-  entt::entity entitiesBuffer[] = {reg.create(), reg.create(), reg.create(), reg.create()};
+  ecs::Entity entitiesBuffer[] = {reg.create(), reg.create(), reg.create(), reg.create()};
   auto entities = MakeSpan(entitiesBuffer);
 
   // No entities have components yet
@@ -612,7 +612,7 @@ TEST(EcsRegistry, TryGet) {
   {
     auto const& compType = componentTypes[0];
     ExpectComponentInfo<CCompA>(reg, compType, "ecs_registry_test::CCompA", false);
-    entt::entity const expectedEntities[] = {entities[0]};
+    ecs::Entity const expectedEntities[] = {entities[0]};
     EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedEntities), compType.GetEntities(reg)));
     EXPECT_EQ(11, static_cast<CCompA const*>(compType.TryGet(reg, entities[0]))->value);
   }
@@ -621,7 +621,7 @@ TEST(EcsRegistry, TryGet) {
   {
     auto const& compType = componentTypes[1];
     ExpectComponentInfo<CCompB>(reg, compType, "ecs_registry_test::CCompB", false);
-    entt::entity const expectedEntities[] = {entities[0], entities[1]};
+    ecs::Entity const expectedEntities[] = {entities[0], entities[1]};
     EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedEntities), compType.GetEntities(reg)));
     EXPECT_EQ(22, static_cast<CCompB const*>(compType.TryGet(reg, entities[0]))->value);
     EXPECT_EQ(33, static_cast<CCompB const*>(compType.TryGet(reg, entities[1]))->value);
@@ -631,7 +631,7 @@ TEST(EcsRegistry, TryGet) {
   {
     auto const& compType = componentTypes[2];
     ExpectComponentInfo<CCompC>(reg, compType, "ecs_registry_test::CCompC", false);
-    entt::entity const expectedEntities[] = {entities[0], entities[1], entities[2]};
+    ecs::Entity const expectedEntities[] = {entities[0], entities[1], entities[2]};
     EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedEntities), compType.GetEntities(reg)));
     EXPECT_STREQ(
         "44", static_cast<CCompC const*>(compType.TryGet(reg, entities[0]))->value.c_str());
@@ -645,7 +645,7 @@ TEST(EcsRegistry, TryGet) {
   {
     auto const& compType = componentTypes[3];
     ExpectComponentInfo<CCompD>(reg, compType, "ecs_registry_test::CCompD", false);
-    entt::entity const expectedEntities[] = {entities[0], entities[1], entities[2], entities[3]};
+    ecs::Entity const expectedEntities[] = {entities[0], entities[1], entities[2], entities[3]};
     EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedEntities), compType.GetEntities(reg)));
     EXPECT_EQ(7.0, static_cast<CCompD const*>(compType.TryGet(reg, entities[0]))->value);
     EXPECT_EQ(7.1, static_cast<CCompD const*>(compType.TryGet(reg, entities[1]))->value);
@@ -657,7 +657,7 @@ TEST(EcsRegistry, TryGet) {
   {
     auto const& compType = componentTypes[4];
     ExpectComponentInfo<TagA>(reg, compType, "ecs_registry_test::TagA", true);
-    entt::entity const expectedEntities[] = {entities[0], entities[2]};
+    ecs::Entity const expectedEntities[] = {entities[0], entities[2]};
     EXPECT_TRUE(test::EqualSpanUnordered(MakeSpan(expectedEntities), compType.GetEntities(reg)));
     EXPECT_EQ((void const*)nullptr, compType.TryGet(reg, entities[0]));
     EXPECT_EQ((void const*)nullptr, compType.TryGet(reg, entities[2]));
@@ -679,7 +679,7 @@ TEST(EcsRegistry, TryGetPageTable) {
   // Create many entities with the same component type. Each with a unique value.
   int constexpr kPageSize = ENTT_PACKED_PAGE;
   int constexpr kNumEntities = kPageSize * 5 / 2; // More than 2 pages
-  DynamicArray<entt::entity> entities(kNumEntities);
+  DynamicArray<ecs::Entity> entities(kNumEntities);
   for (int i = 0; i < kNumEntities; ++i) {
     entities[i] = reg.create();
     auto& comp = reg.emplace<CCompA>(entities[i]);
@@ -700,7 +700,7 @@ TEST(EcsRegistry, TryGetPageTable) {
 
 TEST(EcsRegistry, TryCtx) {
   ecs::Registry reg;
-  entt::registry const& creg = reg;
+  ecs::Registry const& creg = reg;
 
   // Components
   ecs::InitializeComponentRegistryOnce(reg);
@@ -740,7 +740,7 @@ TEST(EcsRegistry, TryCtx) {
 
 TEST(EcsRegistry, EnumerateGlobalCtxComponentTypes) {
   ecs::Registry reg;
-  entt::registry const& creg = reg;
+  ecs::Registry const& creg = reg;
 
   // Components
   ecs::InitializeComponentRegistryOnce(reg);

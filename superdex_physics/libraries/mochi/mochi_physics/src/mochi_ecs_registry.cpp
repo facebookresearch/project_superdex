@@ -111,10 +111,10 @@ ecs::ComponentTypeInfo::ComponentTypeInfo(
     std::string&& typeName,
     SReflect::TypeInfo const* reflectionInfo,
     entt::id_type const& enttHash,
-    std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
-    std::function<void*(entt::registry::base_type& storage, entt::entity)>&& getComponent,
-    std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
-    std::function<void*(entt::registry& reg)>&& tryCtx)
+    std::function<ecs::Registry::base_type&(ecs::Registry& reg)>&& getStorage,
+    std::function<void*(ecs::Registry::base_type& storage, ecs::Entity)>&& getComponent,
+    std::function<void*(ecs::Registry::base_type& storage)>&& compactAndGetRawStorage,
+    std::function<void*(ecs::Registry& reg)>&& tryCtx)
     : _typeName(typeName),
       _reflectionInfo(reflectionInfo),
       _enttHash(enttHash),
@@ -129,7 +129,7 @@ void ecs::InitializeComponentRegistryOnce(Registry& reg) {
   reg.set<CComponentMetadata>();
 }
 
-static CComponentMetadata& GetComponentMetadata(entt::registry& reg, bool finalOnly = true) {
+static CComponentMetadata& GetComponentMetadata(ecs::Registry& reg, bool finalOnly = true) {
   auto* metadata = reg.try_ctx<CComponentMetadata>();
   MOCHI_ASSERT(metadata != nullptr, "Please call InitializeComponentRegistryOnce first.");
   MOCHI_ASSERT(
@@ -138,21 +138,21 @@ static CComponentMetadata& GetComponentMetadata(entt::registry& reg, bool finalO
 }
 
 static CComponentMetadata const& GetComponentMetadata(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     bool finalOnly = true) {
   return GetComponentMetadata(
-      const_cast<entt::registry&>(reg), finalOnly); // Share non-const implementation
+      const_cast<ecs::Registry&>(reg), finalOnly); // Share non-const implementation
 }
 
 void ecs::detail::RegisterComponentImpl(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SReflect::TypeInfo const* reflectionInfo,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo,
-    std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
-    std::function<void*(entt::registry::base_type& storage, entt::entity e)>&& getComponent,
-    std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
-    std::function<void*(entt::registry& reg)>&& tryCtx) {
+    std::function<ecs::Registry::base_type&(ecs::Registry& reg)>&& getStorage,
+    std::function<void*(ecs::Registry::base_type& storage, ecs::Entity e)>&& getComponent,
+    std::function<void*(ecs::Registry::base_type& storage)>&& compactAndGetRawStorage,
+    std::function<void*(ecs::Registry& reg)>&& tryCtx) {
   MOCHI_ASSERT(!!getStorage, "All components must implement this function.");
   MOCHI_ASSERT(!!tryCtx, "All components must implement this function.");
   MOCHI_ASSERT(
@@ -160,7 +160,7 @@ void ecs::detail::RegisterComponentImpl(
       "Please add a default constructor to %s for maximum compatibility with generic reflection-based features.",
       reflectionInfo->_nameWithNamespace);
 
-  // We must call getStorage() now because the entt::registry will create the storage pool the first
+  // We must call getStorage() now because the ecs::Registry will create the storage pool the first
   // time the type is accessed. That initialization is not thread-safe, so we force it to happen
   // early.
   getStorage(reg);
@@ -193,7 +193,7 @@ void ecs::detail::RegisterComponentImpl(
           std::move(tryCtx)});
 }
 
-void ecs::FinalizeComponentRegistration(entt::registry& reg) {
+void ecs::FinalizeComponentRegistration(ecs::Registry& reg) {
   auto& metadata = GetComponentMetadata(reg, false /*finalOnly*/);
   MOCHI_ASSERT(!metadata.isFinal, "FinalizeComponentRegistration has already been called.");
   metadata.isFinal = true;
@@ -239,7 +239,7 @@ void ecs::FinalizeComponentRegistration(entt::registry& reg) {
     }
   }
 
-  // Count all types that the entt::registry knows about, and how many remain unregistered.
+  // Count all types that the ecs::Registry knows about, and how many remain unregistered.
   int numTypes = 0, numUnregistered = 0;
   for (auto const&& [id, storage] : reg.storage()) {
     ++numTypes;
@@ -258,14 +258,14 @@ void ecs::FinalizeComponentRegistration(entt::registry& reg) {
   // Warn about component types that should have been registered already.
   if (numUnregistered != 0) {
     MOCHI_LOG_WARNING(
-        "There are %d ECS components that have been used with the entt::registry but not "
+        "There are %d ECS components that have been used with the ecs::Registry but not "
         "explicitly registered via mochi::ecs::RegisterComponent. Unfortunately, we don't "
         "know what they are called. Please find them and register them.",
         numUnregistered);
   }
 }
 
-void ecs::DetectUnregisteredComponents(entt::registry const& reg) {
+void ecs::DetectUnregisteredComponents(ecs::Registry const& reg) {
   auto const& metadata = GetComponentMetadata(reg);
   if (!metadata.hasWarned) {
     int numTypes = 0;
@@ -276,7 +276,7 @@ void ecs::DetectUnregisteredComponents(entt::registry const& reg) {
     int numTypesAddedAfterFinalize = numTypes - metadata.numComponentTypesWhenFinalized;
     if (numTypesAddedAfterFinalize != 0 && !metadata.hasWarned.exchange(true)) {
       MOCHI_LOG_WARNING(
-          "%d unregistered ECS component types were used with the entt::registry for the first time after "
+          "%d unregistered ECS component types were used with the ecs::Registry for the first time after "
           "mochi::ecs::FinalizeComponentRegistration was called! Unfortunately this code cannot determine the "
           "class/struct name(s). If you just introduced a new component type, then please register it by adding "
           "a call to mochi::ecs::RegisterComponent in the appropriate file's InitializeOnce method. If you "
@@ -287,7 +287,7 @@ void ecs::DetectUnregisteredComponents(entt::registry const& reg) {
 }
 
 void ecs::detail::DetectUnregisteredComponentImpl(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo) {
   auto const* metadata = reg.try_ctx<CComponentMetadata>();
@@ -303,14 +303,14 @@ void ecs::detail::DetectUnregisteredComponentImpl(
   }
 }
 
-Span<ComponentTypeInfo const> ecs::GetAllComponentTypes(entt::registry const& reg) {
+Span<ComponentTypeInfo const> ecs::GetAllComponentTypes(ecs::Registry const& reg) {
   // CComponentMetadata is the first component in the list.
   auto const& metadata = GetComponentMetadata(reg);
   return MakeSpan(metadata.allComponents);
 }
 
 void ecs::EnumerateComponentsWithAttribute(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     SReflect::TypeId attributeId,
     std::function<void(ComponentTypeInfo const& info)> const& onEach) {
   MOCHI_ASSERT_VERBOSE(!!onEach, "Invalid callback");
@@ -324,8 +324,8 @@ void ecs::EnumerateComponentsWithAttribute(
 }
 
 void ecs::EnumerateComponentTypesForEntity(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     std::function<void(ComponentTypeInfo const& info)> const& onEach) {
   MOCHI_ASSERT_VERBOSE(!!onEach, "Invalid callback");
   auto const& metadata = GetComponentMetadata(reg);
@@ -337,7 +337,7 @@ void ecs::EnumerateComponentTypesForEntity(
 }
 
 void ecs::EnumerateGlobalCtxComponentTypes(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     std::function<void(ComponentTypeInfo const& info)> const& onEach) {
   MOCHI_ASSERT_VERBOSE(!!onEach, "Invalid callback");
   auto const& metadata = GetComponentMetadata(reg);
@@ -349,7 +349,7 @@ void ecs::EnumerateGlobalCtxComponentTypes(
 }
 
 ComponentTypeInfo const* ecs::TryGetComponentTypeInfo(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     SReflect::TypeId typeId) {
   auto const& metadata = GetComponentMetadata(reg);
   auto it = metadata.reflectionTypeToIndex.find(typeId);
@@ -358,7 +358,7 @@ ComponentTypeInfo const* ecs::TryGetComponentTypeInfo(
 }
 
 ComponentTypeInfo const* ecs::TryGetComponentTypeInfo(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     entt::id_type typeId) {
   auto const& metadata = GetComponentMetadata(reg);
   auto it = metadata.enttTypeToIndex.find(typeId);

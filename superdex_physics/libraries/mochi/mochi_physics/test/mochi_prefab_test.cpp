@@ -2114,7 +2114,7 @@ TEST(Prefab, RodActor_AddToScene_Scale) {
     // Material and contact parameters do not scale. The collider radius scales with the absolute
     // value of the uniform composed scale, like the geometry.
     auto const& reg = assert_cast<SceneImpl*>(scene)->GetRegistry();
-    entt::entity const entity = GetEntityUnchecked(actor->GetHandle());
+    ecs::Entity const entity = GetEntityUnchecked(actor->GetHandle());
     EXPECT_EQ(
         rod.material,
         static_cast<RodMaterialParams const&>(reg.get<CRodMaterialParams const>(entity)));
@@ -2204,7 +2204,7 @@ TEST(Prefab, RodActor_AddToScene_ConstraintsAndContactFilters) {
   };
   auto const positionEntity = constraintEntity(ConstraintType::DeformableNodePosition);
   auto const& positionInfo = reg.get<CConstraintInfo>(positionEntity);
-  EXPECT_EQ(positionInfo.actors, (std::vector<entt::entity>{GetEntityUnchecked(rodA)}));
+  EXPECT_EQ(positionInfo.actors, (std::vector<ecs::Entity>{GetEntityUnchecked(rodA)}));
   EXPECT_EQ(positionInfo.actorDofs, (std::vector<std::vector<int>>{{4, 5, 6}}));
   Real3 const target = TransformRT(params.rotation, params.translation)
                            .TransformPoint(params.scale * Real3{0.4_r, 0.5_r, 0.6_r});
@@ -2215,7 +2215,7 @@ TEST(Prefab, RodActor_AddToScene_ConstraintsAndContactFilters) {
   auto const& nodeToRigidInfo = reg.get<CConstraintInfo>(nodeToRigidEntity);
   EXPECT_EQ(
       nodeToRigidInfo.actors,
-      (std::vector<entt::entity>{GetEntityUnchecked(anchorHandle), GetEntityUnchecked(rodA)}));
+      (std::vector<ecs::Entity>{GetEntityUnchecked(anchorHandle), GetEntityUnchecked(rodA)}));
   EXPECT_EQ(
       nodeToRigidInfo.actorDofs, (std::vector<std::vector<int>>{{0, 1, 2, 3, 4, 5}, {8, 9, 10}}));
   auto const& rigidData =
@@ -2228,7 +2228,7 @@ TEST(Prefab, RodActor_AddToScene_ConstraintsAndContactFilters) {
   auto const& nodeToNodeInfo = reg.get<CConstraintInfo>(nodeToNodeEntity);
   EXPECT_EQ(
       nodeToNodeInfo.actors,
-      (std::vector<entt::entity>{GetEntityUnchecked(rodA), GetEntityUnchecked(rodB)}));
+      (std::vector<ecs::Entity>{GetEntityUnchecked(rodA), GetEntityUnchecked(rodB)}));
   EXPECT_EQ(nodeToNodeInfo.actorDofs, (std::vector<std::vector<int>>{{8, 9, 10}, {4, 5, 6}}));
   auto const& nodeData =
       reg.get<CConstraintData<ConstraintType::DeformableNodeToDeformableNode>>(nodeToNodeEntity);
@@ -2777,7 +2777,7 @@ TEST(Prefab, ShellActor_AddToScene_Scale) {
     // Material and contact parameters do not scale. The collider radius scales with the absolute
     // value of the uniform composed scale, like the geometry.
     auto const& reg = assert_cast<SceneImpl*>(scene)->GetRegistry();
-    entt::entity const entity = GetEntityUnchecked(actor->GetHandle());
+    ecs::Entity const entity = GetEntityUnchecked(actor->GetHandle());
     EXPECT_EQ(
         shell.material,
         static_cast<ShellMaterialParams const&>(reg.get<CShellMaterialParams const>(entity)));
@@ -2865,7 +2865,7 @@ TEST(Prefab, ShellActor_AddToScene_ConstraintsAndContactFilters) {
   };
   auto const positionEntity = constraintEntity(ConstraintType::DeformableNodePosition);
   auto const& positionInfo = reg.get<CConstraintInfo>(positionEntity);
-  EXPECT_EQ(positionInfo.actors, (std::vector<entt::entity>{GetEntityUnchecked(shellA)}));
+  EXPECT_EQ(positionInfo.actors, (std::vector<ecs::Entity>{GetEntityUnchecked(shellA)}));
   EXPECT_EQ(positionInfo.actorDofs, (std::vector<std::vector<int>>{{3, 4, 5}}));
   Real3 const target = TransformRT(params.rotation, params.translation)
                            .TransformPoint(params.scale * Real3{0.4_r, 0.5_r, 0.6_r});
@@ -2876,7 +2876,7 @@ TEST(Prefab, ShellActor_AddToScene_ConstraintsAndContactFilters) {
   auto const& nodeToRigidInfo = reg.get<CConstraintInfo>(nodeToRigidEntity);
   EXPECT_EQ(
       nodeToRigidInfo.actors,
-      (std::vector<entt::entity>{GetEntityUnchecked(anchorHandle), GetEntityUnchecked(shellA)}));
+      (std::vector<ecs::Entity>{GetEntityUnchecked(anchorHandle), GetEntityUnchecked(shellA)}));
   EXPECT_EQ(
       nodeToRigidInfo.actorDofs, (std::vector<std::vector<int>>{{0, 1, 2, 3, 4, 5}, {6, 7, 8}}));
   auto const& rigidData =
@@ -2889,7 +2889,7 @@ TEST(Prefab, ShellActor_AddToScene_ConstraintsAndContactFilters) {
   auto const& nodeToNodeInfo = reg.get<CConstraintInfo>(nodeToNodeEntity);
   EXPECT_EQ(
       nodeToNodeInfo.actors,
-      (std::vector<entt::entity>{GetEntityUnchecked(shellA), GetEntityUnchecked(shellB)}));
+      (std::vector<ecs::Entity>{GetEntityUnchecked(shellA), GetEntityUnchecked(shellB)}));
   EXPECT_EQ(nodeToNodeInfo.actorDofs, (std::vector<std::vector<int>>{{6, 7, 8}, {3, 4, 5}}));
   auto const& nodeData =
       reg.get<CConstraintData<ConstraintType::DeformableNodeToDeformableNode>>(nodeToNodeEntity);

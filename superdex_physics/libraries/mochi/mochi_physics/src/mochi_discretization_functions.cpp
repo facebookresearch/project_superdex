@@ -34,7 +34,7 @@ using namespace mochi;
 using namespace mochi::experimental;
 
 namespace mochi::discretization {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   // for consistency, we follow below the same order
   // as the declaration in mochi_discretization_components.h
 

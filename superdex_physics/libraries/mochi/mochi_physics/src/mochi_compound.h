@@ -41,38 +41,38 @@ Common ECS systems for compound actors.
 */
 
 // Initializes a compound actor for some active actors and constraint definitions
-void InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, Error& error);
+void InitCompoundActor(ecs::Registry& reg, ecs::Entity compoundEntity, Error& error);
 
 // Add an existing actor to the compound
 void AddActorToCompound(
-    entt::registry& reg,
-    entt::entity compoundEntity,
-    entt::entity actorEntity,
+    ecs::Registry& reg,
+    ecs::Entity compoundEntity,
+    ecs::Entity actorEntity,
     Error& error);
 
 void RemoveActorFromCompound(
-    entt::registry& reg,
-    entt::entity compoundEntity,
-    entt::entity actorEntity,
+    ecs::Registry& reg,
+    ecs::Entity compoundEntity,
+    ecs::Entity actorEntity,
     Error& error);
 
 // Add an existing contraint to the compound
 void AddConstraintToCompound(
-    entt::registry& reg,
-    entt::entity compoundEntity,
-    entt::entity constraintEntity,
+    ecs::Registry& reg,
+    ecs::Entity compoundEntity,
+    ecs::Entity constraintEntity,
     Error& error);
 
 void RemoveConstraintFromCompound(
-    entt::registry& reg,
-    entt::entity compoundEntity,
-    entt::entity constraintEntity,
+    ecs::Registry& reg,
+    ecs::Entity compoundEntity,
+    ecs::Entity constraintEntity,
     Error& error);
 
 namespace compound {
 
 // Initialize regular compounds after their member actors become differentiable.
-void InitDifferentiableCompounds(entt::registry& reg);
+void InitDifferentiableCompounds(ecs::Registry& reg);
 
 // Assemble the constraints within a compound to CCompoundConstraintSnle: all of them, or only those
 // with differentiable input (TagConstraintWithDifferentiableInput), the pose controllers. The
@@ -82,14 +82,14 @@ void AssembleConstraints(
     bool onlyDifferentiableInput,
     ecs::Included<TagCompoundActor>,
     CGroupMembers const& members,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CCompoundConstraintSnle& outConstraintSnl);
 
 // Update CDofOffset for each actor. If there are constraints, then also update
 // CCompoundConstraintSnle because it depends on the global dofs of each constrained actor.
 void UpdateDofInfo(
-    entt::registry& reg,
-    entt::entity compound,
+    ecs::Registry& reg,
+    ecs::Entity compound,
     CGroupMembers const& members,
     int compoundDofsOffset,
     int compoundPoseOffset,
@@ -99,8 +99,8 @@ void UpdateDofInfo(
 void OnGlobalDofsChanged(
     ecs::Included<TagGlobalDofsChanged, TagCompoundActor>,
     ecs::OptionalTag<TagArticulatedActor> isArticulated,
-    entt::registry& reg,
-    entt::entity compound,
+    ecs::Registry& reg,
+    ecs::Entity compound,
     CGroupMembers const& groupMembers,
     CDofOffset const& dofOffset,
     CDiffInputOffset const* diffInputOffset);
@@ -109,9 +109,9 @@ void OnGlobalDofsChanged(
 // stateResidualSize. The compound must have constraints.
 // Must be called again if the DOF offset changes for any actor in the compound.
 void UpdateConstraintGlobalSparsity(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CGroupMembers const& members,
-    entt::entity compound);
+    ecs::Entity compound);
 
 // Updates the sparsity indices of each constraint for input gradient assembly, stored in its
 // CConstraintGlobalInputSparsityCache, and the CCompoundConstraintSnle inputResidualSize. Input
@@ -119,9 +119,9 @@ void UpdateConstraintGlobalSparsity(
 // The compound must have constraints.
 // Must be called again if the DOF offset changes for any actor in the compound.
 void UpdateConstraintGlobalInputSparsity(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CGroupMembers const& members,
-    entt::entity compound);
+    ecs::Entity compound);
 
 // Call this once at the start of each simulation step, to ensure that necessary compounds are up to
 // date. There are two reasons for actors to live in the same compound:
@@ -129,13 +129,13 @@ void UpdateConstraintGlobalInputSparsity(
 // 2) They are part of a soft skinned actor.
 // The function ensures that newly created constraints get grouped into compounds. It will also
 // handle splitting of automatic compounds after the constraints are removed.
-void UpdateAutoCompounds(entt::registry& reg);
+void UpdateAutoCompounds(ecs::Registry& reg);
 
 // Whether the entity is a compound that UpdateAutoCompounds created, and may destroy and recreate
 // under a new entity at any time.
-bool IsAutoCompound(entt::registry const& reg, entt::entity e);
+bool IsAutoCompound(ecs::Registry const& reg, ecs::Entity e);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace compound
 

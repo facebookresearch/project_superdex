@@ -75,29 +75,29 @@ static bool TracksRealTime(StepMode mode) {
   return mode == StepMode::Play;
 }
 
-static bool IsActorAwake(entt::registry const& reg, entt::entity e) {
+static bool IsActorAwake(ecs::Registry const& reg, ecs::Entity e) {
   auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
   return memberInfo && sleep::IsIslandAwake(reg, memberInfo->island);
 }
 
 // A constraint belongs to the island of its actors. Constraints nested in compounds are not listed
 // by CIslandMembers.
-static int32_t CountActiveConstraints(entt::registry const& reg) {
+static int32_t CountActiveConstraints(ecs::Registry const& reg) {
   int32_t numConstraints = 0;
   for (auto&& [e, info] : reg.view<CConstraintInfo const>().each()) {
     bool const isActive =
-        std::ranges::any_of(info.actors, [&](entt::entity a) { return IsActorAwake(reg, a); });
+        std::ranges::any_of(info.actors, [&](ecs::Entity a) { return IsActorAwake(reg, a); });
     numConstraints += isActive ? 1 : 0;
   }
   return numConstraints;
 }
 
 template <bool kIsSync>
-static int32_t CountActiveContacts(entt::registry const& reg) {
+static int32_t CountActiveContacts(ecs::Registry const& reg) {
   int32_t numContacts = 0;
   for (auto&& [island, descendants] :
        reg.view<CIslandDescendants const, TagIslandIsAwake const>().each()) {
-    for (entt::entity e : descendants.actors) {
+    for (ecs::Entity e : descendants.actors) {
       auto const* collisions =
           ecs::TryGet<CActiveCollisions<kIsSync, TimeStep::Current> const>(reg, e);
       if (collisions) {
@@ -114,7 +114,7 @@ static protocol::StepProfileData RecordStepProfileData(
     SceneImpl const& scene,
     StepInfo const& step,
     StepProfileTimers const& stepProfile) {
-  entt::registry const& reg = scene.GetRegistry();
+  ecs::Registry const& reg = scene.GetRegistry();
   protocol::StepProfileData profile;
   profile.simTimeStepSec = StaticCast<float>(step.timeStepSec);
   profile.sceneStepSec = StaticCast<float>(stepProfile.stepSec);
@@ -636,7 +636,7 @@ void SceneDebuggerImpl::OnSceneSettingsRequest(
     SceneImpl* scene,
     protocol::SceneSettingsRequest&& request) {
   MOCHI_ASSERT_VERBOSE(request.scene == _sceneHandle, "Received by the wrong scene");
-  entt::registry& reg = scene->GetRegistry();
+  ecs::Registry& reg = scene->GetRegistry();
 
   if (request.forceSingleThreaded.has_value()) {
     _forceSingleThreaded = *request.forceSingleThreaded; // Takes effect on the next step
@@ -828,7 +828,7 @@ void SceneDebuggerImpl::SendSyncReply(
       reply.meshVersionCounter = _meshVersionCounter;
     }
     AssignDebugNames(*scene, _debugNameSuffixes);
-    entt::registry const& reg = scene->GetRegistry();
+    ecs::Registry const& reg = scene->GetRegistry();
     scene->ForEachActor([&](Actor const* actor) {
       protocol::ActorSyncData a;
       a.type = actor->GetType();

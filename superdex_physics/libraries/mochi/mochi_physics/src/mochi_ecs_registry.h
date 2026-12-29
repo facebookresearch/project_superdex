@@ -46,19 +46,19 @@ class ComponentTypeInfo {
       std::string&& typeName,
       SReflect::TypeInfo const* reflectionInfo,
       entt::id_type const& enttHash,
-      std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
-      std::function<void*(entt::registry::base_type& storage, entt::entity)>&& getComponent,
-      std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
-      std::function<void*(entt::registry& reg)>&& tryCtx);
+      std::function<ecs::Registry::base_type&(ecs::Registry& reg)>&& getStorage,
+      std::function<void*(ecs::Registry::base_type& storage, ecs::Entity)>&& getComponent,
+      std::function<void*(ecs::Registry::base_type& storage)>&& compactAndGetRawStorage,
+      std::function<void*(ecs::Registry& reg)>&& tryCtx);
 
   /** @brief Return true if this is a tag component (no storage) */
   bool IsTag() const;
 
   /** @brief Return the span of entities that have this component. */
-  Span<entt::entity const> GetEntities(entt::registry const& reg) const;
+  Span<ecs::Entity const> GetEntities(ecs::Registry const& reg) const;
 
   /** @brief Return true if the given entity has this component. */
-  bool ContainsEntity(entt::registry const& reg, entt::entity e) const;
+  bool ContainsEntity(ecs::Registry const& reg, ecs::Entity e) const;
 
   /**
    * @brief If the entity has this component, then return the address. Else, return nullptr.
@@ -67,8 +67,8 @@ class ComponentTypeInfo {
    * @warning Do not store the pointer for later. It may be invalidated by other operations.
    * @warning Always returns nullptr for tag components, which have no per-entity storage.
    */
-  void* TryGet(entt::registry& reg, entt::entity e) const;
-  void const* TryGet(entt::registry const& reg, entt::entity e) const; // Const overload
+  void* TryGet(ecs::Registry& reg, ecs::Entity e) const;
+  void const* TryGet(ecs::Registry const& reg, ecs::Entity e) const; // Const overload
 
   /**
    * @brief If the component has been set as global context, then return the component address.
@@ -78,8 +78,8 @@ class ComponentTypeInfo {
    * @warning Void pointers are dangerous! Consider using TryGetReflectionInfo to access it.
    * @warning Do not store the pointer for later. It may be invalidated by other operations.
    */
-  void* TryCtx(entt::registry& reg) const;
-  void const* TryCtx(entt::registry const& reg) const; // Const overload
+  void* TryCtx(ecs::Registry& reg) const;
+  void const* TryCtx(ecs::Registry const& reg) const; // Const overload
 
   /**
    * @brief [ADVANCED] Ensure that components are stored contiguously within each page, then return
@@ -91,17 +91,17 @@ class ComponentTypeInfo {
    * auto const* pageTable = reinterpret_cast<T* const*>(TryGetPageTable(reg));
    * auto const& component = pageTable[i / ENTT_PACKED_PAGE][i % ENTT_PACKED_PAGE];
    */
-  void* const* TryGetPageTable(entt::registry& reg) const;
+  void* const* TryGetPageTable(ecs::Registry& reg) const;
 
   /** @brief [ADVANCED] Remove this component from every entity. */
-  void Clear(entt::registry& reg) const;
+  void Clear(ecs::Registry& reg) const;
 
   /**
    * @brief [ADVANCED] Add this tag component to an entity that does not have it yet. The entity
    * goes last in the tag's storage order.
    * @note Only for tag components.
    */
-  void EmplaceTag(entt::registry& reg, entt::entity e) const;
+  void EmplaceTag(ecs::Registry& reg, ecs::Entity e) const;
 
   /**
    * @brief Get the component's reflection type information, or nullptr if the component doesn't
@@ -124,10 +124,10 @@ class ComponentTypeInfo {
   std::string _typeName;
   SReflect::TypeInfo const* _reflectionInfo = nullptr;
   entt::id_type _enttHash;
-  std::function<entt::registry::base_type&(entt::registry& reg)> _getStorage;
-  std::function<void*(entt::registry::base_type& storage, entt::entity)> _getComponent;
-  std::function<void*(entt::registry::base_type& storage)> _compactAndGetRawStorage;
-  std::function<void*(entt::registry& reg)> _tryCtx;
+  std::function<ecs::Registry::base_type&(ecs::Registry& reg)> _getStorage;
+  std::function<void*(ecs::Registry::base_type& storage, ecs::Entity)> _getComponent;
+  std::function<void*(ecs::Registry::base_type& storage)> _compactAndGetRawStorage;
+  std::function<void*(ecs::Registry& reg)> _tryCtx;
 };
 
 /** @brief Call this once before any components are registered. */
@@ -141,21 +141,21 @@ void InitializeComponentRegistryOnce(Registry& reg);
  * @tparam ComponentT - Your ECS component type.
  */
 template <class ComponentT>
-void RegisterComponent(entt::registry& reg);
+void RegisterComponent(ecs::Registry& reg);
 
 /**
  * @brief Call this once after all component types have been registered.
  * @warning If you attempt to use any new component after this point, it will be considered a
  * runtime error.
  */
-void FinalizeComponentRegistration(entt::registry& reg);
+void FinalizeComponentRegistration(ecs::Registry& reg);
 
 /**
  * @brief Call this periodically after FinalizeComponentRegistration to warn if component types that
  * were not registered got a pool after it, e.g. by being added to an entity.
  * @see RegisterComponent, FinalizeComponentRegistration, DetectUnregisteredComponent
  */
-void DetectUnregisteredComponents(entt::registry const& reg);
+void DetectUnregisteredComponents(ecs::Registry const& reg);
 
 /**
  * @brief Call this when a component type is used after FinalizeComponentRegistration, to warn by
@@ -168,12 +168,12 @@ void DetectUnregisteredComponents(entt::registry const& reg);
  * @see RegisterComponent, FinalizeComponentRegistration, DetectUnregisteredComponents
  */
 template <class ComponentT>
-void DetectUnregisteredComponent(entt::registry const& reg);
+void DetectUnregisteredComponent(ecs::Registry const& reg);
 
 /**
  * @brief Return information about every component type that has been registered.
  */
-Span<ComponentTypeInfo const> GetAllComponentTypes(entt::registry const& reg);
+Span<ComponentTypeInfo const> GetAllComponentTypes(ecs::Registry const& reg);
 
 /**
  * @brief Enumerate all component types emplaced on a specific entity.
@@ -181,18 +181,18 @@ Span<ComponentTypeInfo const> GetAllComponentTypes(entt::registry const& reg);
  * @note Not fast.
  */
 void EnumerateComponentTypesForEntity(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     std::function<void(ComponentTypeInfo const& info)> const& onEach);
 
 /**
  * @brief Enumerate all component types have have been set as global context via
- * entt::registry::set<T>().
+ * ecs::Registry::set<T>().
  * @note Types must first be registered via RegisterComponent
  * @note Not fast.
  */
 void EnumerateGlobalCtxComponentTypes(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     std::function<void(ComponentTypeInfo const& info)> const& onEach);
 
 /**
@@ -201,7 +201,7 @@ void EnumerateGlobalCtxComponentTypes(
  */
 template <class AttributeT>
 void EnumerateComponentsWithAttribute(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     std::function<void(ComponentTypeInfo const& info)> const& onEach);
 
 /**
@@ -209,17 +209,15 @@ void EnumerateComponentsWithAttribute(
  * @note Types must first be registered via RegisterComponent
  */
 void EnumerateComponentsWithAttribute(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     SReflect::TypeId attribute,
     std::function<void(ComponentTypeInfo const& info)> const& onEach);
 
 /** @brief Look up type information by reflection type ID. Return nullptr if not found. */
-ComponentTypeInfo const* TryGetComponentTypeInfo(
-    entt::registry const& reg,
-    SReflect::TypeId typeId);
+ComponentTypeInfo const* TryGetComponentTypeInfo(ecs::Registry const& reg, SReflect::TypeId typeId);
 
 /** @brief Look up type information by entt type ID. Return nullptr if not found. */
-ComponentTypeInfo const* TryGetComponentTypeInfo(entt::registry const& reg, entt::id_type typeId);
+ComponentTypeInfo const* TryGetComponentTypeInfo(ecs::Registry const& reg, entt::id_type typeId);
 
 } // namespace mochi::ecs
 

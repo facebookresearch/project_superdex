@@ -85,7 +85,7 @@ std::pair<Graph<int, int>, Graph<int, int>> mochi::GenerateRodConnectivityAndSte
 }
 
 namespace mochi::rod {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CPolylineMesh>(reg);
   ecs::RegisterComponent<CNodalMasses>(reg);
   ecs::RegisterComponent<CElementRotationalInertias>(reg);
@@ -354,7 +354,7 @@ void EntityPostLastStage(
   mochi::integration::ApplyTimeIntegration<TimeTarget::StepEnd>(intState, intVels, currVel);
 }
 
-real GetActorMass(entt::registry const& reg, entt::entity actor) {
+real GetActorMass(ecs::Registry const& reg, ecs::Entity actor) {
   MOCHI_ASSERT(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
   auto const& nodalMasses = ecs::Get<CNodalMasses const>(reg, actor);
   real totalMass = 0_r;
@@ -380,8 +380,8 @@ static void ValidatePoseSizes(
 }
 
 void GetPose(
-    entt::registry const& reg,
-    entt::entity actor,
+    ecs::Registry const& reg,
+    ecs::Entity actor,
     Span<real> outDisplacements,
     Span<real> outElementFrameAxes,
     Error& error) {
@@ -405,8 +405,8 @@ void GetPose(
 }
 
 void SetPose(
-    entt::registry& reg,
-    entt::entity actor,
+    ecs::Registry& reg,
+    ecs::Entity actor,
     Span<real const> displacements,
     Span<real const> elementFrameAxes,
     Error& error) {
@@ -1101,8 +1101,8 @@ ModelData mochi::experimental::GenerateTubularRodModelData(
 }
 
 static void EmplaceRodActorContact(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodActorParams const& params,
     PolylineShape const& shape,
     CFemSegmentDiscretization const& segmentDisc,
@@ -1191,8 +1191,8 @@ static bool IsValidPostYieldStiffnessFraction(real fraction) {
 }
 
 void mochi::InitRodActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RodActorParams const& params,
     std::shared_ptr<PolylineShape const> shapePtr,
     Error& error) {

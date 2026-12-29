@@ -100,16 +100,16 @@ struct CSoftExportParams : NoCopy {
 // Set the position of all nodes by replacing the contents of the solution vector.
 // Size of inPositionsLocal == numNodes * kSpaceDim.
 void SetNodePositionsLocal(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> inPositionsLocal,
     Error& error);
 
 // Set the velocity of all nodes in the CGlobalKinematics component.
 // Size of inVelocitiesLocal == numNodes * kSpaceDim.
 void SetNodeVelocitiesLocal(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> inVelocitiesLocal,
     Error& error);
 
@@ -717,7 +717,7 @@ void AssembleBodyImpl(
 
 void AssembleAsyncContact(
     AssemblyParams const& params, // external parameter
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<TagSoftActor, TagUseContact>,
     ecs::OptionalTag<TagRomActor> isRom,
     ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
@@ -793,10 +793,10 @@ void UpdateBounds(
 }
 
 // Call once on startup
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 // Get the mass of a soft actor.
-[[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] real GetActorMass(ecs::Registry const& reg, ecs::Entity actor);
 
 } // namespace soft
 } // namespace mochi

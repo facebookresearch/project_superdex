@@ -115,7 +115,7 @@ void ConstraintTestBase::InitBase() {
   // Set dtStage on all actors, and distinct state origins on standalone rigid actors, which the
   // fixtures create at the same pose: equal origins would cancel between bodies.
   for (int i = 0; i < isize(_entitiesActors); ++i) {
-    entt::entity const e = _entitiesActors[i];
+    ecs::Entity const e = _entitiesActors[i];
     reg.template get<CTimeIntegratorState>(e).dtStage = _dtStage;
     if (reg.all_of<TagRigidActor>(e) && !reg.all_of<TagArticulatedLinkActor>(e)) {
       Double3 const origin = StaticCast<double>(i + 1) * Double3{0.5, -0.25, 0.125};
@@ -135,7 +135,7 @@ void ConstraintTestBase::DeleteConstraint() {
 }
 
 void ConstraintTestBase::ComputeConstraintValuesCurrAndStageStart() {
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   bool isActive{};
   EvalConstraint<TimeStep::Current>(reg, _entityConstraint, _cVal, {}, {}, isActive);
   EvalConstraint<TimeStep::StageStart>(reg, _entityConstraint, _dCVal, {}, {}, isActive);

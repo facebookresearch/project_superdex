@@ -849,7 +849,7 @@ void ComputePointCloudContactDetectionFields(
 }
 
 namespace point_cloud_contact {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CPointCloudColliderParams>(reg);
   ecs::RegisterComponent<CSpatialHashTable>(reg);
   ecs::RegisterComponent<CNodalWeights>(reg);

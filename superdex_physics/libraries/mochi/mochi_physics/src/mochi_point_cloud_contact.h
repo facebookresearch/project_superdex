@@ -272,7 +272,7 @@ void UpdateSpatialHashTable(
     CSpatialHashTable& outHashTable);
 
 namespace point_cloud_contact {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace point_cloud_contact
 
 } // namespace mochi

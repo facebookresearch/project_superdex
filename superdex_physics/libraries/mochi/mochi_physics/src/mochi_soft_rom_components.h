@@ -268,7 +268,7 @@ struct CSampleMeshCaching {
 };
 
 namespace rom {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

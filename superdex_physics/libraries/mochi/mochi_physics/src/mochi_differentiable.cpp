@@ -47,8 +47,8 @@ using namespace mochi;
 // wrt the state grad targets.
 template <typename Visit>
 static void
-ForEachStateContainer(entt::registry& reg, CIslandDescendants const& descendants, Visit&& visit) {
-  for (entt::entity const e : descendants.actors) {
+ForEachStateContainer(ecs::Registry& reg, CIslandDescendants const& descendants, Visit&& visit) {
+  for (ecs::Entity const e : descendants.actors) {
     if (auto* container = ecs::TryGet<CDiffContainerState>(reg, e)) {
       MOCHI_ASSERT_VERBOSE(
           container->Rows() == ecs::Get<CActorDofInfo const>(reg, e).dofsSize,
@@ -63,11 +63,11 @@ ForEachStateContainer(entt::registry& reg, CIslandDescendants const& descendants
 // problem gathers, in the order of the actors (see GatherSnleDataFromActors).
 template <typename Visit>
 static void ForEachDerivedStateContainer(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     Visit&& visit) {
   int offset = 0;
-  for (entt::entity const e : descendants.actors) {
+  for (ecs::Entity const e : descendants.actors) {
     auto const* snle = ecs::TryGet<CActorSnle const>(reg, e);
     if (!snle || !snle->useInSolver) {
       continue;
@@ -176,11 +176,11 @@ static bool SelectOneSidedDifference(
 // which move with it. Adds their chart term, (residual x delta) / 2 on each 3D rotation, so that
 // the product of the residual derivatives with a vector g also carries (residual x g) / 2.
 static void AddControllerForceChartTerm(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     ColumnVectorView<real const> delta,
     ColumnVectorView<real> outGradient) {
-  for (entt::entity const e : descendants.compoundActors) {
+  for (ecs::Entity const e : descendants.compoundActors) {
     if (!ecs::Has<CControllerConstraints>(reg, e)) {
       continue;
     }
@@ -209,8 +209,8 @@ static void AddControllerForceChartTerm(
 // every SNLE and link-space residual consistent (the link residuals that constraints activate must
 // be consumed by ProjectFullResidual), at a small cost.
 static void AssembleIslandControllersPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     AssemblyParams const& params,
     SnleProblem<real>& problem) {
   MOCHI_PROFILE_SCOPE();
@@ -222,7 +222,7 @@ static void AssembleIslandControllersPipeline(
   MOCHI_ASSERT_VERBOSE(
       std::ranges::none_of(
           descendants.actors,
-          [&](entt::entity e) {
+          [&](ecs::Entity e) {
             return ecs::HasAny<CSkinnedContactSnle, CSkinnedInteractionSnle>(reg, e);
           }),
       "Differentiable scenes have no skinned SNLEs.");
@@ -232,7 +232,7 @@ static void AssembleIslandControllersPipeline(
 
   // Each compound with constraints assembles its controller constraints: joint constraints in its
   // DoFs, link constraints in the link DoFs of an articulated actor.
-  for (entt::entity const e : descendants.compoundActors) {
+  for (ecs::Entity const e : descendants.compoundActors) {
     if (auto* constraintSnle = ecs::TryGet<CCompoundConstraintSnle>(reg, e)) {
       compound::AssembleConstraints(
           params,
@@ -247,7 +247,7 @@ static void AssembleIslandControllersPipeline(
   // The actor SNLEs. The articulated actors add their link constraints and project them, as in the
   // island assembly. The rigid actors have no controller terms.
   bool const isInputTarget = IsInputGradTarget(params.gradTarget);
-  for (entt::entity const e : descendants.actors) {
+  for (ecs::Entity const e : descendants.actors) {
     auto* actorSnle = ecs::TryGet<CActorSnle>(reg, e);
     if (!actorSnle || !actorSnle->useInSolver) {
       continue;
@@ -312,8 +312,8 @@ enum class ResidualTerms {
 // a product whose stencil crosses a gradient discontinuity takes a one-sided difference, see
 // SelectOneSidedDifference. Empty views skip that check.
 static void GetHessianVectorProduct(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     GradTarget gradTarget,
     SnleProblem<real>& problemForward,
     ColumnVectorView<real const> vector,
@@ -595,8 +595,8 @@ static StageSolverStats SolveAdjointKrylov(
 // The approximate Hessian hat(dres) is used as preconditioner, and dres * v products
 // are computed via finite differences in GetHessianVectorProduct.
 static void KrylovSolveZ(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     SnleProblem<real>& problemForward,
     ColumnVectorView<real const> rhs,
     ColumnVectorView<real> outZ) {
@@ -749,9 +749,9 @@ static void SetLinkSolveAdjoint(
 }
 
 bool mochi::HasContactForceQueries(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
-  return std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+  return std::ranges::any_of(descendants.actors, [&](ecs::Entity e) {
     return ecs::Has<CQueryActorContactForces>(reg, e);
   });
 }
@@ -759,9 +759,9 @@ bool mochi::HasContactForceQueries(
 // Whether the back-propagation of the step of an island goes through friction anchors: those the
 // step read (Active) or produced (Pending). Their adjoints need the contacts at the solution.
 [[nodiscard]] static bool HasFrictionAnchorAdjoints(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants) {
-  return std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+  return std::ranges::any_of(descendants.actors, [&](ecs::Entity e) {
     if (!ecs::Has<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e)) {
       return false;
     }
@@ -773,11 +773,11 @@ bool mochi::HasContactForceQueries(
 // Gathers the gradients wrt the controller forces of the articulated actors of an island
 // (CDiffControllerForceGrad) into the island DoFs.
 static void GatherControllerForceGrads(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     ColumnVectorView<real> outGrad) {
   outGrad.SetZero();
-  for (entt::entity const e : descendants.compoundActors) {
+  for (ecs::Entity const e : descendants.compoundActors) {
     if (auto const* grad = ecs::TryGet<CDiffControllerForceGrad const>(reg, e)) {
       outGrad.MiddleRows(ecs::Get<CDofOffset const>(reg, e).dofsOffset, grad->Rows()) = *grad;
     }
@@ -785,8 +785,8 @@ static void GatherControllerForceGrads(
 }
 
 static void PrepareBackPropagationIslandAsync(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
@@ -830,7 +830,7 @@ static void PrepareFrictionAnchorAdjoints(
   std::ranges::fill(outActiveGrad.grads, Real3{});
 }
 
-void mochi::PrepareBackPropagation(entt::registry& reg) {
+void mochi::PrepareBackPropagation(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
 
   // The Active friction anchors of the restored state are those its step used, and collision
@@ -844,7 +844,7 @@ void mochi::PrepareBackPropagation(entt::registry& reg) {
 
   TaskSemaphore eachTask;
   reg.view<CIslandDescendants const>().each(
-      [&](entt::entity island, CIslandDescendants const& descendants) {
+      [&](ecs::Entity island, CIslandDescendants const& descendants) {
         Schedule(eachTask, "PrepareBackPropagationIslandAsync", [&, island]() {
           PrepareBackPropagationIslandAsync(reg, island, descendants);
         });
@@ -862,8 +862,8 @@ void mochi::PrepareBackPropagation(entt::registry& reg) {
 // during the product, and moved back after. The moves keep the allocators of the actors' arrays, so
 // they only transfer memory. The fixed DoFs stay, so the solve still zeroes their rows.
 static void SubtractControllerForceProduct(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     GradTarget gradTarget,
     SnleProblem<real>& problemForward,
@@ -877,7 +877,7 @@ static void SubtractControllerForceProduct(
   MOCHI_FILO_STACK_ALLOCATOR(listAllocator, 64 * sizeof(PrescribedValues));
   DynamicArray<PrescribedValues> prescribedValues(&listAllocator);
   prescribedValues.reserve(descendants.actors.size());
-  for (entt::entity const e : descendants.actors) {
+  for (ecs::Entity const e : descendants.actors) {
     auto* dirichlet = ecs::TryGet<CDirichletBC<real>>(reg, e);
     if (dirichlet && !dirichlet->poseIndices.empty()) {
       prescribedValues.push_back(
@@ -914,8 +914,8 @@ static void SubtractControllerForceProduct(
 }
 
 static void BackPropagationSolveIslandAsync(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
@@ -1057,7 +1057,7 @@ static void BackPropagationSolveIslandAsync(
   // The products also leave the contacts at the last perturbation, and the articulated Jacobians
   // at the stage start, at the old target pose, or at the last Krylov perturbation if Krylov kept a
   // zero iterate. Only the contact anchor adjoints read them.
-  bool const readsContactAnchors = std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+  bool const readsContactAnchors = std::ranges::any_of(descendants.actors, [&](ecs::Entity e) {
     auto const* anchors = ecs::TryGet<CFrictionAnchors<AnchorSet::Active> const>(reg, e);
     return anchors && !anchors->anchors.empty();
   });
@@ -1073,13 +1073,13 @@ static void BackPropagationSolveIslandAsync(
   }
 }
 
-void mochi::BackPropagationSolve(entt::registry& reg) {
+void mochi::BackPropagationSolve(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   reg.view<CIslandBackPropSolverStats>().each([](auto& islandStats) { islandStats = {}; });
 
   TaskSemaphore eachTask;
   reg.view<CIslandDescendants const>().each(
-      [&](entt::entity island, CIslandDescendants const& descendants) {
+      [&](ecs::Entity island, CIslandDescendants const& descendants) {
         Schedule(eachTask, "BackPropagateIsland", [&, island]() {
           BackPropagationSolveIslandAsync(reg, island, descendants);
         });
@@ -1090,8 +1090,8 @@ void mochi::BackPropagationSolve(entt::registry& reg) {
 
 void mochi::EmplaceDifferentiabilityComponents(
     int numDerivedStateDofs,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CActorDofInfo const& dofInfo) {
   // Emplace components for differentiable-input vector indexing
   auto& diffInputInfo = reg.emplace_or_replace<CActorDiffInputInfo>(e);
@@ -1112,15 +1112,15 @@ void mochi::EmplaceDifferentiabilityComponents(
 
 // Emplaces the anchor-offset adjoints of an actor with friction anchors, and the index of its
 // Pending anchors, which the back-propagation of the anchor advance looks up.
-static void EmplaceDifferentiableFrictionAnchorComponents(entt::registry& reg, entt::entity e) {
+static void EmplaceDifferentiableFrictionAnchorComponents(ecs::Registry& reg, ecs::Entity e) {
   reg.emplace<CDiffFrictionAnchorGrad<AnchorSet::Active>>(e);
   reg.emplace<CDiffFrictionAnchorGrad<AnchorSet::Pending>>(e);
   reg.emplace<CFrictionAnchorIndex<AnchorSet::Pending>>(e);
 }
 
 void mochi::EmplaceDifferentiableContactComponents(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CActorDofInfo const& dofInfo) {
   // Emplace components to store contact-force adjoints per-entity.
   reg.emplace<CDiffContactGrad<GradTarget::Current>>(e, dofInfo.dofsSize);
@@ -1130,7 +1130,7 @@ void mochi::EmplaceDifferentiableContactComponents(
   }
 }
 
-void mochi::EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, entt::entity e) {
+void mochi::EmplaceConstraintDifferentiabilityComponents(ecs::Registry& reg, ecs::Entity e) {
   auto const& info = ecs::Get<CConstraintInfo const>(reg, e);
   MOCHI_ASSERT(
       GetNumConstrainedTargets(info.type) > 0,
@@ -1195,7 +1195,7 @@ void mochi::PrepareContactForceAdjoints(
 }
 
 namespace mochi::differentiable {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<TagDifferentiableScene>(reg);
   ecs::RegisterComponent<TagDifferentiabilityEnabled>(reg);
   ecs::RegisterComponent<CBackPropagationStep>(reg);
@@ -1227,8 +1227,8 @@ void InitializeOnce(entt::registry& reg) {
 } // namespace mochi::differentiable
 
 void mochi::AddRigidPoseGradient(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     ColumnVectorView<real const, RigidSize::kDAll> gradPose) {
   if (ecs::Has<TagStaticActor>(reg, e)) {
     return;

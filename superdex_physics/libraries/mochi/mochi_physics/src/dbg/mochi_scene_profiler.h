@@ -39,15 +39,15 @@ struct CIslandStats {
 
 namespace profiler {
 
-void InitializeOnce(entt::registry& reg);
-void Enable(entt::registry& reg);
-void Disable(entt::registry& reg);
-[[nodiscard]] bool IsEnabled(entt::registry const& reg);
+void InitializeOnce(ecs::Registry& reg);
+void Enable(ecs::Registry& reg);
+void Disable(ecs::Registry& reg);
+[[nodiscard]] bool IsEnabled(ecs::Registry const& reg);
 
 // Adds a coarse operation's time to the island component. Reads no clock when it is absent.
 class ScopedIslandTimer : NoCopy {
  public:
-  ScopedIslandTimer(entt::registry& reg, entt::entity island, double CIslandStats::* field)
+  ScopedIslandTimer(ecs::Registry& reg, ecs::Entity island, double CIslandStats::* field)
       : _stats(ecs::TryGet<CIslandStats>(reg, island)),
         _field(field),
         _start(_stats ? Timer::Now() : TimePoint{}) {}

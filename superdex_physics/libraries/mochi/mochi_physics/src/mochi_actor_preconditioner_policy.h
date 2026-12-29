@@ -246,9 +246,7 @@ struct CActorPreconditionerPolicyCopy : NoCopy {
 
 // Whether the preconditioner type of an actor is selected adaptively when adaptive selection is
 // enabled in its island.
-[[nodiscard]] bool IsEligibleForAdaptivePreconditioner(
-    entt::registry const& reg,
-    entt::entity actor);
+[[nodiscard]] bool IsEligibleForAdaptivePreconditioner(ecs::Registry const& reg, ecs::Entity actor);
 
 // Configures the adaptive selection for the island's solve. Adaptive selection requires
 // PreconditionerType::AdaptivePerActor, a linear solver that uses IslandOperators, and at least one
@@ -258,7 +256,7 @@ struct CActorPreconditionerPolicyCopy : NoCopy {
 // eligible ones. Islands aren't captured but the copies are, so the selection is replay-exact.
 void ConfigureIslandActorPreconditionerPolicy(
     IslandActorPreconditionerPolicy& outPolicy,
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     KrylovSolverParams const& linearParams);
 
@@ -266,7 +264,7 @@ void ConfigureIslandActorPreconditionerPolicy(
 // CActorPreconditionerPolicyCopy of the island's soft and shell actors.
 void UpdateIslandActorPreconditionerPolicyAndCopies(
     IslandActorPreconditionerPolicy& policy,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     CIslandSolverStats const& stats);
 

@@ -79,7 +79,7 @@ struct CShellMaterialParams : ShellMaterialParams, NoCopy {
 
 namespace material {
 // Call once on startup
-inline void InitializeOnce(entt::registry& reg) {
+inline void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CSoftMaterialParams>(reg);
   ecs::RegisterComponent<CShellMaterialParams>(reg);
 }

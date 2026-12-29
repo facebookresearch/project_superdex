@@ -55,7 +55,7 @@ using namespace mochi::prefab;
 
 namespace {
 struct ExportActorNameEntry {
-  entt::entity entity;
+  ecs::Entity entity;
   DynamicString name;
 };
 } // namespace
@@ -244,8 +244,8 @@ static DynamicString SaveActorMeshToFile(
 // Helper function to extract RigidActorParams for standalone rigids and articulated links
 static RigidActorParams ExtractRigidActorParamsHelper(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity) {
+    ecs::Registry const& registry,
+    ecs::Entity entity) {
   MOCHI_ASSERT(actor->GetType() == ActorType::Rigid, "Expected a rigid actor");
 
   RigidActorParams params;
@@ -312,7 +312,7 @@ static RigidActorParams ExtractRigidActorParamsHelper(
 // scale 1, so its render model placement (GetRenderModelPlacement) is the actor's.
 template <typename ActorPrefab>
 static void
-ExportRenderModel(entt::registry const& registry, entt::entity entity, ActorPrefab& prefab) {
+ExportRenderModel(ecs::Registry const& registry, ecs::Entity entity, ActorPrefab& prefab) {
   auto const* model = ecs::TryGet<CRenderModel const>(registry, entity);
   if (model == nullptr) {
     return;
@@ -325,10 +325,10 @@ ExportRenderModel(entt::registry const& registry, entt::entity entity, ActorPref
 
 static RigidActorPrefab ExportRigidActor(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -394,10 +394,10 @@ static RigidActorPrefab ExportRigidActor(
 
 static SoftActorPrefab ExportSoftActor(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -483,8 +483,8 @@ static SoftActorPrefab ExportSoftActor(
 // shape is the runtime rest shape with an identity model transform, so the actor-local pose needs
 // no remapping.
 [[nodiscard]] static std::optional<prefab::RodPose> ExportRodPose(
-    entt::registry const& registry,
-    entt::entity entity) {
+    ecs::Registry const& registry,
+    ecs::Entity entity) {
   auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(registry, entity).value;
   auto const& restAxes = ecs::Get<CReferenceElementFrameAxes const>(registry, entity).axes;
   prefab::RodPose snapshot;
@@ -507,10 +507,10 @@ static SoftActorPrefab ExportSoftActor(
 // Rods are exported at the current root transform, with their current pose if exportCurrentPose.
 static RodActorPrefab ExportRodActor(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -561,10 +561,10 @@ static RodActorPrefab ExportRodActor(
 // exportCurrentPose.
 static ShellActorPrefab ExportShellActor(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -615,8 +615,8 @@ static ShellActorPrefab ExportShellActor(
 
 // Helper function to export contact filter settings from the scene
 static std::optional<ContactFilter> ExportContactFilter(
-    entt::registry const& registry,
-    std::unordered_map<entt::entity, DynamicString> const& exportedActorNames,
+    ecs::Registry const& registry,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportedActorNames,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
@@ -667,8 +667,8 @@ static std::optional<ContactFilter> ExportContactFilter(
 
   // Actor entry for a pair of exported actors, or nothing if one is not exported (e.g. excluded via
   // ExportParams::excludeActors).
-  auto makeActorEntry = [&](entt::entity entityA,
-                            entt::entity entityB,
+  auto makeActorEntry = [&](ecs::Entity entityA,
+                            ecs::Entity entityB,
                             bool enable) -> std::optional<ActorContactEntry> {
     auto itA = exportedActorNames.find(entityA);
     auto itB = exportedActorNames.find(entityB);
@@ -690,8 +690,8 @@ static std::optional<ContactFilter> ExportContactFilter(
   // Articulated actors disable contact between some of their actors at creation (see
   // articulated::compound::CollectDefaultNoContactPairs). Do not export the defaults of the
   // exported actors, which loading the prefab applies.
-  DynamicArray<std::pair<entt::entity, entt::entity>> defaultPairs;
-  for (entt::entity const e : registry.view<TagArticulatedActor const>()) {
+  DynamicArray<std::pair<ecs::Entity, ecs::Entity>> defaultPairs;
+  for (ecs::Entity const e : registry.view<TagArticulatedActor const>()) {
     if (exportedActorNames.contains(e)) {
       defaultPairs.append(articulated::compound::CollectDefaultNoContactPairs(registry, e));
     }
@@ -774,8 +774,8 @@ static std::optional<ContactFilter> ExportContactFilter(
 }
 
 static std::optional<DynamicArray<ContactPairParamsOverrideEntry>> ExportContactPairParamsOverrides(
-    entt::registry const& registry,
-    std::unordered_map<entt::entity, DynamicString> const& exportedActorNames) {
+    ecs::Registry const& registry,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportedActorNames) {
   DynamicArray<ContactPairParamsOverrideEntry> entries;
   auto const& table = registry.ctx<CContactPairParamsOverrideTable const>();
   entries.reserve(table.GetRecords().size());
@@ -807,10 +807,10 @@ static std::optional<DynamicArray<ContactPairParamsOverrideEntry>> ExportContact
 
 static ArticulatedActorPrefab ExportArticulatedActorImpl(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -1036,10 +1036,10 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
 
 static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -1161,10 +1161,10 @@ static void WritePrefabToDisk(
 // is unsupported, leaving the unsupported-type policy to the caller.
 static bool ExportActorToPrefab(
     Actor const* actor,
-    entt::registry const& registry,
-    entt::entity entity,
+    ecs::Registry const& registry,
+    ecs::Entity entity,
     std::unordered_map<Shape const*, DynamicString>& shapeCache,
-    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<ecs::Entity, DynamicString> const& exportActorNames,
     std::unordered_map<std::string, int>& usedFileNames,
     std::string_view assetsDir,
     std::string_view relativePrefix,
@@ -1318,7 +1318,7 @@ void prefab::ExportScene(
   // Get ECS registry
   auto const* sceneImpl = static_cast<SceneImpl const*>(scene);
   auto const& registry = sceneImpl->GetRegistry();
-  std::unordered_map<entt::entity, DynamicString> exportActorNames;
+  std::unordered_map<ecs::Entity, DynamicString> exportActorNames;
 
   auto isExcluded = [&](Actor const* actor) {
     if (excludeSet.contains(actor->GetHandle())) {
@@ -1342,7 +1342,7 @@ void prefab::ExportScene(
   };
 
   auto buildExportNameBundle = [&](Actor const* actor,
-                                   entt::entity entity,
+                                   ecs::Entity entity,
                                    DynamicString const& exportActorName) {
     DynamicArray<ExportActorNameEntry> bundle;
     bundle.push_back({entity, exportActorName});
@@ -1572,7 +1572,7 @@ void prefab::ExportActor(
 
   std::unordered_map<Shape const*, DynamicString> shapeCache;
   std::unordered_map<std::string, int> usedFileNames;
-  std::unordered_map<entt::entity, DynamicString> exportActorNames;
+  std::unordered_map<ecs::Entity, DynamicString> exportActorNames;
   exportActorNames[entity] = DynamicString(exportName);
   DynamicString const relativePrefix = "./generated_assets/";
 

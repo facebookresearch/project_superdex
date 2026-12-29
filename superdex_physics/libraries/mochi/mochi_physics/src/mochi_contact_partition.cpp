@@ -28,7 +28,7 @@
 
 using namespace mochi;
 
-static std::vector<Int3> GetNodeIndices(entt::registry const& reg, entt::entity entity) {
+static std::vector<Int3> GetNodeIndices(ecs::Registry const& reg, ecs::Entity entity) {
   auto const& discretization = ecs::Get<CFemSurfaceDiscretization const>(reg, entity);
   return discretization.Visit([](auto const& discretizationImpl) {
     using ElementT = typename std::decay_t<decltype(discretizationImpl)>::ElementT;
@@ -44,7 +44,7 @@ static std::vector<Int3> GetNodeIndices(entt::registry const& reg, entt::entity 
 // Gather, per collision sample, the sorted-unique set of governing bones that depend on articulated
 // DoFs.
 static DynamicArray<DynamicArray<int>>
-CreateSharedBoneIds(entt::registry const& reg, entt::entity entity, entt::entity articulated) {
+CreateSharedBoneIds(ecs::Registry const& reg, ecs::Entity entity, ecs::Entity articulated) {
   // Fetch skinning of the entity that will be partitioned.
   auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity).skinningData;
 
@@ -82,7 +82,7 @@ CreateSharedBoneIds(entt::registry const& reg, entt::entity entity, entt::entity
   return boneIdsPerSample;
 }
 
-static std::vector<int> CreateSoftActorIds(entt::registry const& reg, entt::entity entity) {
+static std::vector<int> CreateSoftActorIds(ecs::Registry const& reg, ecs::Entity entity) {
   // Fetch blending of the entity that will be partitioned.
   auto const& blending = ecs::Get<CBlendingData const>(reg, entity);
 
@@ -112,9 +112,9 @@ static std::vector<int> CreateSoftActorIds(entt::registry const& reg, entt::enti
 }
 
 static std::vector<ContactPartition> CreatePartitionsFromStrategy(
-    entt::registry const& reg,
-    entt::entity entity,
-    entt::entity articulated,
+    ecs::Registry const& reg,
+    ecs::Entity entity,
+    ecs::Entity articulated,
     ContactPartitionStrategy strategy) {
   switch (strategy) {
     case ContactPartitionStrategy::SoftActorId: {
@@ -131,9 +131,9 @@ static std::vector<ContactPartition> CreatePartitionsFromStrategy(
 }
 
 std::vector<ContactPartition> mochi::InitializeContactPartitions(
-    entt::registry const& reg,
-    entt::entity entity,
-    entt::entity articulated,
+    ecs::Registry const& reg,
+    ecs::Entity entity,
+    ecs::Entity articulated,
     Span<ContactPartitionStrategy const> strategies) {
   MOCHI_ASSERT(!strategies.empty(), "No strategies for contact partitions");
 

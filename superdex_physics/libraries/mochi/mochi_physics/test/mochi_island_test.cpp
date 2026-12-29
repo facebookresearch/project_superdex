@@ -32,15 +32,15 @@
 
 using namespace mochi;
 
-static void RemoveAllItemsFromCompound(entt::registry& reg, entt::entity compound) {
+static void RemoveAllItemsFromCompound(ecs::Registry& reg, ecs::Entity compound) {
   MOCHI_ASSERT(
       (reg.valid(compound) && reg.all_of<TagCompoundActor, CGroupMembers>(compound) &&
        !reg.any_of<TagArticulatedActor>(compound)),
       "Unexpected actor type.");
 
   auto& members = reg.get<CGroupMembers>(compound);
-  DynamicArray<entt::entity> actorsCopy(members.actors);
-  DynamicArray<entt::entity> constraintsCopy(members.constraints);
+  DynamicArray<ecs::Entity> actorsCopy(members.actors);
+  DynamicArray<ecs::Entity> constraintsCopy(members.constraints);
 
   // Remove constraints
   for (auto const& constraint : constraintsCopy) {
@@ -160,14 +160,14 @@ class MochiIsland : public test::MochiSceneTestBase {
   }
 
   // Return the island entity containing an actor. Fail the test if not in an island.
-  entt::entity GetIsland(entt::entity e) const {
+  ecs::Entity GetIsland(ecs::Entity e) const {
     auto const& reg = GetRegistry();
     auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(e);
     EXPECT_NE(static_cast<CIslandMemberInfo const*>(nullptr), memberInfo);
     EXPECT_TRUE(reg.valid(memberInfo->island));
     return memberInfo->island;
   }
-  entt::entity GetIsland(ActorHandle actor) const {
+  ecs::Entity GetIsland(ActorHandle actor) const {
     return GetIsland(GetEntity(actor));
   }
 
@@ -189,11 +189,11 @@ class MochiIsland : public test::MochiSceneTestBase {
 
     // Check CIslandMemberInfo for all actors, including nested ones.
     struct Local {
-      static void CheckIslandMembershipRecursive(entt::registry const& reg, entt::entity actor) {
+      static void CheckIslandMembershipRecursive(ecs::Registry const& reg, ecs::Entity actor) {
         EXPECT_TRUE(reg.valid(actor));
         auto const* islandMembership = reg.try_get<CIslandMemberInfo const>(actor);
         EXPECT_NE(static_cast<CIslandMemberInfo const*>(nullptr), islandMembership);
-        entt::entity island = islandMembership->island;
+        ecs::Entity island = islandMembership->island;
         EXPECT_TRUE(reg.valid(island));
         EXPECT_TRUE((reg.all_of<TagIsland, CIslandMembers>(island)));
         bool isDirectMember = Contains(reg.get<CIslandMembers const>(island).actors, actor);
@@ -217,7 +217,7 @@ class MochiIsland : public test::MochiSceneTestBase {
     // Make sure that all async potential colliders are valid
     reg.view<CConservativePotentialColliders</*kIsSync*/ false>>().each(
         [&](auto const& potentialColliders) {
-          for (entt::entity const collider : potentialColliders) {
+          for (ecs::Entity const collider : potentialColliders) {
             EXPECT_TRUE(reg.valid(collider));
           }
         });
@@ -225,8 +225,8 @@ class MochiIsland : public test::MochiSceneTestBase {
     // Make sure that all sync potential colliders are in the same islands.
     reg.view<CConservativePotentialColliders</*kIsSync*/ true>>().each(
         [&](auto e, auto const& potentialColliders) {
-          entt::entity island = GetIsland(e);
-          for (entt::entity const collider : potentialColliders) {
+          ecs::Entity island = GetIsland(e);
+          for (ecs::Entity const collider : potentialColliders) {
             EXPECT_TRUE(reg.valid(collider));
             EXPECT_EQ(island, GetIsland(collider)); // Should be in same island by now
           }
@@ -283,9 +283,9 @@ TEST_IF_F(MOCHI_HAS_THREADS, MochiIslandParallel, StaticArticulatedLinkIsStableA
   _scene->GetActor(cubeHandle)->SetRootTransform(cubeTransform, test::ExpectOK{});
 
   auto& reg = GetRegistry();
-  entt::entity const rootEntity = GetEntity(rootHandle);
-  entt::entity const childEntity = GetEntity(childHandle);
-  entt::entity const cubeEntity = GetEntity(cubeHandle);
+  ecs::Entity const rootEntity = GetEntity(rootHandle);
+  ecs::Entity const childEntity = GetEntity(childHandle);
+  ecs::Entity const cubeEntity = GetEntity(cubeHandle);
   EXPECT_TRUE(reg.all_of<TagStaticActor>(rootEntity));
   EXPECT_FALSE(reg.all_of<TagStaticActor>(childEntity));
 
@@ -344,7 +344,7 @@ TEST_F(MochiIsland, SingleDynamicActor) {
   ActorHandle actor = CreateRigidActor(false);
   Step();
   EXPECT_EQ(1, GetNumIslands());
-  entt::entity island = GetIsland(actor);
+  ecs::Entity island = GetIsland(actor);
   auto const& members = reg.get<CIslandMembers const>(island);
   EXPECT_EQ(1, isize(members.actors));
   EXPECT_EQ(GetEntity(actor), members.actors[0]);
@@ -417,7 +417,7 @@ TEST_F(MochiIsland, VariousContactType) {
   // Sometimes actorB will be nested in a compound
   for (int nested = 0; nested < 2; ++nested) {
     ActorHandle actorC;
-    entt::entity compound = entt::null;
+    ecs::Entity compound = entt::null;
     if (nested) {
       // Put actorB in a nested compound. Also put a second actor in that compound
       // just to prove that it remains in the same island as actorB.
@@ -757,7 +757,7 @@ TEST_F(MochiIsland, ForceSingleIsland) {
       MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
     }
     Step();
-    entt::entity const globalIsland = GetIsland(a);
+    ecs::Entity const globalIsland = GetIsland(a);
     _scene->DestroyActor(a);
     _scene->DestroyActor(b);
     ASSERT_EQ(globalIsland, reg.create(globalIsland));
@@ -778,13 +778,13 @@ TEST_F(MochiIsland, ForceSingleIsland) {
 
 TEST_F(MochiIsland, ShouldRunSingleThreaded) {
   ecs::Registry reg;
-  entt::entity const islandEntity = reg.create();
+  ecs::Entity const islandEntity = reg.create();
   reg.emplace<TagIsland>(islandEntity);
   auto& dofInfo = reg.emplace<CIslandDofInfo>(islandEntity);
   CIslandDescendants descendants;
 
   auto addRigidActor = [&](int numContactSamples) {
-    entt::entity const actor = reg.create();
+    ecs::Entity const actor = reg.create();
     reg.emplace<TagRigidActor>(actor);
     descendants.actors.push_back(actor);
     if (numContactSamples > 0) {
@@ -804,7 +804,7 @@ TEST_F(MochiIsland, ShouldRunSingleThreaded) {
 
   // Check the contact sample threshold.
   addRigidActor(/*numContactSamples*/ 3000);
-  entt::entity const secondActor = addRigidActor(/*numContactSamples*/ 2999);
+  ecs::Entity const secondActor = addRigidActor(/*numContactSamples*/ 2999);
   auto& secondSamples = reg.get<CContactSamples<TimeStep::Current>>(secondActor);
   EXPECT_TRUE(island::ShouldRunSingleThreaded(reg, islandEntity, descendants));
   secondSamples = CContactSamples<TimeStep::Current>{3000};
@@ -821,7 +821,7 @@ TEST_F(MochiIsland, ShouldRunSingleThreaded) {
   EXPECT_TRUE(island::ShouldRunSingleThreaded(reg, islandEntity, descendants));
 
   // Check that non-rigid descendants are rejected.
-  entt::entity const softActor = reg.create();
+  ecs::Entity const softActor = reg.create();
   reg.emplace<TagSoftActor>(softActor);
   descendants.actors.push_back(softActor);
   EXPECT_FALSE(island::ShouldRunSingleThreaded(reg, islandEntity, descendants));

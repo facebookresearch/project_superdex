@@ -34,12 +34,12 @@ using namespace mochi;
 
 // Call once on startup
 namespace mochi::shell {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CShellExportParams>(reg);
   ecs::RegisterComponent<CShellPlasticState>(reg);
 }
 
-real GetActorMass(entt::registry const& reg, entt::entity actor) {
+real GetActorMass(ecs::Registry const& reg, ecs::Entity actor) {
   MOCHI_ASSERT(ecs::Has<TagShellActor>(reg, actor), "Expected shell actor.");
   auto const& material = ecs::Get<CShellMaterialParams const>(reg, actor);
   auto const& mesh = ecs::Get<CTriangularMesh const>(reg, actor);
@@ -281,7 +281,7 @@ static void ScatterShellPlasticity(
   }
 }
 
-void mochi::shell::CommitPendingPlasticity(entt::registry& reg, entt::entity actor) {
+void mochi::shell::CommitPendingPlasticity(ecs::Registry& reg, ecs::Entity actor) {
   auto const* state = ecs::TryGet<CShellPlasticState const>(reg, actor);
   if (state && state->hasPendingReturn) {
     ecs::InvokeOnEntity(&AdvanceShellPlasticity, reg, actor);

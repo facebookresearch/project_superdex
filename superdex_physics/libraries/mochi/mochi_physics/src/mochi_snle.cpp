@@ -17,7 +17,7 @@
 #include "mochi_snle.h"
 
 namespace mochi::snle {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CActorSnle>(reg);
   ecs::RegisterComponent<CCompoundConstraintSnle>(reg);
   ecs::RegisterComponent<CIslandContactSnle>(reg);

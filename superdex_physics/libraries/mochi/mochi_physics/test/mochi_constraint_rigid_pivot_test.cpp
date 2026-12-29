@@ -33,14 +33,14 @@ struct RigidPivotPositionData {
   TimeStepPair<Real3> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidState<kTimeStep>(reg, entities[0], t[kTimeStep], r[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -50,19 +50,19 @@ struct RigidPivotPositionData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetPositionTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToPositionTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -145,14 +145,14 @@ struct RigidPivotToRigidTargetData {
   TimeStepPair<Quaternion> rTarget = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidState<kTimeStep>(reg, entities[0], t[kTimeStep], r[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -162,19 +162,19 @@ struct RigidPivotToRigidTargetData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetTransformTarget<kTimeStep>(reg, e, tTarget[kTimeStep], rTarget[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToTransformTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -285,14 +285,14 @@ struct RigidPivotRotationData {
   TimeStepPair<Quaternion> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetRigidRotation<kTimeStep>(reg, entities[0], r[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -302,19 +302,19 @@ struct RigidPivotRotationData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetRotationTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToRotationTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,

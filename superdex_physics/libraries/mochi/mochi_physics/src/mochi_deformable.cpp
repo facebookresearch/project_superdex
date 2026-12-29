@@ -87,7 +87,7 @@ static void UpdateDirichletBC(
   }
 }
 
-void mochi::PreStepDeformableActorAsync(entt::registry& reg, entt::entity e) {
+void mochi::PreStepDeformableActorAsync(ecs::Registry& reg, ecs::Entity e) {
   MOCHI_PROFILE_SCOPE();
   // Called on an ASYNC WORKER TREAD to prepare a specific soft actor
   // for the simulation step. DO NOT ADD/REMOVE COMPONENTS AT THIS TIME.
@@ -233,7 +233,7 @@ MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ true);
 template <typename DiscretizationType>
 void deformable::EvaluateAsyncContacts(
     ContactAssemblyReg reg,
-    entt::entity e,
+    ecs::Entity e,
     CSimulationParams const& simParams,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     DiscretizationType const& discretization,
@@ -436,7 +436,7 @@ void deformable::EvaluateAsyncContacts(
 
 template void deformable::EvaluateAsyncContacts<CFemSurfaceDiscretization>(
     ContactAssemblyReg,
-    entt::entity,
+    ecs::Entity,
     CSimulationParams const&,
     ecs::OptionalTag<TagQueryActiveContacts>,
     CFemSurfaceDiscretization const&,
@@ -451,7 +451,7 @@ template void deformable::EvaluateAsyncContacts<CFemSurfaceDiscretization>(
 template <typename ActorTag, typename DiscretizationType>
 void deformable::AssembleAsyncContact(
     AssemblyParams const& params,
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<ActorTag, TagUseContact>,
     ecs::Excluded<TagUseDeformableContactSkin>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
@@ -518,7 +518,7 @@ void deformable::AssembleAsyncContact(
 #define MOCHI_ASSEMBLE_ASYNC_CONTACT_INST(ACTOR_TAG, DISCRETIZATION_TYPE)         \
   template void deformable::AssembleAsyncContact<ACTOR_TAG, DISCRETIZATION_TYPE>( \
       AssemblyParams const&,                                                      \
-      entt::entity,                                                               \
+      ecs::Entity,                                                                \
       ecs::Included<ACTOR_TAG, TagUseContact>,                                    \
       ecs::Excluded<TagUseDeformableContactSkin>,                                 \
       ecs::OptionalTag<TagQueryActiveContacts>,                                   \
@@ -621,8 +621,8 @@ void deformable::SetupColliderJacobians(
 }
 
 void deformable::EmplaceContactComponents(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int numContactPartitions) {
   int const numCollidingSamples = VisitContactDiscretization(reg, e, [&](auto const& disc) {
     return isize(reg.emplace<CContactQuadratureWeights>(e, disc).View());
@@ -719,7 +719,7 @@ void mochi::deformable::RecordState(
   }
 }
 
-void mochi::deformable::RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void mochi::deformable::RecordingPipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   ecs::InvokeForEach(&RecordState, reg, entities);
   ecs::InvokeForEach(&RecordRigidTransformEval, reg, entities);
 }

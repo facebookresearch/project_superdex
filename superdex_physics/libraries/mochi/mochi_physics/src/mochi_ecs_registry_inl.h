@@ -23,29 +23,29 @@ namespace mochi::ecs {
 namespace detail {
 
 void RegisterComponentImpl(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SReflect::TypeInfo const* reflectionInfo,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo,
-    std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
-    std::function<void*(entt::registry::base_type& storage, entt::entity)>&& getComponent,
-    std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
-    std::function<void*(entt::registry& reg)>&& tryCtx);
+    std::function<ecs::Registry::base_type&(ecs::Registry& reg)>&& getStorage,
+    std::function<void*(ecs::Registry::base_type& storage, ecs::Entity)>&& getComponent,
+    std::function<void*(ecs::Registry::base_type& storage)>&& compactAndGetRawStorage,
+    std::function<void*(ecs::Registry& reg)>&& tryCtx);
 
 void DetectUnregisteredComponentImpl(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo);
 
 } // namespace detail
 
 template <class ComponentT>
-void DetectUnregisteredComponent(entt::registry const& reg) {
+void DetectUnregisteredComponent(ecs::Registry const& reg) {
   detail::DetectUnregisteredComponentImpl(reg, entt::type_id<ComponentT>(), typeid(ComponentT));
 }
 
 template <class ComponentT>
-void RegisterComponent(entt::registry& reg) {
+void RegisterComponent(ecs::Registry& reg) {
   if constexpr (entt::ignore_as_empty_v<ComponentT>) {
     // This is a "Tag" component. It has no per-entity storage.
     ecs::detail::RegisterComponentImpl(
@@ -53,10 +53,10 @@ void RegisterComponent(entt::registry& reg) {
         SReflect::TryGetTypeInfo<ComponentT>(),
         entt::type_id<ComponentT>(),
         typeid(ComponentT),
-        [](entt::registry& reg) -> entt::registry::base_type& { return reg.storage<ComponentT>(); },
+        [](ecs::Registry& reg) -> ecs::Registry::base_type& { return reg.storage<ComponentT>(); },
         {}, // getComponent
         {}, // compactAndGetRawStorage
-        [](entt::registry& reg) -> void* { return reg.try_ctx<ComponentT>(); });
+        [](ecs::Registry& reg) -> void* { return reg.try_ctx<ComponentT>(); });
   } else {
     // Capture lambdas that can operate on the strongly typed storage pool
     ecs::detail::RegisterComponentImpl(
@@ -64,40 +64,37 @@ void RegisterComponent(entt::registry& reg) {
         SReflect::TryGetTypeInfo<ComponentT>(),
         entt::type_id<ComponentT>(),
         typeid(ComponentT),
-        [](entt::registry& reg) -> entt::registry::base_type& { return reg.storage<ComponentT>(); },
-        [](entt::registry::base_type& storage, entt::entity e) -> void* {
-          using StorageT = typename entt::storage_traits<entt::entity, ComponentT>::storage_type;
+        [](ecs::Registry& reg) -> ecs::Registry::base_type& { return reg.storage<ComponentT>(); },
+        [](ecs::Registry::base_type& storage, ecs::Entity e) -> void* {
+          using StorageT = typename entt::storage_traits<ecs::Entity, ComponentT>::storage_type;
           return &assert_cast<StorageT&>(storage).get(e);
         },
-        [](entt::registry::base_type& storage) -> void* {
-          using StorageT = typename entt::storage_traits<entt::entity, ComponentT>::storage_type;
+        [](ecs::Registry::base_type& storage) -> void* {
+          using StorageT = typename entt::storage_traits<ecs::Entity, ComponentT>::storage_type;
           auto& storageT = assert_cast<StorageT&>(storage);
           storageT.compact();
           return storageT.raw();
         },
-        [](entt::registry& reg) -> void* { return reg.try_ctx<ComponentT>(); });
+        [](ecs::Registry& reg) -> void* { return reg.try_ctx<ComponentT>(); });
   }
-  MOCHI_ASSERT(
-      Registry::From(reg).GetTable<ComponentT>().GetStorage() != nullptr,
-      "Some code uses this component in a registry without including mochi_ecs.h first.");
 }
 
 inline bool ComponentTypeInfo::IsTag() const {
   return !_getComponent; // Not a valid function for tag components
 }
 
-inline Span<entt::entity const> ComponentTypeInfo::GetEntities(entt::registry const& reg) const {
+inline Span<ecs::Entity const> ComponentTypeInfo::GetEntities(ecs::Registry const& reg) const {
   // This requires a const_cast (to avoid needing two version of getStorage), but it does not
   // leak any mutable data to the caller.
-  auto const& storage = _getStorage(const_cast<entt::registry&>(reg));
-  return Span<entt::entity const>{storage.data(), storage.size()};
+  auto const& storage = _getStorage(const_cast<ecs::Registry&>(reg));
+  return Span<ecs::Entity const>{storage.data(), storage.size()};
 }
 
-inline bool ComponentTypeInfo::ContainsEntity(entt::registry const& reg, entt::entity e) const {
-  return _getStorage(const_cast<entt::registry&>(reg)).contains(e);
+inline bool ComponentTypeInfo::ContainsEntity(ecs::Registry const& reg, ecs::Entity e) const {
+  return _getStorage(const_cast<ecs::Registry&>(reg)).contains(e);
 }
 
-inline void* ComponentTypeInfo::TryGet(entt::registry& reg, entt::entity e) const {
+inline void* ComponentTypeInfo::TryGet(ecs::Registry& reg, ecs::Entity e) const {
   if (_getComponent) {
     auto& storage = _getStorage(reg);
     return storage.contains(e) ? _getComponent(storage, e) : nullptr;
@@ -106,29 +103,29 @@ inline void* ComponentTypeInfo::TryGet(entt::registry& reg, entt::entity e) cons
   }
 }
 
-inline void const* ComponentTypeInfo::TryGet(entt::registry const& reg, entt::entity e) const {
-  return TryGet(const_cast<entt::registry&>(reg), e); // const-in-const-out is OK
+inline void const* ComponentTypeInfo::TryGet(ecs::Registry const& reg, ecs::Entity e) const {
+  return TryGet(const_cast<ecs::Registry&>(reg), e); // const-in-const-out is OK
 }
 
-inline void* ComponentTypeInfo::TryCtx(entt::registry& reg) const {
+inline void* ComponentTypeInfo::TryCtx(ecs::Registry& reg) const {
   return _tryCtx(reg);
 }
 
-inline void const* ComponentTypeInfo::TryCtx(entt::registry const& reg) const {
-  return _tryCtx(const_cast<entt::registry&>(reg)); // const-in-const-out is OK
+inline void const* ComponentTypeInfo::TryCtx(ecs::Registry const& reg) const {
+  return _tryCtx(const_cast<ecs::Registry&>(reg)); // const-in-const-out is OK
 }
 
-inline void* const* ComponentTypeInfo::TryGetPageTable(entt::registry& reg) const {
+inline void* const* ComponentTypeInfo::TryGetPageTable(ecs::Registry& reg) const {
   return _compactAndGetRawStorage
       ? static_cast<void* const*>(_compactAndGetRawStorage(_getStorage(reg)))
       : nullptr;
 }
 
-inline void ComponentTypeInfo::Clear(entt::registry& reg) const {
+inline void ComponentTypeInfo::Clear(ecs::Registry& reg) const {
   _getStorage(reg).clear();
 }
 
-inline void ComponentTypeInfo::EmplaceTag(entt::registry& reg, entt::entity e) const {
+inline void ComponentTypeInfo::EmplaceTag(ecs::Registry& reg, ecs::Entity e) const {
   MOCHI_ASSERT_VERBOSE(IsTag(), "Only tag components can be emplaced without a value");
   _getStorage(reg).emplace(e);
 }
@@ -147,7 +144,7 @@ inline entt::id_type ComponentTypeInfo::GetEnttHash() const {
 
 template <class AttributeT>
 inline void EnumerateComponentsWithAttribute(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     std::function<void(ComponentTypeInfo const& info)> const& onEach) {
   EnumerateComponentsWithAttribute(reg, SReflect::GetTypeId<AttributeT>(), onEach);
 }

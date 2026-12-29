@@ -62,8 +62,8 @@ namespace mochi {
 // Adds the gradient wrt the root or center-of-mass transform of a dynamic rigid actor or link, as
 // (translation, quaternion XYZW), to the state gradient of the actor or of its articulated actor.
 static void AddRigidTransformGradient(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     Span<real const> gradOutput,
     bool isRootTransform) {
   auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
@@ -307,7 +307,7 @@ GetRigidVelocityBackward(Actor* actor, Span<real const> gradOutput, bool isAngul
 
   // CDiffDerivedVelGrad stores the derived velocity adjoint. A rigid actor has its own. An
   // articulated actor has one for the joint velocities and the velocities of all its links.
-  entt::entity owner = e;
+  ecs::Entity owner = e;
   int offset = isAngular ? RigidSize::kDTrans : 0;
   if (auto const* artEntity = ecs::TryGet<CArticulatedEntity const>(reg, e)) {
     // The link rows follow the reducedDofsDim joint velocity rows. Each link has 6 rows, in link
@@ -372,8 +372,8 @@ static void ConvertArticulatedGradientLieToRotationVectorImpl(
 }
 
 static void AddControllerTargetVelocityGradient(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     real dtCurrent,
     ColumnVectorView<real> outGrad) {
   auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
@@ -429,8 +429,8 @@ void diffsim::ResetArticulatedTargetPoseBackward(
 }
 
 static void GetArticulatedJointVelocityGradient(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     real dt,
     ColumnVectorView<real> outGradient) {
   auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
@@ -443,8 +443,8 @@ static void GetArticulatedJointVelocityGradient(
 }
 
 static void GetArticulatedLinkVelocityGradient(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     real dt,
     ColumnVectorView<real> outGradient) {
   auto const& velocities = ecs::Get<CArticulatedLinkVels const>(reg, e);

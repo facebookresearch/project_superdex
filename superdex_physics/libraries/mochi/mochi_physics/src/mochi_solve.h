@@ -37,15 +37,15 @@ namespace mochi {
  */
 void GetSolutions(
     ColumnVectorView<real> outSolutions,
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     int baseOffset);
 
 /*
  * Copy a solution vector to the position components of the state of all actors.
  */
 void SetSolutions(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants,
     ColumnVectorView<real const> solution);
 
@@ -53,13 +53,13 @@ void SetSolutions(
 // selection, if eligible; otherwise std::nullopt, so that it is auto-selected. Use this, not
 // ActorSnle::GetActivePreconditionerTypeOverride, to get the type used in the island solve.
 [[nodiscard]] std::optional<PreconditionerType>
-GetActorPreconditionerType(entt::registry const& reg, entt::entity island, entt::entity actor);
+GetActorPreconditionerType(ecs::Registry const& reg, ecs::Entity island, ecs::Entity actor);
 } // namespace mochi
 
 namespace mochi::solver {
 void SetTimeIntegratorState(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     TimeIntegratorParams const& params,
     int iStage);
 
@@ -67,22 +67,22 @@ void SetTimeIntegratorState(
  * Pipeline executed before the first time integration stage of the time step. Each actor is
  * responsible for computing its differential variables (if any) at the beginning of the time step.
  */
-void PreFirstStageLocalPipeline(entt::registry& reg, CIslandDescendants const& descendants);
+void PreFirstStageLocalPipeline(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 /*
  * Pipeline executed before each time integration stage. Each actor is responsible for computing its
  * position and velocity state at the beginning of the time integration stage.
  */
 void PreStageLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     SnleProblem<real>& problem);
 
-void PostStageLocalPipeline(entt::registry& reg, CIslandDescendants const& descendants);
+void PostStageLocalPipeline(ecs::Registry& reg, CIslandDescendants const& descendants);
 
 [[nodiscard]] TimeIntegratorParams const& GetIslandTimeIntegratorParams(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandDescendants const& descendants,
     IntegrationMethod const& targetMethod);
 
@@ -95,8 +95,8 @@ void PostStageLocalPipeline(entt::registry& reg, CIslandDescendants const& desce
  * that is a function of the state of multiple actors, such as collision detection.
  */
 void UpdateDerivedStateBeforeAssembly(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     GradTarget gradTarget,
     CIslandDescendants const& descendants);
 
@@ -108,7 +108,7 @@ void UpdateDerivedStateBeforeAssembly(
  * outside the solve, such as queries, need all nodes at the current state.
  */
 void ResolveAllNodeSkinningAndBlendingPipeline(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants);
 
 /*
@@ -123,8 +123,8 @@ void ResolveAllNodeSkinningAndBlendingPipeline(
  * the current state (e.g., CArticulatedFullPose and the CRootTransform of articulated links).
  */
 SnleProblem<real> InitIslandAssembly(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     bool syncCurrentState);
 
@@ -144,16 +144,16 @@ SnleProblem<real> InitIslandAssembly(
  *                   empty, derivative assembly is skipped.
  */
 void AssembleIsland(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants,
     ColumnVectorView<real> outRes,
     MatrixView<real> outDRes);
 
 // Step in time all the actors in a simulation island.
 bool StepIslandNewtonAsync(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants);
 
 /*
@@ -167,8 +167,8 @@ bool StepIslandNewtonAsync(
  *   be updated in UpdateDerivedStateBeforeAssembly, which is executed during this pipeline.
  */
 void AssembleIslandPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     AssemblyParams const& params,
     SnleProblem<real>& problem);
 
@@ -178,24 +178,24 @@ void AssembleIslandPipeline(
 void GatherSnleDataFromActors(
     SnleProblem<real>& outProblem,
     AssemblyParams const& params,
-    entt::registry& reg,
-    entt::entity island,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    ecs::Entity island,
+    Span<ecs::Entity const> actors,
     bool includeIslandSnles = true);
 
 // Applies the Dirichlet boundary conditions of the actors to the gathered problem. It zeroes the
 // residual rows and the dresidual rows and columns of the fixed DoFs.
 void ApplyBoundaryConditionsToProblem(
-    entt::registry& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors,
     AssemblyParams const& params,
     SnleProblem<real>& problem);
 
 // Sets to zero the rows of the DoFs that Dirichlet boundary conditions fix, in a vector of the DoFs
 // of an island.
 void SetZeroOnFixedDofs(
-    entt::registry const& reg,
-    Span<entt::entity const> actors,
+    ecs::Registry const& reg,
+    Span<ecs::Entity const> actors,
     ColumnVectorView<real> outVector);
 
 /*
@@ -207,8 +207,8 @@ void SetZeroOnFixedDofs(
  * PostNewSolutionLocalPipeline MUST be updated in UpdateDerivedStateBeforeAssembly.
  */
 void PostNewSolutionLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     ColumnVectorView<real> outSolution);
 
 /*
@@ -220,8 +220,8 @@ void PostNewSolutionLocalPipeline(
  * PostNewIncrementLocalPipeline MUST be updated in UpdateDerivedStateBeforeAssembly.
  */
 void PostNewIncrementLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
+    ecs::Registry& reg,
+    ecs::Entity island,
     ColumnVectorView<real const> increment,
     ColumnVectorView<real> outSolution);
 
@@ -233,7 +233,7 @@ void PostNewIncrementLocalPipeline(
 void UpdateJacobiansSubpipeline(
     TaskSemaphore& actorJacobianSem,
     TaskSemaphore& softSkinnedJacobianSem,
-    entt::registry& reg,
+    ecs::Registry& reg,
     GradTarget gradTarget,
     CIslandDescendants const& descendants);
 } // namespace mochi::solver

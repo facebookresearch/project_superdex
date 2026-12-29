@@ -298,8 +298,8 @@ struct TagUseNewtonEulerInertia {};
 
 // Get the Newton solver parameters for a simulation island.
 void GetIslandNewtonParams(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     NewtonSolverParams& outNewtonParams);
 
 // Whether an assembly reports the energy and residual of the terms without a potential (see
@@ -318,10 +318,10 @@ void SetDirichletBCs(CDirichletBC<real> const& dirichlet, ColumnVectorView<real>
 // Call after externally overwriting actor state. Clears multi-step integration data and the
 // convergence status, enables conservative-step-bounds relaxation for the next step, and requests
 // clearing friction preload.
-void InvalidateActorStepHistory(entt::registry& reg, entt::entity actor);
+void InvalidateActorStepHistory(ecs::Registry& reg, ecs::Entity actor);
 
 namespace simulation {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace simulation
 
 } // namespace mochi

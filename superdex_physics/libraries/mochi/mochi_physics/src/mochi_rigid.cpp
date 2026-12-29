@@ -131,7 +131,7 @@ void rigid::SetVelocity(
 template <GradTarget kGradTarget>
 [[nodiscard]] static bool AssembleRigidBodyAsyncContactResponse(
     ContactAssemblyReg reg,
-    entt::entity e,
+    ecs::Entity e,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     ContactEvalConfig const& config,
     CTimeIntegratorState const& intState,
@@ -723,7 +723,7 @@ void mochi::rigid::EntityPostNewIncrement(
 
 void mochi::rigid::EntityAssemble(
     AssemblyParams const& params,
-    entt::entity e,
+    ecs::Entity e,
     CActorSnle& outActorSnle,
     ecs::Included<TagRigidActor>,
     ContactAssemblyReg reg,
@@ -911,8 +911,8 @@ static VMatrix3x3r UserMomentOfInertia(RigidActorParams const& params, Error& er
 
 // Called at the end of InitRigidActor if the actor is dynamic (not static)
 static void InitRigidActor_Dynamic(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidActorParams const& params,
     bool useContact,
     Shape const* shapePtr,
@@ -1209,8 +1209,8 @@ static void InitRigidActor_Dynamic(
 
 // Used for both static and dynamic rigid actors
 void mochi::InitRigidActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidActorParams const& params,
     bool isArticulatedLink,
     bool useContact,
@@ -1436,8 +1436,8 @@ void mochi::InitRigidActor(
 }
 
 void mochi::InitDifferentiableRigidActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     bool isArticulatedLink) {
   MOCHI_ASSERT_VERBOSE(!ecs::Has<TagStaticActor>(reg, e), "Do not call on static actors");
 
@@ -1476,7 +1476,7 @@ static void ApplyRigidBoundaryConditions(
   }
 }
 
-void mochi::PreStepRigidActorAsync(entt::registry& reg, entt::entity e) {
+void mochi::PreStepRigidActorAsync(ecs::Registry& reg, ecs::Entity e) {
   MOCHI_PROFILE_SCOPE();
 
   // Apply boundary conditions
@@ -1633,13 +1633,13 @@ Aabb mochi::GetStaticColliderStepBounds(
   return ExpandColliderBoundsForContact(stepBounds, contactParams, roundingPadding);
 }
 
-Real2 mochi::GetStaticColliderStageFractionRange(entt::registry const& reg) {
+Real2 mochi::GetStaticColliderStageFractionRange(ecs::Registry const& reg) {
   return GetTimeIntegratorParams(reg.ctx<CSimulationParams const>().integrationMethod)
       .StageFractionRange();
 }
 
 namespace mochi::rigid {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CRigidBodyInertia>(reg);
   ecs::RegisterComponent<CRigidVel<TimeStep::Current>>(reg);
   ecs::RegisterComponent<CRigidVel<TimeStep::Previous>>(reg);
@@ -1698,7 +1698,7 @@ void ApplyStaticStepStart(
   outMotion.hasVelocity = false;
 }
 
-real GetActorMass(entt::registry const& reg, entt::entity actor) {
+real GetActorMass(ecs::Registry const& reg, ecs::Entity actor) {
   MOCHI_ASSERT(ecs::Has<TagRigidActor>(reg, actor), "Expected rigid actor.");
   MOCHI_ASSERT(
       !ecs::Has<TagStaticActor>(reg, actor) || ecs::Has<TagArticulatedLinkActor>(reg, actor),
@@ -1706,7 +1706,7 @@ real GetActorMass(entt::registry const& reg, entt::entity actor) {
   return ecs::Get<CRigidBodyInertia const>(reg, actor).GetMass();
 }
 
-std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt::entity actor) {
+std::optional<RigidVelocity> TryGetRigidVelocity(ecs::Registry const& reg, ecs::Entity actor) {
   // Soft actors
   if (auto const* prev = ecs::TryGet<CPrevRigidVelocity const>(reg, actor)) {
     return RigidVelocity{

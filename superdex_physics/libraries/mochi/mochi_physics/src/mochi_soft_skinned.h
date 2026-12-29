@@ -33,7 +33,7 @@ struct CRomProjectionStrategy;
 
 // Composition linking a nested soft actor to its articulated parent.
 struct CSkinnedComposition : public NoCopy {
-  entt::entity articulated;
+  ecs::Entity articulated;
   ActorHandle articulatedHandle;
 };
 
@@ -142,8 +142,8 @@ void AddArticulatedDResidual(
 // Initialize a nested soft actor attached by blended::AttachNestedSoftActors, with the posed energy
 // terms of its params, whose modes are resolved.
 void InitSkinnedActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     NestedSoftActorParams const& params,
     bool useContact,
     Error& error);
@@ -178,7 +178,7 @@ void EntityPreFirstStage(
 /*
  * Pipeline executed before each time integration stage.
  */
-void PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 /*
  * System executed after each time integration stage. It must be called after
@@ -197,22 +197,22 @@ void EntityPostStage(
 /*
  * Pipeline executed after the last time integration stage of the time step.
  */
-void PostLastStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void PostLastStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 /*
  * Pipeline to resolve current skinning displacements for all nodes, including inactive nodes when
  * subsampling is enabled.
  */
 void ResolveAllNodeSkinningDisplacementsPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities);
 
 /*
  * Synchronize a nested soft actor's current skinned displacement and velocity after an external
  * displacement and velocity change. If it belongs to a blended actor, republishes the parent's
  * final displacement and invalidates the parent's step history.
  */
-void SynchronizeAfterExternalChange(entt::registry& reg, entt::entity e);
+void SynchronizeAfterExternalChange(ecs::Registry& reg, ecs::Entity e);
 
 // Compute the world-space skinned velocity of a nested soft actor with posed inertia. This
 // velocity is a state.
@@ -258,7 +258,7 @@ void UpdateMaxGeometrySpeed(
  * nested soft actor and make them consistent with the state. Must be called after
  * articulated::compound::UpdateDerivedStatePipeline()
  */
-void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities);
+void UpdateDerivedStatePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities);
 
 /*
  * Pipeline to update Jacobians for assembly. Must be called after
@@ -266,12 +266,12 @@ void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> en
  * include the articulated actors of the entities.
  */
 void UpdateJacobiansPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> compoundActors,
-    Span<entt::entity const> entities);
+    ecs::Registry& reg,
+    Span<ecs::Entity const> compoundActors,
+    Span<ecs::Entity const> entities);
 
 // Call once on startup
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace skinned
 

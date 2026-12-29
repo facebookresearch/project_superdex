@@ -29,8 +29,8 @@ constexpr int kNumPartitions = 3;
 template <TimeStep kTimeStep>
 using CActiveCollisionsAsync = CActiveCollisions</*kIsSync*/ false, kTimeStep>;
 
-entt::entity Entity(int value) {
-  return static_cast<entt::entity>(value);
+ecs::Entity Entity(int value) {
+  return static_cast<ecs::Entity>(value);
 }
 
 template <TimeStep kTimeStep>

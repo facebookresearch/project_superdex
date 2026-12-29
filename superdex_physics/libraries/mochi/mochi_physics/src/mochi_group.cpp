@@ -17,7 +17,7 @@
 #include "mochi_group.h"
 
 namespace mochi::group {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CGroupMembers>(reg);
   ecs::RegisterComponent<CGroupMemberInfo>(reg);
 }

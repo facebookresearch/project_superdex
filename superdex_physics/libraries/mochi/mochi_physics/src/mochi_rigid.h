@@ -126,7 +126,7 @@ template <TimeStep kTimeStep>
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetStaticColliderTransform(
     TimeIntegratorState const& intState,
     ecs::PartialRegistry<CStaticPrescribedMotion const> reg,
-    entt::entity collider,
+    ecs::Entity collider,
     CRootTransform const& root) {
   real const fraction = GetStageFraction<kTimeStep>(intState);
   // Only standalone static actors move during a step. Others, e.g., static articulated links, start
@@ -147,7 +147,7 @@ template <TimeStep kTimeStep>
     TimeIntegratorState const& intState,
     ecs::PartialRegistry<TagStaticActor const, TagRigidActor const, CStaticPrescribedMotion const>
         reg,
-    entt::entity e,
+    ecs::Entity e,
     CRootTransform const& root) {
   static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
 
@@ -172,7 +172,7 @@ template <TimeStep kTimeStep>
     ContactAssemblyReg reg,
     Double3 const& comWorld,
     ActiveCollision const& collision) {
-  entt::entity const collider = collision.colliderEntity;
+  ecs::Entity const collider = collision.colliderEntity;
   MOCHI_ASSERT_VERBOSE(reg.all_of<TagStaticActor>(collider), "Async colliders are static.");
 
   PreciseTransformRT const worldFromCollider = GetStaticColliderTransform<kTimeStep>(
@@ -197,7 +197,7 @@ template <TimeStep kTimeStep>
 // Stage fraction range of the scene's integration method. Islands run this method or fall back to
 // one whose fractions lie in [0, 1], e.g., Backward Euler in quasistatic steps and previews, so it
 // contains the fractions of every island.
-[[nodiscard]] Real2 GetStaticColliderStageFractionRange(entt::registry const& reg);
+[[nodiscard]] Real2 GetStaticColliderStageFractionRange(ecs::Registry const& reg);
 
 /**************************************************************************
   ECS Rigid-body Actor Utils
@@ -205,8 +205,8 @@ template <TimeStep kTimeStep>
 
 // Initialize a rigid-body actor (static or dynamic)
 void InitRigidActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     RigidActorParams const& params,
     bool isArticulatedLink,
     bool useContact,
@@ -214,10 +214,10 @@ void InitRigidActor(
     Error& error);
 
 // Initialization specific to a differentiable scene
-void InitDifferentiableRigidActor(entt::registry& reg, entt::entity e, bool isArticulatedLink);
+void InitDifferentiableRigidActor(ecs::Registry& reg, ecs::Entity e, bool isArticulatedLink);
 
 // To be run pre-simulation step for all rigid actors
-void PreStepRigidActorAsync(entt::registry& reg, entt::entity e);
+void PreStepRigidActorAsync(ecs::Registry& reg, ecs::Entity e);
 
 namespace rigid {
 
@@ -298,7 +298,7 @@ template <TimeStep kStep>
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetWorldFromCenterOfMass(
     ecs::PartialRegistry<CRigidState<kStep> const, CRootTransform const, CRigidBodyInertia const>
         reg,
-    entt::entity e) {
+    ecs::Entity e) {
   MOCHI_ASSERT_VERBOSE(
       reg.template all_of<CRigidBodyInertia>(e),
       "Only dynamic rigid actors and links have a center-of-mass pose.");
@@ -544,7 +544,7 @@ void EntityPostNewIncrement(
 // Assemble the full DOFs of the rigid body. Includes gravity, inertia, and contact.
 void EntityAssemble(
     AssemblyParams const& params,
-    entt::entity e,
+    ecs::Entity e,
     CActorSnle& outActorSnle,
     ecs::Included<TagRigidActor>,
     ContactAssemblyReg reg,
@@ -668,10 +668,10 @@ void AddExternalTorqueChartTerm(
     CDofOffset const& dofOffset,
     CExternalForces const& externalForces);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 // Get the mass of a rigid actor.
-[[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] real GetActorMass(ecs::Registry const& reg, ecs::Entity actor);
 
 // World-space rigid velocity of an actor. The linear velocity is that of referencePointLocal.
 struct RigidVelocity {
@@ -686,8 +686,8 @@ struct RigidVelocity {
 // point at the bounding-sphere center. Soft actors report CPrevRigidVelocity, with reference point
 // at its approximate center of mass. Returns std::nullopt if the actor has no rigid velocity.
 [[nodiscard]] std::optional<RigidVelocity> TryGetRigidVelocity(
-    entt::registry const& reg,
-    entt::entity actor);
+    ecs::Registry const& reg,
+    ecs::Entity actor);
 
 } // namespace rigid
 

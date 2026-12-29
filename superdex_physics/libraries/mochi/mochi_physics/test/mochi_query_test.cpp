@@ -1312,7 +1312,7 @@ TEST_IF_F(MOCHI_TEST_ROM_HDF5, ActorQueryTest, RomNodeVelocitiesCoverInactiveNod
   auto& reg = GetRegistry();
   // Sampling one element out of every 40 leaves most nodes outside the hyper-reduction sample mesh.
   Actor* const duck = CreateRomDuck(_mochiContext, _scene, 2_r, Real3{}, 40);
-  entt::entity const entity = mochi::GetEntity(reg, duck->GetHandle(), test::ExpectOK{});
+  ecs::Entity const entity = mochi::GetEntity(reg, duck->GetHandle(), test::ExpectOK{});
   reg.get<CVelocitySlice<real, TimeStep::Current>>(entity).value.SetRandom(234, -1_r, 1_r);
   constexpr real kDt = 0.01_r;
   _scene->Step(kDt);
@@ -1888,7 +1888,7 @@ TEST_F(ConstraintQueryTest, TargetMotionOfLastStepIsKept) {
   real constexpr kDt = 1e-2_r;
   auto [cube, constraint, target0] = CreateCubeWithTarget(_scene);
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(constraint->GetHandle());
+  ecs::Entity const e = GetEntity(constraint->GetHandle());
   auto const getOld = [&] {
     return reg.get<CConstraintTarget<Real3, TimeStep::StageStart>>(e).value;
   };
@@ -1921,7 +1921,7 @@ TEST_F(ConstraintQueryTest, UpdateOldTargetDeterminesOldTarget) {
   real constexpr kDt = 1e-2_r;
   auto [cube, constraint, target0] = CreateCubeWithTarget(_scene);
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(constraint->GetHandle());
+  ecs::Entity const e = GetEntity(constraint->GetHandle());
   auto const getOld = [&] {
     return reg.get<CConstraintTarget<Real3, TimeStep::StageStart>>(e).value;
   };
@@ -1946,7 +1946,7 @@ TEST_F(ConstraintQueryTest, MovingTargetResumesAfterRestore) {
   real constexpr kDt = 1e-2_r;
   auto [cube, constraint, target0] = CreateCubeWithTarget(_scene);
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(constraint->GetHandle());
+  ecs::Entity const e = GetEntity(constraint->GetHandle());
   auto const getOld = [&] {
     return reg.get<CConstraintTarget<Real3, TimeStep::StageStart>>(e).value;
   };
@@ -2594,7 +2594,7 @@ TEST_F(ActorQueryTest, SimulationTimeRoundTripsUnlessRejected) {
 TEST_F(ActorQueryTest, AssemblyQueriesAreRefCounted) {
   Actor* const actor = CreateRigidCube(_scene, 1_r, Real3{0_r, 0_r, 0_r});
   auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(actor);
+  ecs::Entity const e = GetEntity(actor);
   auto const requiresAssembly = [&]() { return reg.all_of<TagQueryRequiresAssembly>(e); };
 
   QueryHandle const nodePositions =
@@ -2684,7 +2684,7 @@ TEST_F(ActorQueryTest, DebugDrawRespectsActorVisibility) {
 
 TEST_F(ActorQueryTest, HidingActorReleasesOnlyDebugQueries) {
   Actor* const actor = CreateSoftCube(_scene, 1_r, Real3{});
-  entt::entity const e = GetEntity(actor);
+  ecs::Entity const e = GetEntity(actor);
   auto const& reg = GetRegistry();
   auto& draw = _scene->GetDebugDraw();
   draw.Enable(true);

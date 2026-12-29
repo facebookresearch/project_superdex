@@ -29,70 +29,67 @@ namespace transmission {
 
 // Add a linear transmission to an articulated actor
 int AddLinearTransmission(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     experimental::LinearTransmissionParams const& params,
     Error& error);
 
 // Add a spatial tendon (routed through link-local waypoints) to an articulated actor
 int AddSpatialTendon(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     experimental::SpatialTendonParams const& params,
     Error& error);
 
 // Attach different types of actuators to a given transmission
 void AttachDisplacementControlActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::DisplacementControlActuatorParams const& params,
     Error& error);
 
 void AttachForceControlActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::ForceControlActuatorParams const& params,
     Error& error);
 
 void AttachMcKibbenActuator(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     experimental::McKibbenActuatorParams const& params,
     Error& error);
 
 void SetTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real const> stateVariables,
     Error& error);
 
-[[nodiscard]] real GetTransmissionDisplacement(
-    entt::registry& reg,
-    entt::entity e,
-    int transmissionIndex,
-    Error& error);
+[[nodiscard]] real
+GetTransmissionDisplacement(ecs::Registry& reg, ecs::Entity e, int transmissionIndex, Error& error);
 
 void GetTransmissionDisplacementJacobian(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real> outJacobian,
     Error& error);
 
 void GetTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Span<real> outStateVariables,
     Error& error);
 
 int GetNumTransmissionActuatorStateVariables(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     int transmissionIndex,
     Error& error);
 } // namespace transmission

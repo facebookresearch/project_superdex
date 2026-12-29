@@ -21,7 +21,7 @@
 using namespace mochi;
 
 static void RemoveAbsentCollidersAndClear(
-    Span<entt::entity const> colliders,
+    Span<ecs::Entity const> colliders,
     DynamicArray<ActiveCollision>& collisions) {
   collisions.erase(
       std::remove_if(
@@ -35,14 +35,14 @@ static void RemoveAbsentCollidersAndClear(
 }
 
 template <bool kIsSync, TimeStep kTimeStep>
-void CActiveCollisions<kIsSync, kTimeStep>::SetUp(Span<entt::entity const> potentialColliders) {
+void CActiveCollisions<kIsSync, kTimeStep>::SetUp(Span<ecs::Entity const> potentialColliders) {
   // Detects entries added or reordered outside this class since the previous pass.
   MOCHI_ASSERT_VERBOSE(IsSortedAndUnique(), "Expected sorted and unique active collisions.");
 
   if (_numPartitions == 1) {
     RemoveAbsentCollidersAndClear(potentialColliders, *this);
     bool appended = false;
-    for (entt::entity const colliderEntity : potentialColliders) {
+    for (ecs::Entity const colliderEntity : potentialColliders) {
       auto const wasPotential = std::any_of(begin(), end(), [&](auto const& collision) {
         return collision.colliderEntity == colliderEntity;
       });
@@ -67,12 +67,12 @@ void CActiveCollisions<kIsSync, kTimeStep>::SetUp(Span<entt::entity const> poten
   RemoveAbsentCollidersAndClear(potentialColliders, _aggregateCollisions);
 
   size_t const numRetainedAggregates = _aggregateCollisions.size();
-  for (entt::entity const colliderEntity : potentialColliders) {
+  for (ecs::Entity const colliderEntity : potentialColliders) {
     auto const it = std::lower_bound(
         _aggregateCollisions.begin(),
         _aggregateCollisions.begin() + numRetainedAggregates,
         colliderEntity,
-        [](ActiveCollision const& aggregate, entt::entity entity) {
+        [](ActiveCollision const& aggregate, ecs::Entity entity) {
           return aggregate.colliderEntity < entity;
         });
     if (it == _aggregateCollisions.begin() + numRetainedAggregates ||
@@ -94,7 +94,7 @@ void CActiveCollisions<kIsSync, kTimeStep>::SetUp(Span<entt::entity const> poten
 
 template <bool kIsSync, TimeStep kTimeStep>
 ContactDetectionResult& CActiveCollisions<kIsSync, kTimeStep>::ActivatePartitionResult(
-    entt::entity colliderEntity,
+    ecs::Entity colliderEntity,
     int partitionId) {
   MOCHI_ASSERT_VERBOSE(
       partitionId >= 0 && partitionId < _numPartitions, "Invalid contact partition.");
@@ -135,9 +135,9 @@ void CActiveCollisions<kIsSync, kTimeStep>::RestoreAggregateResults() {
 }
 
 #define MOCHI_INSTANTIATE_ACTIVE_COLLISIONS(isSync, timeStep)                                    \
-  template void CActiveCollisions<isSync, timeStep>::SetUp(Span<entt::entity const>);            \
+  template void CActiveCollisions<isSync, timeStep>::SetUp(Span<ecs::Entity const>);             \
   template ContactDetectionResult& CActiveCollisions<isSync, timeStep>::ActivatePartitionResult( \
-      entt::entity, int);                                                                        \
+      ecs::Entity, int);                                                                         \
   template void CActiveCollisions<isSync, timeStep>::RestoreAggregateResults()
 MOCHI_INSTANTIATE_ACTIVE_COLLISIONS(/*kIsSync*/ false, TimeStep::Current);
 MOCHI_INSTANTIATE_ACTIVE_COLLISIONS(/*kIsSync*/ false, TimeStep::StageStart);

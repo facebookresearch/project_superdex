@@ -47,7 +47,7 @@ class SceneProfiler : public test::MochiSceneTestBase {
     return CreateBox(Real3{0_r, -0.01_r, 0_r}, /*isStatic*/ false);
   }
 
-  entt::entity GetIsland(Actor const* actor) const {
+  ecs::Entity GetIsland(Actor const* actor) const {
     return GetRegistry().get<CIslandMemberInfo const>(GetEntity(actor->GetHandle())).island;
   }
 

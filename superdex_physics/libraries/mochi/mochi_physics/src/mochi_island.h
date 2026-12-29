@@ -50,18 +50,18 @@ struct CIslandMembers : CGroupMembers {};
 // WARNING: Updated in island::PreStep. May not be up-to-date in between steps.
 struct CIslandDescendants : NoCopy {
   // All entities in the island
-  std::vector<entt::entity> actors;
+  std::vector<ecs::Entity> actors;
 
   // Entities of specific types. The compound, rigid, soft, shell and rod lists partition actors;
   // the others are subsets of them.
-  std::vector<entt::entity> compoundActors; // TagCompoundActor (includes articulated actors)
-  std::vector<entt::entity> rigidActors; // TagRigidActor (includes articulated links)
-  std::vector<entt::entity> articulatedLinkActors; // TagArticulatedLinkActor
-  std::vector<entt::entity> softActors; // TagSoftActor (includes roms)
-  std::vector<entt::entity> shellActors; // TagShellActor
-  std::vector<entt::entity> rodActors; // TagRodActor
-  std::vector<entt::entity> nestedSoftActors; // TagNestedSoftActor
-  std::vector<entt::entity> blendedActors; // TagBlendedActor
+  std::vector<ecs::Entity> compoundActors; // TagCompoundActor (includes articulated actors)
+  std::vector<ecs::Entity> rigidActors; // TagRigidActor (includes articulated links)
+  std::vector<ecs::Entity> articulatedLinkActors; // TagArticulatedLinkActor
+  std::vector<ecs::Entity> softActors; // TagSoftActor (includes roms)
+  std::vector<ecs::Entity> shellActors; // TagShellActor
+  std::vector<ecs::Entity> rodActors; // TagRodActor
+  std::vector<ecs::Entity> nestedSoftActors; // TagNestedSoftActor
+  std::vector<ecs::Entity> blendedActors; // TagBlendedActor
 
   void Clear() {
     actors.clear();
@@ -78,7 +78,7 @@ struct CIslandDescendants : NoCopy {
 
 // Each entity within an island has CIslandMemberInfo, including those nested within compounds.
 struct CIslandMemberInfo : NoCopy {
-  entt::entity island = {};
+  ecs::Entity island = {};
 
   // True if the entity is nested within a compound.
   // False if the entity is directly listed by CIslandMembers.
@@ -150,7 +150,7 @@ struct TagIslandCompositionChanged {};
 // Logical island state. Direct members are sorted within each island, and islands are sorted by
 // their first member. Compound composition is completed before capture and must remain unchanged.
 struct CapturedIslandsData {
-  DynamicArray<entt::entity> members;
+  DynamicArray<ecs::Entity> members;
   DynamicArray<int> numMembers;
   DynamicArray<int> restSteps;
   DynamicArray<double> restTime;
@@ -201,27 +201,27 @@ namespace mochi::island {
 */
 
 // Create an island with no members.
-entt::entity CreateEmpty(entt::registry& reg);
+ecs::Entity CreateEmpty(ecs::Registry& reg);
 
 // Create an island, then call AddActor (see below).
-entt::entity CreateForActor(entt::registry& reg, entt::entity actor);
+ecs::Entity CreateForActor(ecs::Registry& reg, ecs::Entity actor);
 
 // Add an actor to an island. It must NOT be a member of another island nor group.
-void AddActor(entt::registry& reg, entt::entity island, entt::entity actor);
+void AddActor(ecs::Registry& reg, ecs::Entity island, ecs::Entity actor);
 
 // Call this when a an actor is added to a compound and the compound is already in an island. It
 // will add CIslandMemberInfo to the nested child actor and any nested descendants of it.
 void AddNestedActor(
-    entt::registry& reg,
-    entt::entity island,
-    entt::entity parentCompound,
-    entt::entity nestedChild);
+    ecs::Registry& reg,
+    ecs::Entity island,
+    ecs::Entity parentCompound,
+    ecs::Entity nestedChild);
 
 // Remove an actor from its current island (if any). Destroy the island if empty.
-void RemoveActor(entt::registry& reg, entt::entity actor);
+void RemoveActor(ecs::Registry& reg, ecs::Entity actor);
 
 // Add differentiability components to the island.
-void InitDifferentiableIsland(entt::registry& reg, entt::entity island);
+void InitDifferentiableIsland(ecs::Registry& reg, ecs::Entity island);
 
 /**************************************************************************
   Island Simulation
@@ -231,13 +231,13 @@ void InitDifferentiableIsland(entt::registry& reg, entt::entity island);
 // is true, apply pending wake requests and put islands at rest to sleep. Otherwise (e.g.,
 // solve-free assembly), keep the sleep state, including pending wake requests, for the next step.
 // WARNING: Must come AFTER updating CConservativeStepBounds and CPotentialColliders for all actors.
-void PreStep(entt::registry& reg, bool updateSleepState);
+void PreStep(ecs::Registry& reg, bool updateSleepState);
 
 // Return whether this island should be stepped in single-threaded mode.
 // WARNING: Must come AFTER island::PreStep, which updates CIslandDofInfo and CIslandDescendants.
 [[nodiscard]] bool ShouldRunSingleThreaded(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants);
 
 // Order-independent hash of the island's actors other than compounds. Unlike a hash of all of them,
@@ -247,47 +247,47 @@ void PreStep(entt::registry& reg, bool updateSleepState);
 [[nodiscard]] uint64_t HashNonCompoundActors(CIslandDescendants const& descendants);
 
 // Complete deferred compound and island maintenance without advancing simulation history.
-void CompleteDeferredMaintenance(entt::registry& reg);
+void CompleteDeferredMaintenance(ecs::Registry& reg);
 
 // Debugging feature exposed to the public API as Scene::GetForceSingleIsland.
-bool GetForceSingleIsland(entt::registry const& reg);
+bool GetForceSingleIsland(ecs::Registry const& reg);
 
 // Whether the next PreStep merges any island into the global island, which the application, the
 // debugger, or TagForceSingleIsland can force.
-[[nodiscard]] bool WillMergeIntoGlobalIsland(entt::registry const& reg);
+[[nodiscard]] bool WillMergeIntoGlobalIsland(ecs::Registry const& reg);
 
 // Debugging feature exposed to the public API as Scene::SetForceSingleIsland.
-void SetForceSingleIsland(entt::registry& reg, bool forceSingleIsland);
+void SetForceSingleIsland(ecs::Registry& reg, bool forceSingleIsland);
 
 // Debugger override, combined (OR) with the application's SetForceSingleIsland, which it does not
 // change.
-bool GetForceSingleIslandByDebugger(entt::registry const& reg);
-void SetForceSingleIslandByDebugger(entt::registry& reg, bool forceSingleIsland);
+bool GetForceSingleIslandByDebugger(ecs::Registry const& reg);
+void SetForceSingleIslandByDebugger(ecs::Registry& reg, bool forceSingleIsland);
 
 /**************************************************************************
   Unit Testing Support
 */
 
 // FOR UNIT TESTS ONLY: Set a function to call at the start of island::PreStep.
-void SetTestCallback_PreIslandUpdate(entt::registry& reg, std::function<void()> fn);
+void SetTestCallback_PreIslandUpdate(ecs::Registry& reg, std::function<void()> fn);
 
 // FOR UNIT TESTS ONLY: Set a function to call at the end of island::PreStep.
-void SetTestCallback_PostIslandUpdate(entt::registry& reg, std::function<void()> fn);
+void SetTestCallback_PostIslandUpdate(ecs::Registry& reg, std::function<void()> fn);
 
 // Callback receiving the residual of an island's last assembly in a step, or of its solve-free
 // assembly in a zero step. It may be called concurrently for different islands.
 using AssembledResidualCallback =
-    std::function<void(entt::entity island, ColumnVectorView<real const> residual)>;
+    std::function<void(ecs::Entity island, ColumnVectorView<real const> residual)>;
 
 // FOR UNIT TESTS ONLY: Set a function to call with each island's assembled residual.
-void SetTestCallback_AssembledResidual(entt::registry& reg, AssembledResidualCallback fn);
+void SetTestCallback_AssembledResidual(ecs::Registry& reg, AssembledResidualCallback fn);
 
 // Call the assembled-residual test callback, if set. No-op otherwise.
 void InvokeTestCallback_AssembledResidual(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     ColumnVectorView<real const> residual);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace mochi::island

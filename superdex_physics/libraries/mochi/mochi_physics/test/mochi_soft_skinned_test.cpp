@@ -237,7 +237,7 @@ TEST_F(CreateSoftSkinnedActorNameTest, ResolvesDefaultEnergyModes) {
   auto const softs = actor->GetNestedSoftActors(test::ExpectOK{});
   for (int i = 0; i < 3; ++i) {
     SCOPED_TRACE(testing::Message() << "soft " << i);
-    entt::entity const e = GetEntity(softs[i]);
+    ecs::Entity const e = GetEntity(softs[i]);
     auto const& posed = ecs::Get<CSkinnedEnergy const>(reg, e);
     EXPECT_EQ(i == 2, posed.stress);
     EXPECT_TRUE(posed.inertia);
@@ -485,7 +485,7 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
   }
 
   // Expects the skin of entity e to be at its rest coordinates in the articulated root frame.
-  void ExpectSkinAtRestInRootFrame(entt::entity e) {
+  void ExpectSkinAtRestInRootFrame(ecs::Entity e) {
     auto const& reg = GetRegistry();
     auto const rest = Unflatten<Real3 const>(
         MakeConstSpan(reg.get<CArticulatedSkinningData const>(e).restCoords));

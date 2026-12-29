@@ -199,7 +199,7 @@ static void ExpectBodyUniformTranslationAssembly(
   constexpr Real3 kStageStartDispl = {-0.1_r, 0.25_r, 0.05_r};
   constexpr Real3 kStageStartVel = {2_r, -1_r, 3_r};
   auto& reg = GetRegistry(scene);
-  entt::entity const e = GetEntity(reg, actor->GetHandle(), ExpectOK{});
+  ecs::Entity const e = GetEntity(reg, actor->GetHandle(), ExpectOK{});
   constexpr auto kSkinned = DisplacementLayer::Skinned;
   ColumnVector<real>& displ = posed
       ? reg.get<CDisplacementSlice<real, TimeStep::Current, kSkinned>>(e).value
@@ -306,7 +306,7 @@ static void ExpectBodyUniformTranslationAssembly(
 
 void ExpectUniformTranslationAssembly(Scene* scene, Actor* actor, real relTol) {
   auto& reg = GetRegistry(scene);
-  entt::entity const e = GetEntity(reg, actor->GetHandle(), ExpectOK{});
+  ecs::Entity const e = GetEntity(reg, actor->GetHandle(), ExpectOK{});
   // Shells always have inertia. Only a nested soft actor puts terms on its posed body, as its
   // skinned energy records.
   bool const actorHasInertia = reg.any_of<TagShellActor, TagUseInertia>(e);
@@ -333,12 +333,12 @@ ColumnVector<real> SumNonPotentialResiduals(SnleProblem<real> const& problem) {
 }
 
 void ExpectDissipationIsNonPotential(
-    entt::registry& reg,
+    ecs::Registry& reg,
     SnleProblem<real>& problem,
     std::optional<DissipationCoefficients> coefficients) {
   auto& simParams = reg.ctx<CSimulationParams>();
   LineSearchType const lineSearchType = simParams.nonLinearSolver.lineSearchType;
-  DynamicArray<std::pair<entt::entity, ContactParams>> contactParams;
+  DynamicArray<std::pair<ecs::Entity, ContactParams>> contactParams;
   for (auto [e, params] : reg.view<CContactParams const>().each()) {
     contactParams.emplace_back(e, params);
   }
@@ -449,10 +449,10 @@ void ExpectDissipationIsNonPotential(
   }
 }
 
-bool ExpectAlignmentGateIsNonPotential(entt::registry& reg, SnleProblem<real>& problem) {
+bool ExpectAlignmentGateIsNonPotential(ecs::Registry& reg, SnleProblem<real>& problem) {
   auto& simParams = reg.ctx<CSimulationParams>();
   LineSearchType const lineSearchType = simParams.nonLinearSolver.lineSearchType;
-  DynamicArray<std::pair<entt::entity, ContactParams>> contactParams;
+  DynamicArray<std::pair<ecs::Entity, ContactParams>> contactParams;
   for (auto [e, params] : reg.view<CContactParams const>().each()) {
     contactParams.emplace_back(e, params);
   }
@@ -513,7 +513,7 @@ bool ExpectAlignmentGateIsNonPotential(entt::registry& reg, SnleProblem<real>& p
 void TestIslandsAfterTouch(
     Scene* scene,
     real dt,
-    std::function<void(entt::registry& reg, entt::entity island, SnleProblem<real>& problem)> const&
+    std::function<void(ecs::Registry& reg, ecs::Entity island, SnleProblem<real>& problem)> const&
         test) {
   auto& reg = GetRegistry(scene);
 
@@ -543,7 +543,7 @@ void TestIslandsAfterTouch(
 
   // With elasto-plastic friction, the anchors advanced by the step, as the next step uses them.
   PrepareFrictionAnchors(reg, /*promotePending*/ true);
-  for (entt::entity const island : reg.view<CIslandDescendants const>()) {
+  for (ecs::Entity const island : reg.view<CIslandDescendants const>()) {
     SnleProblem<real> problem = solver::InitIslandAssembly(
         reg, island, reg.get<CIslandDescendants const>(island), /*syncCurrentState*/ true);
     ColumnVector<real> increment(problem.GetDofsSize());
@@ -580,7 +580,7 @@ void TestIslandsAfterTouch(
 
 void ExpectDissipationIsNonPotentialAfterTouch(Scene* scene, real dt) {
   TestIslandsAfterTouch(
-      scene, dt, [](entt::registry& reg, entt::entity /*island*/, SnleProblem<real>& problem) {
+      scene, dt, [](ecs::Registry& reg, ecs::Entity /*island*/, SnleProblem<real>& problem) {
         ExpectDissipationIsNonPotential(reg, problem, kDissipationCoefficients);
         ExpectAlignmentGateIsNonPotential(reg, problem);
       });

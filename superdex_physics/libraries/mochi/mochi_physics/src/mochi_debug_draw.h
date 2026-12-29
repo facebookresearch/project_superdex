@@ -107,11 +107,11 @@ class DebugDrawCollector {
     - May be called concurrently for many systems and entities.
 */
 struct DebugDrawSystem {
-  using DrawSceneFn = std::function<void(entt::registry const& reg, DebugDrawCollector& out)>;
+  using DrawSceneFn = std::function<void(ecs::Registry const& reg, DebugDrawCollector& out)>;
   using DrawEntityFn =
-      std::function<void(entt::registry const& reg, entt::entity e, DebugDrawCollector& out)>;
-  using SystemEnableFn = std::function<void(entt::registry& reg, bool enabled)>;
-  using EntityEnableFn = std::function<void(entt::registry& reg, entt::entity, bool enabled)>;
+      std::function<void(ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out)>;
+  using SystemEnableFn = std::function<void(ecs::Registry& reg, bool enabled)>;
+  using EntityEnableFn = std::function<void(ecs::Registry& reg, ecs::Entity, bool enabled)>;
 
   // Feature name reported to the user. Must be unique.
   std::string name;
@@ -184,13 +184,13 @@ class DebugDrawInternal : public DebugDraw {
 
   // Create an implementation of this interface
   static std::unique_ptr<DebugDrawInternal> Create(
-      entt::registry& registry,
+      ecs::Registry& registry,
       TaskScheduler& scheduler);
 
  protected:
-  using EcsComponentSet = entt::sparse_set const*;
-  using EcsComponentObserver = entt::sink<entt::sigh<void(entt::registry&, entt::entity)>>;
-  virtual entt::registry& GetRegistry() = 0;
+  using EcsComponentSet = ecs::SparseSet const*;
+  using EcsComponentObserver = entt::sink<entt::sigh<void(ecs::Registry::Base&, ecs::Entity)>>;
+  virtual ecs::Registry& GetRegistry() = 0;
   virtual void RegisterSystemImpl(
       DebugDrawSystem&& system,
       Span<EcsComponentSet const> requiredTypes = {},
@@ -205,7 +205,7 @@ class DebugDrawInternal : public DebugDraw {
 template <class... RequiredComponentT>
 inline void DebugDrawInternal::RegisterSystem(DebugDrawSystem system) {
   if constexpr (sizeof...(RequiredComponentT) != 0) {
-    entt::registry& reg = GetRegistry();
+    ecs::Registry& reg = GetRegistry();
     EcsComponentSet requiredTypes[] = {&reg.storage<RequiredComponentT>()...};
     EcsComponentObserver onRequiredConstruct[] = {reg.on_construct<RequiredComponentT>()...};
     EcsComponentObserver onRequiredDestroy[] = {reg.on_destroy<RequiredComponentT>()...};
@@ -228,7 +228,7 @@ inline void DebugDrawInternal::RegisterSystem(
   static_assert(
       (!std::is_same_v<ExcludedComponentTypes, TagExcludedFromDebugDraw> && ...),
       "Actors hidden with EnableActor are always excluded.");
-  entt::registry& reg = GetRegistry();
+  ecs::Registry& reg = GetRegistry();
   EcsComponentSet excludedTypes[] = {&reg.storage<ExcludedComponentTypes>()...};
   EcsComponentObserver onExcludedConstruct[] = {reg.on_construct<ExcludedComponentTypes>()...};
   EcsComponentObserver onExcludedObservers[] = {reg.on_destroy<ExcludedComponentTypes>()...};

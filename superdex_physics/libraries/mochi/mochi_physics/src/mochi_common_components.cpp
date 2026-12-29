@@ -17,7 +17,7 @@
 #include "mochi_common_components.h"
 
 namespace mochi::common_components {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   // ECS Component Types:
 
 #define MOCHI_REGISTER_ALL_TIME_STEPS(component)              \

@@ -29,8 +29,8 @@ struct ExperimentalSoftActorParams;
 
 // Initializes a soft actor from parameters with the given tetrahedral mesh and deep flow shape.
 void InitSoftActor(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     SoftActorParams const& params,
     experimental::ExperimentalSoftActorParams const& experimentalParams,
     bool useContact,
@@ -40,6 +40,6 @@ void InitSoftActor(
     Error& error);
 
 // Warns about nonzero mass (stiffness) damping on a soft actor without inertia (stress).
-void WarnIfSoftDampingInactive(entt::registry const& reg, entt::entity e);
+void WarnIfSoftDampingInactive(ecs::Registry const& reg, ecs::Entity e);
 
 } // namespace mochi

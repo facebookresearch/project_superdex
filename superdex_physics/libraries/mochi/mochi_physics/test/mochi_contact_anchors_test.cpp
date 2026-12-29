@@ -63,7 +63,7 @@ static CContactSamples<TimeStep::Current> MakeSamples(int numSamples) {
 // those offsets, so that the anchors rebuilt from them are at points equal to the offsets. They all
 // keep their anchors, unless told otherwise.
 static ActiveCollision MakeCollision(
-    entt::entity collider,
+    ecs::Entity collider,
     DynamicArray<int> const& samples,
     DynamicArray<Real3> const& offsets,
     DynamicArray<bool> keepsAnchor = {}) {
@@ -86,7 +86,7 @@ static Double3 FindAnchorPoint(
     DynamicArray<FrictionAnchor> const& anchors,
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
     int sample,
-    entt::entity collider) {
+    ecs::Entity collider) {
   int const i = FindFrictionAnchor(index, anchors, sample, entt::to_integral(collider));
   return i == kSentinelIndex ? Double3{} : anchors[i].point;
 }
@@ -267,8 +267,8 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   // colliders a and b. They are interleaved across the async and sync contacts, so the rebuild has
   // to group them. Points: (2, a) = 1, (0, a) = 4, (0, b) = 2, (2, b) = 3, along x.
   void RebuildInterleavedAnchors(
-      entt::entity a,
-      entt::entity b,
+      ecs::Entity a,
+      ecs::Entity b,
       DynamicArray<FrictionAnchor>& anchors,
       CFrictionAnchorIndex<AnchorSet::Active>& index,
       CContactSamples<TimeStep::Current> const& samples) {
@@ -283,7 +283,7 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   // Expects both anchor sets and an index, empty or with an entry per contact sample.
   void ExpectAnchorComponents(Actor* actor) {
     auto& reg = GetRegistry();
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     ASSERT_TRUE((reg.all_of<
                  CFrictionAnchors<AnchorSet::Active>,
                  CFrictionAnchors<AnchorSet::Pending>,
@@ -317,9 +317,9 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   }
 
   // Seeds an anchor of the actor's sample 0 on each collider, as after a step.
-  void SeedAnchors(Actor* actor, DynamicArray<entt::entity> const& colliders) {
+  void SeedAnchors(Actor* actor, DynamicArray<ecs::Entity> const& colliders) {
     DynamicArray<ActiveCollision> collisions;
-    for (entt::entity const collider : colliders) {
+    for (ecs::Entity const collider : colliders) {
       collisions.push_back(MakeCollision(collider, {0}, {Real3{1_r, 0_r, 0_r}}));
     }
     RebuildAnchors(GetAnchors(actor), GetIndex(actor), GetSamples(actor), collisions);
@@ -327,10 +327,10 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   }
 
   // Colliders of the actor's anchors, in storage order.
-  DynamicArray<entt::entity> GetAnchorColliders(Actor* actor) {
-    DynamicArray<entt::entity> colliders;
+  DynamicArray<ecs::Entity> GetAnchorColliders(Actor* actor) {
+    DynamicArray<ecs::Entity> colliders;
     for (auto const& anchor : GetAnchors(actor)) {
-      colliders.push_back(static_cast<entt::entity>(anchor.collider));
+      colliders.push_back(static_cast<ecs::Entity>(anchor.collider));
     }
     return colliders;
   }
@@ -439,7 +439,7 @@ class FrictionAnchors : public test::MochiSceneTestBase {
     auto const [sample, position] = DeepestContactOnPlane(actor);
     ASSERT_GE(sample, 0);
     real const delta = ContactParams{}.preslidingDisplacement;
-    entt::entity const plane = GetEntity(_plane);
+    ecs::Entity const plane = GetEntity(_plane);
     Real3 const seededOffset{3_r * delta, 0_r, 0_r};
     ActiveCollision seeded = MakeCollision(plane, {sample}, {seededOffset});
     seeded.collisionResult.positionsOrigin = position;
@@ -535,8 +535,8 @@ static std::string IntegratorName(::testing::TestParamInfo<IntegrationMethod> co
 // order in a single pass.
 TEST_F(FrictionAnchors, RebuildAppendsAdjacentAnchorsInContactOrder) {
   CreatePlane();
-  entt::entity const a = GetEntity(_plane);
-  entt::entity const b = GetEntity(CreateRigidCube());
+  ecs::Entity const a = GetEntity(_plane);
+  ecs::Entity const b = GetEntity(CreateRigidCube());
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(3);
@@ -564,8 +564,8 @@ TEST_F(FrictionAnchors, RebuildAppendsAdjacentAnchorsInContactOrder) {
 // not depend on: a sample has at most one anchor per rigid collider.
 TEST_F(FrictionAnchors, RebuildGroupsBySample) {
   CreatePlane();
-  entt::entity const a = GetEntity(_plane);
-  entt::entity const b = GetEntity(CreateRigidCube());
+  ecs::Entity const a = GetEntity(_plane);
+  ecs::Entity const b = GetEntity(CreateRigidCube());
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(4);
@@ -592,8 +592,8 @@ TEST_F(FrictionAnchors, RebuildGroupsBySample) {
 // zero.
 TEST_F(FrictionAnchors, FillFindsAnchorsOfSamplesWithSeveralColliders) {
   CreatePlane();
-  entt::entity const a = GetEntity(_plane);
-  entt::entity const b = GetEntity(CreateRigidCube());
+  ecs::Entity const a = GetEntity(_plane);
+  ecs::Entity const b = GetEntity(CreateRigidCube());
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(4);
@@ -618,19 +618,19 @@ TEST_F(FrictionAnchors, FillFindsAnchorsOfSamplesWithSeveralColliders) {
 // of a destroyed one does not inherit its anchors: its contacts get zero offsets.
 TEST_F(FrictionAnchors, FillIgnoresAnchorsOfRecycledColliders) {
   CreatePlane();
-  entt::entity const a = GetEntity(_plane);
+  ecs::Entity const a = GetEntity(_plane);
   Actor* cube = CreateRigidCube();
-  entt::entity const b = GetEntity(cube);
+  ecs::Entity const b = GetEntity(cube);
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(4);
   RebuildInterleavedAnchors(a, b, anchors, index, samples);
 
   _scene->DestroyActor(cube);
-  entt::entity const recycled = GetEntity(CreateRigidCube());
+  ecs::Entity const recycled = GetEntity(CreateRigidCube());
   ASSERT_EQ(
-      entt::entt_traits<entt::entity>::to_entity(b),
-      entt::entt_traits<entt::entity>::to_entity(recycled));
+      entt::entt_traits<ecs::Entity>::to_entity(b),
+      entt::entt_traits<ecs::Entity>::to_entity(recycled));
   ASSERT_NE(b, recycled);
 
   ActiveCollision collision = MakeCollision(recycled, {2, 0}, {});
@@ -646,7 +646,7 @@ TEST_F(FrictionAnchors, FillIgnoresAnchorsOfRecycledColliders) {
 // 1, and the fill recovers the 2^-26 offset, which subtracting in float would lose.
 TEST_F(FrictionAnchors, RebuildOfFilledOffsetsKeepsAnchorPoints) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(2);
@@ -686,8 +686,8 @@ TEST_F(FrictionAnchors, RebuildOfFilledOffsetsKeepsAnchorPoints) {
 // use elasto-plastic friction, e.g., with a deformable collider, have no keep mask.
 TEST_F(FrictionAnchors, RebuildKeepsAnchorsOfKeptContacts) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
-  entt::entity const soft = GetEntity(CreateSoftCube());
+  ecs::Entity const plane = GetEntity(_plane);
+  ecs::Entity const soft = GetEntity(CreateSoftCube());
   DynamicArray<FrictionAnchor> anchors;
   CFrictionAnchorIndex<AnchorSet::Active> index;
   auto const samples = MakeSamples(4);
@@ -714,7 +714,7 @@ TEST_F(FrictionAnchors, RebuildKeepsAnchorsOfKeptContacts) {
 // Rebuilding Pending and promoting it into Active reuse each array's capacity.
 TEST_F(FrictionAnchors, RebuildReusesCapacity) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   CFrictionAnchors<AnchorSet::Active> active;
   CFrictionAnchors<AnchorSet::Pending> pending;
   CFrictionAnchorIndex<AnchorSet::Active> index;
@@ -759,7 +759,7 @@ TEST_F(FrictionAnchors, RebuildReusesCapacity) {
 // index of the remaining anchors, built at the start of the step.
 TEST_F(FrictionAnchors, PlacingColliderShiftsRemainingAnchorGroups) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* collider = CreateRigidCube();
   Actor* colliding = CreateRigidCube();
   RebuildInterleavedAnchors(
@@ -789,7 +789,7 @@ TEST_F(FrictionAnchors, PlacingColliderShiftsRemainingAnchorGroups) {
 // all their colliders drops them all.
 TEST_F(FrictionAnchors, PlacingOtherActorKeepsAnchors) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* collider = CreateRigidCube();
   Actor* other = CreateRigidCube();
   Actor* colliding = CreateRigidCube();
@@ -1006,7 +1006,7 @@ TEST_F(FrictionAnchors, OnlyRigidCollidersHaveAnchorOffsets) {
     }
   };
   for (Actor* actor : {soft, rigid}) {
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     expectOffsets(reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(e));
     expectOffsets(reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(e));
   }
@@ -1047,7 +1047,7 @@ TEST_P(FrictionAnchorsIntegrator, StickingAnchorsStayAtTheirMaterialPoints) {
 
   SetTangentialLoad(-kLoadRatio);
   auto const findPoint = [&](FrictionAnchor const& anchor) {
-    auto const collider = static_cast<entt::entity>(anchor.collider);
+    auto const collider = static_cast<ecs::Entity>(anchor.collider);
     return FindAnchorPoint(GetAnchors(cube), GetIndex(cube), anchor.sample, collider);
   };
   for (int i = 0; i < 50; ++i) {
@@ -1110,7 +1110,7 @@ INSTANTIATE_TEST_SUITE_P(
 // it, at the start of the next step. Anchors on other colliders stay.
 TEST_F(FrictionAnchors, PlacingRigidActorDropsItsAnchorsAndThoseOnIt) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* placed = CreateRigidCube();
   Actor* other = CreateRigidCube();
   std::array<std::function<void()>, 2> const placements = {
@@ -1130,7 +1130,7 @@ TEST_F(FrictionAnchors, PlacingRigidActorDropsItsAnchorsAndThoseOnIt) {
       },
       [&] {
         EXPECT_TRUE(GetAnchors(placed).empty());
-        EXPECT_EQ(DynamicArray<entt::entity>{plane}, GetAnchorColliders(other));
+        EXPECT_EQ(DynamicArray<ecs::Entity>{plane}, GetAnchorColliders(other));
         ExpectAnchors(GetAnchors(placed), GetPendingAnchors(placed));
         ExpectAnchors(GetAnchors(other), GetPendingAnchors(other));
       });
@@ -1139,7 +1139,7 @@ TEST_F(FrictionAnchors, PlacingRigidActorDropsItsAnchorsAndThoseOnIt) {
 // Every explicit static velocity override clears preload; pose-only motion keeps it.
 TEST_F(FrictionAnchors, StaticVelocityOverridesClearAnchors) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* cube = CreateRigidCube();
   auto const move = [&] {
     TransformRT moved = _plane->GetRootTransform();
@@ -1254,7 +1254,7 @@ TEST_F(FrictionAnchors, PlacingSoftActorDropsItsAnchors) {
 // actors on them.
 TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfLinks) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* chain = CreateArticulatedChain();
   std::array<Actor*, 2> const links = {GetLink(chain, 0), GetLink(chain, 1)};
   for (Actor* link : links) {
@@ -1273,7 +1273,7 @@ TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfLinks) {
         for (Actor* link : links) {
           EXPECT_TRUE(GetAnchors(link).empty());
         }
-        EXPECT_EQ(DynamicArray<entt::entity>{plane}, GetAnchorColliders(other));
+        EXPECT_EQ(DynamicArray<ecs::Entity>{plane}, GetAnchorColliders(other));
       });
 }
 
@@ -1281,7 +1281,7 @@ TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfLinks) {
 // actor itself, and those of other actors on its links, here on its static root link.
 TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfSkin) {
   CreatePlane();
-  entt::entity const plane = GetEntity(_plane);
+  ecs::Entity const plane = GetEntity(_plane);
   Actor* skinned = test::CreateThreeBoneSkinnedActor(
       _mochiContext, _scene, 0_r, 0_r, 0_r, ActorBoundaryElementType::Default);
   ExpectAnchorComponents(skinned);
@@ -1296,7 +1296,7 @@ TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfSkin) {
       },
       [&] {
         EXPECT_TRUE(GetAnchors(skinned).empty());
-        EXPECT_EQ(DynamicArray<entt::entity>{plane}, GetAnchorColliders(other));
+        EXPECT_EQ(DynamicArray<ecs::Entity>{plane}, GetAnchorColliders(other));
       });
 }
 
@@ -1365,12 +1365,12 @@ TEST_F(FrictionAnchors, VelocityAndCenterOfMassSettersClearAnchors) {
 // colliders drop.
 TEST_F(FrictionAnchors, ManyColliderClearRequestsDropOnlyRequestedAnchors) {
   CreatePlane();
-  entt::entity const retained = GetEntity(_plane);
+  ecs::Entity const retained = GetEntity(_plane);
   Actor* other = CreateRigidCube();
-  DynamicArray<entt::entity> colliders{retained};
+  DynamicArray<ecs::Entity> colliders{retained};
   for (int i = 0; i < 300; ++i) {
     CreatePlane();
-    entt::entity const collider = GetEntity(_plane);
+    ecs::Entity const collider = GetEntity(_plane);
     colliders.push_back(collider);
     GetRegistry().get<CFrictionAnchorClearRequest>(collider).requested = true;
   }
@@ -1788,7 +1788,7 @@ TEST_F(FrictionAnchors, RestoreStateRestoresActiveAndPendingAnchors) {
     EXPECT_EQ(
         anchor.point,
         FindAnchorPoint(
-            GetAnchors(cube), index, anchor.sample, static_cast<entt::entity>(anchor.collider)))
+            GetAnchors(cube), index, anchor.sample, static_cast<ecs::Entity>(anchor.collider)))
         << "sample " << anchor.sample;
   }
   Step(1);

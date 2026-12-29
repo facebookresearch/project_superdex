@@ -458,8 +458,8 @@ ArticulatedJointParams Joint(ArticulatedJointType type, Real3 const& offset = {}
 // changing the joint DoFs. Updates the components that depend on the pose of the link: the link
 // transform and full pose of the articulated actor, and the rigid state and root transform of the
 // link.
-void SetCurrentLinkPose(entt::registry& reg, entt::entity link, TransformRT const& stateFromLink) {
-  entt::entity const articulated = reg.get<CArticulatedEntity const>(link).entity;
+void SetCurrentLinkPose(ecs::Registry& reg, ecs::Entity link, TransformRT const& stateFromLink) {
+  ecs::Entity const articulated = reg.get<CArticulatedEntity const>(link).entity;
   int const poseOffset = reg.get<CDofOffset const>(link).poseOffset;
   TransformToRawPose(
       stateFromLink,
@@ -513,7 +513,7 @@ ComputeMeritLinkGradients(Scene* scene, Actor const* actor, SnleProblem<real>& p
       .forces = DynamicArray<Real3>(numLinks, Real3{}),
       .torques = DynamicArray<Real3>(numLinks, Real3{})};
   for (int i = 0; i < numLinks; ++i) {
-    entt::entity const link = GetEntity(reg, links[i], test::ExpectOK{});
+    ecs::Entity const link = GetEntity(reg, links[i], test::ExpectOK{});
     if (reg.all_of<TagStaticActor>(link)) {
       continue;
     }
@@ -943,8 +943,7 @@ TEST_IF_P(MOCHI_USE_DOUBLE_PRECISION, ArticulatedJointWrenchMatrixTest, FiniteDi
   }
 
   auto& reg = GetRegistry();
-  entt::entity const island =
-      reg.get<CIslandMemberInfo const>(GetEntity(actor->GetHandle())).island;
+  ecs::Entity const island = reg.get<CIslandMemberInfo const>(GetEntity(actor->GetHandle())).island;
   SnleProblem<real> problem = solver::InitIslandAssembly(
       reg, island, reg.get<CIslandDescendants const>(island), /*syncCurrentState*/ true);
   // Evaluate the joint wrenches at the unperturbed state.
@@ -992,7 +991,7 @@ TEST_IF_P(
 
   // Keeps usesWorkerThreads in sync with the heuristic. TSAN builds check every case.
   auto const& reg = GetRegistry();
-  entt::entity const island = reg.get<CIslandMemberInfo const>(GetEntity(actor)).island;
+  ecs::Entity const island = reg.get<CIslandMemberInfo const>(GetEntity(actor)).island;
   EXPECT_EQ(
       GetParam().usesWorkerThreads,
       !island::ShouldRunSingleThreaded(reg, island, reg.get<CIslandDescendants const>(island)));

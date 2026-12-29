@@ -28,14 +28,14 @@ namespace mochi {
 
 // Stores the list of actors and constraints that belong to a group (e.g compound).
 struct CGroupMembers : NoCopy {
-  std::vector<entt::entity> actors;
-  std::vector<entt::entity> constraints;
+  std::vector<ecs::Entity> actors;
+  std::vector<ecs::Entity> constraints;
 };
 
 // Each entity member of a group (listed by CGroupMembers) should have CGroupMemberInfo.
 struct CGroupMemberInfo : NoCopy {
-  explicit CGroupMemberInfo(entt::entity g) : group(g) {}
-  entt::entity group = {};
+  explicit CGroupMemberInfo(ecs::Entity g) : group(g) {}
+  ecs::Entity group = {};
 };
 
 /**************************************************************************
@@ -43,13 +43,13 @@ struct CGroupMemberInfo : NoCopy {
 */
 
 // Enumerate the actors within a group, including those nested within sub-groups.
-// OnEachFunc is any callable object with signature: void(entt::entity)
+// OnEachFunc is any callable object with signature: void(ecs::Entity)
 template <typename OnEachFunc>
 void ForEachDescendant(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CGroupMembers const& children,
     OnEachFunc const& onEach) {
-  for (entt::entity child : children.actors) {
+  for (ecs::Entity child : children.actors) {
     onEach(child);
     if (auto const* grandchildren = ecs::TryGet<CGroupMembers const>(reg, child)) {
       ForEachDescendant(reg, *grandchildren, onEach);
@@ -61,8 +61,8 @@ void ForEachDescendant(
 // call ForEachDescendant (see above).
 template <typename OnEachFunc>
 void ForEntityAndEachDescendant(
-    entt::registry const& reg,
-    entt::entity& parent,
+    ecs::Registry const& reg,
+    ecs::Entity& parent,
     OnEachFunc const& onEach) {
   onEach(parent);
   if (auto const* children = ecs::TryGet<CGroupMembers const>(reg, parent)) {
@@ -71,7 +71,7 @@ void ForEntityAndEachDescendant(
 }
 
 namespace group {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

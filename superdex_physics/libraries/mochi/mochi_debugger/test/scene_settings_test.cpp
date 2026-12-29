@@ -135,7 +135,7 @@ class SceneSettingsTest : public MochiDebuggerTest {
     return numThreads;
   }
 
-  static entt::registry& GetRegistry(Scene* scene) {
+  static ecs::Registry& GetRegistry(Scene* scene) {
     return assert_cast<SceneImpl*>(scene)->GetRegistry();
   }
 

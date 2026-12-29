@@ -57,7 +57,7 @@ static void RegisterDebugDrawSystem_ActorRootTransform(DebugDrawInternal& debugD
   system.name = "Actor Root Transform";
   system.description =
       "Draw an RGB tri-axis for the XYZ basis vectors of the actor's local coordinate space.";
-  system.onDrawEntityLocalSpace = [](entt::registry const&, entt::entity, DebugDrawCollector& out) {
+  system.onDrawEntityLocalSpace = [](ecs::Registry const&, ecs::Entity, DebugDrawCollector& out) {
     constexpr real kScale = 0.05_r; // TODO: this should be configurable in some way
     out.AddTriAxis(TransformRT{}, kScale);
   };
@@ -70,7 +70,7 @@ static void RegisterDebugDrawSystem_ActorRigidPivotEvalPoint(DebugDrawInternal& 
   system.description =
       "Draw an RGB tri-axis for the point used to evaluate a soft actor's rigid pivot. Usually near the center-of-mass.";
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& pivotEval = ecs::Get<CRigidTransformEval const>(reg, e);
         auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         // The pivot is inside the mesh. Scale the tri-axis so it sticks out of the mesh.
@@ -86,8 +86,8 @@ static void RegisterDebugDrawSystem_ActorRigidBodyInertia(DebugDrawInternal& deb
   system.description =
       "Draw a scaled tri-axis representing the actor's principal axes and moments of inertia at the COM.";
   // TODO: this would be better visualized as an ellipsoid
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityWorldSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, e);
     auto const& root = ecs::Get<CRootTransform const>(reg, e);
@@ -132,7 +132,7 @@ static void RegisterDebugDrawSystem_ActorAabbWorld(DebugDrawInternal& debugDraw)
   system.description = "Draw a wireframe box for the actor's world-space Aabb.";
   system.sortingDepth -= 3_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& root = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const& bv = ecs::Get<CBoundingVolume const>(reg, e);
         if (std::holds_alternative<Plane>(bv.localShape)) {
@@ -151,7 +151,7 @@ static void RegisterDebugDrawSystem_ActorAabbWorldConservative(DebugDrawInternal
       "Draw a wireframe box for the actor's conservative step bounds (used for island culling).";
   system.sortingDepth -= 4_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& worldBounds = ecs::Get<CConservativeStepBounds const>(reg, e).worldAabb;
         out.AddWireframeAabb(worldBounds, MakeColor(0xFF9933FF));
       };
@@ -164,7 +164,7 @@ static void RegisterDebugDrawSystem_ActorAabbLocal(DebugDrawInternal& debugDraw)
   system.description = "Draw a wireframe box for the actor's local-space AABB.";
   system.sortingDepth -= 2_r; // Draw after the world-space Aabb, but before most other stuff
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& bv = ecs::Get<CBoundingVolume const>(reg, e);
         if (std::holds_alternative<Plane>(bv.localShape)) {
           // This is an infinite plane. Don't draw anything.
@@ -177,7 +177,7 @@ static void RegisterDebugDrawSystem_ActorAabbLocal(DebugDrawInternal& debugDraw)
 
 // Get a world-space Aabb that contains CBoundingVolume for all members of a group (recursively).
 static std::optional<Aabb> GetGroupWorldBounds(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CGroupMembers const& members) {
   Vec4r min = {}, max = {};
   bool hasBounds = false;
@@ -209,7 +209,7 @@ static void RegisterDebugDrawSystem_CompoundAabbWorld(DebugDrawInternal& debugDr
   system.description = "Draw a wireframe box for the compound's world-space AABB.";
   system.sortingDepth -= 5_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& members = ecs::Get<CGroupMembers const>(reg, e);
         if (auto worldAabb = GetGroupWorldBounds(reg, members)) {
           out.AddWireframeAabb(*worldAabb, MakeColor(0xFF8080FF));
@@ -225,7 +225,7 @@ static void RegisterDebugDrawSystem_IslandAabbWorld(DebugDrawInternal& debugDraw
       "Draw a wireframe box around the actors within an island. Sleeping islands are light grey.";
   system.sortingDepth -= 6_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& members = ecs::Get<CIslandMembers const>(reg, e);
         if (auto worldAabb = GetGroupWorldBounds(reg, members)) {
           auto const color = sleep::IsIslandAwake(reg, e) ? MakeColor(0xFF33FFFF) : colors::kSilver;
@@ -242,7 +242,7 @@ static void RegisterDebugDrawSystem_IslandAabbWorldConservative(DebugDrawInterna
       "Draw a wireframe box around the conservative step bounds of all actors within an island. Sleeping islands are light grey.";
   system.sortingDepth -= 7_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& members = ecs::Get<CIslandMembers const>(reg, e);
         Vec4r min = {}, max = {};
         bool hasBounds = false;
@@ -270,11 +270,11 @@ static void RegisterDebugDrawSystem_MeshSurface(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Actor Mesh";
   system.description = "Draw wireframe triangles for the boundary of the actor's volume mesh.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodePositions, enabled, true);
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* query = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
         auto const& mesh = ecs::Get<CSurfaceMesh const>(reg, e);
         auto const* color = ecs::TryGet<CMeshColor const>(reg, e);
@@ -292,11 +292,11 @@ static void RegisterDebugDrawSystem_ActiveBoundaryFaces(DebugDrawInternal& debug
   DebugDrawSystem system;
   system.name = "Actor Mesh (Active Surface Elements)";
   system.description = "Draw wireframe triangles for the actor's active boundary faces.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, enabled, true);
   };
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
     auto const* tetMesh = ecs::TryGet<CTetrahedralMesh const>(reg, e);
@@ -330,8 +330,8 @@ static void RegisterDebugDrawSystem_RodPolyline(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Rod Actor Polyline";
   system.description = "Draw deformed polyline centerline for rod actors";
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     // Get the reference polyline mesh (undeformed configuration)
     auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, e);
@@ -378,7 +378,7 @@ static void RegisterDebugDrawSystem_RodElementFrameAxes(DebugDrawInternal& debug
   system.name = "Rod Element Frame Axes";
   system.description = "Draw local frame axes for rod elements to visualize twisting state";
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         // Get the reference polyline mesh (undeformed configuration)
         auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, e);
 
@@ -452,8 +452,8 @@ static void RegisterDebugDrawSystem_BshDistanceSamples(DebugDrawInternal& debugD
   DebugDrawSystem system;
   system.name = "Actor Bsh Distance Samples";
   system.description = "Draw wireframe points for distance.";
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
     auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
@@ -493,8 +493,8 @@ static void RegisterDebugDrawSystem_BshProxyValues(DebugDrawInternal& debugDraw)
   DebugDrawSystem system;
   system.name = "Actor Bsh Proxy Values";
   system.description = "Draw wireframe points for distance.";
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
     auto const* time = reg.try_ctx<CSceneTime const>();
@@ -536,8 +536,8 @@ static void RegisterDebugDrawSystem_BshStructure(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Actor Bsh";
   system.description = "Draw Bsh Structure";
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
     auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
@@ -586,7 +586,7 @@ static void RegisterDebugDrawSystem_MeshSurfaceLocal(DebugDrawInternal& debugDra
       "Draw a wireframe mesh for the surface of the actor, but freeze the actor's root\n"
       "transform wherever it is. This lets you see how the actor is moving in\n"
       "local-space (if at all).";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Remember the initial transform
     if (enabled) {
       auto& initialTransform = reg.get_or_emplace<mesh_surface_local::CInitialRootTransform>(e);
@@ -597,7 +597,7 @@ static void RegisterDebugDrawSystem_MeshSurfaceLocal(DebugDrawInternal& debugDra
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodePositions, enabled, true);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* query = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
         auto const& mesh = ecs::Get<CSurfaceMesh const>(reg, e);
         auto const& initialRoot = ecs::Get<mesh_surface_local::CInitialRootTransform const>(reg, e);
@@ -631,7 +631,7 @@ static void RegisterDebugDrawSystem_MeshDeformationLocal(DebugDrawInternal& debu
       "Draw a wireframe mesh for the surface of the actor, but freeze the actor's\n"
       "\"rigid pivot\" wherever it is. This lets you see how the actor is deforming\n"
       "independent of any global rotation or translation.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Remember the initial transform
     if (enabled) {
       auto const& root = ecs::Get<CRootTransform>(reg, e);
@@ -644,7 +644,7 @@ static void RegisterDebugDrawSystem_MeshDeformationLocal(DebugDrawInternal& debu
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, enabled, true);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
         auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         // auto const& root = reg.get<CRootTransform>(e);
@@ -671,13 +671,13 @@ static void RegisterDebugDrawSystem_MeshEnergy(DebugDrawInternal& debugDraw) {
   system.description =
       "Draw wireframe triangles for the boundary of the actor's volume mesh.\n"
       "Color mesh based on the elastic energy.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, enabled, true);
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ElasticEnergy, enabled, false);
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         auto const* posQuery = ecs::TryGet<CQueryNodePositions const>(reg, e);
         auto const* energyQuery = ecs::TryGet<CQueryElasticEnergy const>(reg, e);
@@ -709,12 +709,12 @@ static void RegisterDebugDrawSystem_MeshInterior(DebugDrawInternal& debugDraw) {
       "Draw wireframe triangles for all the elements in the actor's volume mesh, including the interior.";
   system.sortingDepth +=
       1.0; // Draw behind default stuff in case they overlap (e.g. with the surface mesh)
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, enabled, true);
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
         auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         if (query && !query->nodePositions.empty()) { // just in case
@@ -732,13 +732,13 @@ static void RegisterDebugDrawSystem_NodeNormals(DebugDrawInternal& debugDraw) {
   system.name = "Actor Node Normals";
   system.description =
       "Draw a line for the normal of each boundary node on the actor's volume mesh.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodePositions, enabled, true);
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodeNormals, enabled, true);
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* posQuery = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
         auto const* normQuery = ecs::TryGet<CQuerySurfaceNodeNormals const>(reg, e);
         if (posQuery && !posQuery->nodePositions.empty() && normQuery &&
@@ -766,8 +766,8 @@ static void RegisterDebugDrawSystem_ActorNodeBCs(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Actor Node BCs";
   system.description = "Draw little boxes for each soft node with a boundary condition.";
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityWorldSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     real constexpr kScale = 0.002_r;
     if (auto const* bcs = ecs::TryGet<CDofPositionsBC const>(reg, e)) {
@@ -796,12 +796,12 @@ static void RegisterDebugDrawSystem_SdfNormals(DebugDrawInternal& debugDraw) {
   system.name = "Actor SDF Normals";
   system.description =
       "Draw lines for the surface normals of an actor's collision SDF (arbitrary sampling).";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponent<CQuerySdfSurface>(reg, e, enabled); // Not a public QueryType
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* query = ecs::TryGet<CQuerySdfSurface const>(reg, e);
         if (query && (query->positions.size() == query->normals.size())) {
           std::vector<DebugDrawLineVertex> verts;
@@ -835,12 +835,12 @@ static void RegisterAuxiliaryMeshWireframeSystem(
   DebugDrawSystem system;
   system.name = name;
   system.description = description;
-  system.onEntityEnable = [positionsQuery](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [positionsQuery](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, positionsQuery, enabled, true);
   };
   system.onDrawEntityLocalSpace =
-      [color](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [color](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         TriangularMesh const& mesh = *ecs::Get<MeshT const>(reg, e).mesh;
         auto const* query = ecs::TryGet<PositionsQueryT const>(reg, e);
         if (query &&
@@ -864,13 +864,13 @@ static void RegisterAuxiliaryMeshNormalsSystem(
   system.name = name;
   system.description = description;
   system.onEntityEnable = [positionsQuery, normalsQuery](
-                              entt::registry& reg, entt::entity e, bool enabled) {
+                              ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, positionsQuery, enabled, true);
     AddRemoveOrRefComponentsForQuery(reg, e, normalsQuery, enabled, true);
   };
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const* posQuery = ecs::TryGet<PositionsQueryT const>(reg, e);
         auto const* normQuery = ecs::TryGet<NormalsQueryT const>(reg, e);
         if (posQuery && !posQuery->nodePositions.empty() && normQuery &&
@@ -941,12 +941,12 @@ static void RegisterDebugDrawSystem_ContactSamples(DebugDrawInternal& debugDraw)
   DebugDrawSystem system;
   system.name = "Actor Contact Samples";
   system.description = "Draw active contact samples from the last query refresh as grey spheres";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponent<CQueryContactSamples>(reg, e, enabled); // not a public QueryType
   };
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const& positions = ecs::Get<CQueryContactSamples const>(reg, e).positions;
     // Empty from enabling the view until this actor's queries next update. That happens after a
@@ -1005,7 +1005,7 @@ static void RegisterDebugDrawSystem_ContactSamplesBsh(DebugDrawInternal& debugDr
     system.description =
         Format("Draw the contact sample bounding sphere hierarchy at tree depth %d.", depth);
     system.onDrawEntityLocalSpace =
-        [depth](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+        [depth](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
           auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
           if (samples.bsh) {
             DrawBshLevel(*samples.bsh, depth, out);
@@ -1020,14 +1020,14 @@ static void RegisterDebugDrawSystem_QuadraturePoints(DebugDrawInternal& debugDra
   system.name = "Actor Quadrature Points";
   system.description =
       "Draw a little red sphere at each quadrature point and deform according to def gradient";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ElementsDeformationGradient, enabled);
     AddRemoveOrRefComponent<CQueryQuadraturePointsPosition>(
         reg, e, enabled); // not a public query type
   };
-  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityLocalSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const* quadratureQuery = ecs::TryGet<CQueryQuadraturePointsPosition const>(reg, e);
     if (quadratureQuery && !quadratureQuery->positions.empty()) {
@@ -1074,11 +1074,11 @@ static void RegisterDebugDrawSystem_ContactDistances(DebugDrawInternal& debugDra
   DebugDrawSystem system;
   system.name = "Actor SDF Distances";
   system.description = "Draw a point representing distance to nearest collider at a contact point.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SdfDistances, enabled);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& query = ecs::Get<CQuerySdfDistances const>(reg, e);
 
         MOCHI_ASSERT(isize(query.distances) == isize(query.worldPositions));
@@ -1105,11 +1105,11 @@ static void RegisterDebugDrawSystem_ActiveContactForces(DebugDrawInternal& debug
   system.name = "Actor Active Contact Forces";
   system.description =
       "Draw a green line line representing the velocity of each active contact point.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactPoints, enabled);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         SceneHandle sceneHandle = reg.ctx<CSceneHandle const>().value;
         auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 2);
@@ -1142,11 +1142,11 @@ static void RegisterDebugDrawSystem_ActiveContactNormals(DebugDrawInternal& debu
   DebugDrawSystem system;
   system.name = "Actor Active Contact Normals";
   system.description = "Draw a red line for the normal direction of each active contact point.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactPoints, enabled);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 2);
         size_t vi = 0;
@@ -1168,13 +1168,13 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
   DebugDrawSystem system;
   system.name = "Actor Active Contact Positions";
   system.description = "Draw a little sphere at each active contact point";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactPoints, enabled);
     // The following is added to test the correctness of contact parametric info
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodePositions, enabled);
   };
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityWorldSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
     if (query.contactPoints.empty()) {
@@ -1263,11 +1263,11 @@ static void RegisterDebugDrawSystem_ActiveContactVelocities(DebugDrawInternal& d
   system.name = "Actor Active Contact Velocities";
   system.description =
       "Draw a green line line representing the velocity of each active contact point.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactPoints, enabled);
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 4);
         size_t vi = 0;
@@ -1295,7 +1295,7 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
   DebugDrawSystem system;
   system.name = "Actor Node Contact Forces";
   system.description = "Draw a magenta line representing the contact force on each surface node.";
-  system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
+  system.onEntityEnable = [](ecs::Registry& reg, ecs::Entity e, bool enabled) {
     if (ecs::Has<TagRodActor>(reg, e)) {
       return;
     }
@@ -1307,7 +1307,7 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
     }
   };
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& transform = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
         // Contact forces on a contact skin are indexed by its nodes, those on other deformable
@@ -1352,7 +1352,7 @@ static void RegisterDebugDrawSystem_Collider(DebugDrawInternal& debugDraw) {
   system.name = "Actor Collider";
   system.description = "Draw a wireframe representing the current collider of the actor";
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         Color color = colors::kTeal;
         color[3] = 64;
 
@@ -1386,7 +1386,7 @@ static void RegisterDebugDrawSystem_PointCloudCollider(DebugDrawInternal& debugD
       "Draw spheres at collider sample points of point-cloud colliders, sized by the collider "
       "radius";
   system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& params = ecs::Get<CPointCloudColliderParams const>(reg, e);
         auto const& disc = ecs::Get<CColliderPointCloudDiscretization const>(reg, e);
         auto const& dispRef = ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e);
@@ -1423,15 +1423,15 @@ static void RegisterDebugDrawSystem_PotentialColliders(DebugDrawInternal& debugD
   system.name = "Potential Colliders";
   system.description = "Draw a purple line between pairs of actors in potential contact";
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const& actorRoot = ecs::Get<CRootTransform const>(reg, e);
         auto const& actorBv = ecs::Get<CBoundingVolume const>(reg, e);
         auto const actorCenter = actorRoot.GetWorldFromLocal().TransformPoint(
             GetBoundingSphere(actorBv.localShape).GetCenter());
 
         // Async and sync colliders
-        auto registerCollisionsFunc = [&](Span<entt::entity const> colls) {
-          for (entt::entity const coll : colls) {
+        auto registerCollisionsFunc = [&](Span<ecs::Entity const> colls) {
+          for (ecs::Entity const coll : colls) {
             // Destroyed actors stay listed until collision detection runs again.
             if (!reg.valid(coll)) {
               continue;
@@ -1467,7 +1467,7 @@ static void RegisterDebugDrawSystem_RigidVelocity(DebugDrawInternal& debugDraw) 
   system.name = "Rigid Velocity";
   system.description = "Draw a cyan/magenta lines representing actor's linear/angular velocity";
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         auto const velocity = rigid::TryGetRigidVelocity(reg, e);
         if (!velocity) {
           return;
@@ -1496,7 +1496,7 @@ static void RegisterDebugDrawSystem_ArticulatedTargetPose(DebugDrawInternal& deb
   system.sortingDepth -= 1_r; // Draw slightly on top of normal visualization
 
   system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+      [](ecs::Registry const& reg, ecs::Entity e, DebugDrawCollector& out) {
         // Get the target link transforms from the controller
         auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
         std::vector<TransformRT> targetTransforms(props.numLinks);
@@ -1673,8 +1673,8 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
       "arm) centered at the joint origin and orthogonal to the joint axis.";
   system.sortingDepth -= 1_r; // Draw slightly on top of normal visualization
 
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityWorldSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
     auto const& linkTransforms =
@@ -1781,8 +1781,8 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
       "joint axis. Consecutive term origins are joined by a connecting polyline.";
   system.sortingDepth -= 1_r; // Draw slightly on top of normal visualization
 
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
+  system.onDrawEntityWorldSpace = [](ecs::Registry const& reg,
+                                     ecs::Entity e,
                                      DebugDrawCollector& out) {
     auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
     auto const& linkTransforms =
@@ -1918,9 +1918,9 @@ namespace debug_draw_systems {
 
 // This suppresses a warning about no prior declaration of the function.
 // There is no header for this cpp, but that's OK.
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<mesh_deformation_local::CInitialPivotTransform>(reg);
   ecs::RegisterComponent<mesh_surface_local::CInitialRootTransform>(reg);
 }

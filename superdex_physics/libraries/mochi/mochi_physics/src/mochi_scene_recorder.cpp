@@ -58,7 +58,7 @@ SceneRecorder::SceneRecorder(
 
   // Call OnCreateActor for all actors that already exist
   _registry.view<CActorInfo>().each(
-      [this](entt::entity e, auto& /*actorInfo*/) { OnCreateActor(_registry, e); });
+      [this](ecs::Entity e, auto& /*actorInfo*/) { OnCreateActor(_registry, e); });
 
   // Register for callbacks when actors are created/destroyed after this point
   _registry.on_construct<CActorInfo>().connect<&SceneRecorder::OnCreateActor>(this);
@@ -122,15 +122,15 @@ void SceneRecorder::CheckForErrors() {
   }
 }
 
-void SceneRecorder::OnCreateActor(entt::registry& reg, entt::entity e) {
+void SceneRecorder::OnCreateActor(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
   // Keep track of this new actor until the next simulation step
   _createdActors.push_back(e);
 
   // Add CRecordingData so that systems can record additional data during the simulation.
-  reg.emplace<CRecordingData>(e, _params);
+  _registry.emplace<CRecordingData>(e, _params);
 
   // Enable queries that the user wants to record
-  if (!ecs::Has<TagStaticActor>(reg, e)) {
+  if (!ecs::Has<TagStaticActor>(_registry, e)) {
     constexpr bool kComputeImmediately = false;
     if (_params.recordContactPoints) {
       Error ignore; // Some actors may not support this query. Just skip it.
@@ -151,7 +151,7 @@ void SceneRecorder::OnCreateActor(entt::registry& reg, entt::entity e) {
   }
 }
 
-void SceneRecorder::OnDestroyActor(entt::registry& /*reg*/, entt::entity e) {
+void SceneRecorder::OnDestroyActor(ecs::Registry::Base& /*reg*/, ecs::Entity e) {
   // Remove it from _createdActors
   std::erase(_createdActors, e);
 
@@ -178,8 +178,8 @@ GroupWriter::ScopeGuard SceneRecorder::EnterNewEvent(std::string_view eventType)
 
 static void WriteActorInfoAttributes(
     GroupWriter& writer,
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CActorInfo const& info,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -215,7 +215,7 @@ void SceneRecorder::AddCreateActorEvents() {
   MOCHI_PROFILE_SCOPE();
 
   // Write an event for each actor that has been created since the last call
-  for (entt::entity e : _createdActors) {
+  for (ecs::Entity e : _createdActors) {
     auto const& info = ecs::Get<CActorInfo>(_registry, e);
 
     auto group = EnterNewEvent("CreateActor");
@@ -346,7 +346,7 @@ void SceneRecorder::AddDestroyActorEvents() {
 
   // Write an event for each actor that has been destroyed since the last call
   SceneHandle sceneHandle = _registry.ctx<CSceneHandle const>().value;
-  for (entt::entity e : _destroyedActors) {
+  for (ecs::Entity e : _destroyedActors) {
     auto group = EnterNewEvent("DestroyActor");
     _writer->AddAttribute("handle", GetActorHandle(e, sceneHandle).value, _error);
   }
@@ -474,8 +474,8 @@ static void WriteActorStepEvent(
     GroupWriter& writer,
     std::optional<GroupWriter::ScopeGuard>& actorListScope,
     experimental::RecordingParams const& params,
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     CActorInfo const& info,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -550,7 +550,7 @@ void SceneRecorder::AddStepEvent() {
 }
 
 namespace scene_recorder {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CRecordingData>(reg);
   ecs::RegisterComponent<CRecordingParams>(reg);
 }

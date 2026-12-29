@@ -324,7 +324,7 @@ TEST_F(MochiCapture, TrivialEntityComponents) {
   CaptureState(reg, emptyState, test::ExpectOK{});
 
   // Create a few entities
-  DynamicArray<entt::entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
+  DynamicArray<ecs::Entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
 
   // Emplace a component on half of them
   auto& compA0 = reg.emplace<CComponentA>(entities[0]);
@@ -382,7 +382,7 @@ TEST_F(MochiCapture, NonTrivialEntityComponents) {
   CaptureState(reg, emptyState, test::ExpectOK{});
 
   // Create a few entities
-  DynamicArray<entt::entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
+  DynamicArray<ecs::Entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
 
   // Emplace a component on half of them
   auto& compB0 = reg.emplace<CComponentB>(entities[0]);
@@ -473,7 +473,7 @@ TEST_F(MochiCapture, FilteredEntityComponents) {
 
 TEST_F(MochiCapture, ManyFilteredEntityComponents) {
   constexpr int kCount = ENTT_PACKED_PAGE * 5 / 2;
-  DynamicArray<entt::entity> entities(kCount);
+  DynamicArray<ecs::Entity> entities(kCount);
   for (int i = 0; i < kCount; ++i) {
     entities[i] = reg.create();
     reg.emplace<CFilteredTrivial>(entities[i]).value = i;
@@ -498,7 +498,7 @@ TEST_F(MochiCapture, ManyFilteredEntityComponents) {
 
 TEST_F(MochiCapture, FilteredEntityComponentsAllMatch) {
   constexpr int kCount = ENTT_PACKED_PAGE * 5 / 2;
-  DynamicArray<entt::entity> entities(kCount);
+  DynamicArray<ecs::Entity> entities(kCount);
   for (int i = 0; i < kCount; ++i) {
     entities[i] = reg.create();
     reg.emplace<TagCaptureFilter>(entities[i]);
@@ -591,7 +591,7 @@ TEST_F(MochiCapture, ManyEntities) {
   // Create a large number of entities with the components.
   // The component data will be split across multiple pages.
   constexpr int kCount = ENTT_PACKED_PAGE * 5 / 2; // 2.5 pages
-  DynamicArray<entt::entity> entities(kCount);
+  DynamicArray<ecs::Entity> entities(kCount);
   for (int i = 0; i < kCount; ++i) {
     entities[i] = reg.create();
     reg.emplace<CComponentA>(entities[i]).ival = i;
@@ -640,7 +640,7 @@ TEST_F(MochiCapture, Padding) {
   // The whole thing can be quickly captured via memcpy, including the padding values, but those
   // values should not affect the results of IsEqualState.
 
-  DynamicArray<entt::entity> entities{reg.create(), reg.create(), reg.create()};
+  DynamicArray<ecs::Entity> entities{reg.create(), reg.create(), reg.create()};
   DynamicArray<CComponentWithPadding*> components(entities.size());
   for (size_t i = 0; i < entities.size(); ++i) {
     components[i] = &reg.emplace<CComponentWithPadding>(entities[i]);
@@ -718,15 +718,15 @@ TEST_F(MochiCapture, ExcludedCtxCompositionChanges) {
 }
 
 // Returns the entities with the tag, in storage order.
-[[nodiscard]] static DynamicArray<entt::entity> GetTagged(entt::registry const& reg) {
+[[nodiscard]] static DynamicArray<ecs::Entity> GetTagged(ecs::Registry const& reg) {
   auto const& tagged = reg.storage<TagCaptured>();
-  DynamicArray<entt::entity> entities;
+  DynamicArray<ecs::Entity> entities;
   entities.assign(tagged.data(), tagged.data() + tagged.size());
   return entities;
 }
 
 TEST_F(MochiCapture, TagComponents) {
-  DynamicArray<entt::entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
+  DynamicArray<ecs::Entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
   DynamicArray<uint8_t> untagged;
   CaptureState(reg, untagged, test::ExpectOK{});
 
@@ -734,7 +734,7 @@ TEST_F(MochiCapture, TagComponents) {
   reg.emplace<TagCaptured>(entities[2]);
   reg.emplace<TagCaptured>(entities[0]);
   reg.emplace<TagCaptured>(entities[3]);
-  DynamicArray<entt::entity> const tagged = GetTagged(reg);
+  DynamicArray<ecs::Entity> const tagged = GetTagged(reg);
   DynamicArray<uint8_t> state;
   CaptureState(reg, state, test::ExpectOK{});
   EXPECT_FALSE(IsEqualState(reg, untagged, state));
@@ -764,7 +764,7 @@ TEST_F(MochiCapture, TagComponents) {
 }
 
 TEST_F(MochiCapture, TagComponentsWithEmptyPools) {
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<CComponentA>(e).ival = 1;
   for (int const tags : {0, 1, 2, 3}) {
     SCOPED_TRACE(tags);
@@ -790,7 +790,7 @@ TEST_F(MochiCapture, TagComponentsWithEmptyPools) {
 }
 
 TEST_F(MochiCapture, TagsRestoreBeforeComponentsThatRequireThem) {
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<TagCaptured>(e);
   reg.emplace<CFilteredByCapturedTag>(e).value = 1;
   DynamicArray<uint8_t> state;
@@ -804,7 +804,7 @@ TEST_F(MochiCapture, TagsRestoreBeforeComponentsThatRequireThem) {
 }
 
 TEST_F(MochiCapture, TagComponentsJson) {
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<CActorInfo>(e, "Tagged", ActorType::Rigid);
   reg.emplace<TagCaptured>(e);
   std::string const json = CaptureStateToJson(reg, /*prettyMultiLine=*/false, test::ExpectOK{});
@@ -812,7 +812,7 @@ TEST_F(MochiCapture, TagComponentsJson) {
 }
 
 TEST_F(MochiCapture, TagComponentsOnDestroyedEntityRejectRestore) {
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<TagCaptured>(e);
   DynamicArray<uint8_t> state;
   CaptureState(reg, state, test::ExpectOK{});
@@ -821,7 +821,7 @@ TEST_F(MochiCapture, TagComponentsOnDestroyedEntityRejectRestore) {
 }
 
 TEST_F(MochiCapture, TagComponentsExcludedFromPartialRestore) {
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   DynamicArray<uint8_t> state;
   CaptureState(reg, state, test::ExpectOK{});
   reg.emplace<TagCaptured>(e);
@@ -839,7 +839,7 @@ TEST_F(MochiCapture, TagComponentsExcludedFromPartialRestore) {
 TEST_F(MochiCapture, EntityMismatch) {
   constexpr int kNumEntities = 10;
   DynamicArray<uint8_t> state;
-  DynamicArray<entt::entity> entities;
+  DynamicArray<ecs::Entity> entities;
   entities.reserve(kNumEntities);
 
   for (int i = 0; i < kNumEntities; ++i) {
@@ -890,7 +890,7 @@ TEST_F(MochiCapture, EntityMismatch) {
     entities[i] = reg.create();
     reg.emplace<CComponentA>(entities[i]);
 
-    // Still can't restore state because the entt::entity identifier has changed
+    // Still can't restore state because the ecs::Entity identifier has changed
     RestoreState(reg, state, test::ExpectNotOK{});
 
     // Capture again
@@ -962,12 +962,12 @@ TEST_F(MochiCapture, PostRestoreCallbackFailureStopsLaterCallbacks) {
 
   bool callbackRan = false;
   bool laterCallbackRan = false;
-  capture::details::RegisterPostRestoreCallback(reg, [&](entt::registry&, Error& error) {
+  capture::details::RegisterPostRestoreCallback(reg, [&](ecs::Registry&, Error& error) {
     callbackRan = true;
     MOCHI_ERROR_SET(error, "Post-restore callback failure");
   });
   capture::details::RegisterPostRestoreCallback(
-      reg, [&](entt::registry&, Error&) { laterCallbackRan = true; });
+      reg, [&](ecs::Registry&, Error&) { laterCallbackRan = true; });
 
   RestoreState(reg, state, test::ExpectNotOK{});
   EXPECT_TRUE(callbackRan);

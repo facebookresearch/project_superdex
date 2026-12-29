@@ -88,7 +88,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateRestoresForwardSte
   cubeParams.name = "Cube";
   cubeParams.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{0.5_r, 0.5_r, 0.5_r});
   auto* cube = _scene->CreateRigidActor(cubeParams, test::ExpectOK{});
-  entt::entity const cubeEntity = GetEntity(cube);
+  ecs::Entity const cubeEntity = GetEntity(cube);
 
   MakeSceneDifferentiable(_scene, test::ExpectOK{});
 
@@ -181,7 +181,7 @@ TEST(FrictionAnchorAdjoints, ReverseEveryCombinationOfDrops) {
        {fivePrevious, DynamicArray<FrictionAnchor>{}}) {
     for (int mask = 0; mask < (1 << isize(previous)); ++mask) {
       ecs::Registry reg;
-      entt::entity const e = reg.create();
+      ecs::Entity const e = reg.create();
       auto& active = reg.emplace<CFrictionAnchors<AnchorSet::Active>>(e);
       reg.emplace<CFrictionAnchors<AnchorSet::Pending>>(e).anchors = previous;
       auto& activeGrad = reg.emplace<CDiffFrictionAnchorGrad<AnchorSet::Active>>(e);
@@ -212,7 +212,7 @@ TEST(FrictionAnchorAdjoints, ReverseEveryCombinationOfDrops) {
 TEST_F(MochiDifferentiableFrictionAnchor, BackPropagateReversesSetterDropBeforeHandoff) {
   auto const [cube, b] = CreatePushedCubeOnThreePlanes();
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   StateHandle const older = _scene->CaptureState(test::ExpectOK{});
   _scene->Step(kDt);
   StateHandle const beforeSetter = _scene->CaptureState(test::ExpectOK{});
@@ -277,7 +277,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, BackPropagateReversesSetterDropBeforeH
 TEST_F(MochiDifferentiableFrictionAnchor, PrepareRejectsMismatchedDenseAdjoints) {
   auto* cube = CreateDifferentiableCube();
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   auto& pending = reg.get<CFrictionAnchors<AnchorSet::Pending>>(e);
   pending.anchors = {{.sample = 0, .collider = 10}, {.sample = 1, .collider = 20}};
   StateHandle const state = _scene->CaptureState(test::ExpectOK{});
@@ -302,7 +302,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareRejectsMismatchedDenseAdjoints)
 TEST_F(MochiDifferentiableFrictionAnchor, CaptureRestoresDenseAdjointsWithTheirLayout) {
   auto* cube = CreateDifferentiableCube();
   auto& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
+  ecs::Entity const e = GetEntity(cube);
   auto& pending = reg.get<CFrictionAnchors<AnchorSet::Pending>>(e);
   pending.anchors = {{.sample = 0, .collider = 10}, {.sample = 1, .collider = 20}};
   DynamicArray<FrictionAnchor> const captured = pending.anchors;

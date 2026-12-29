@@ -57,12 +57,12 @@ template <TimeStep kTimeStep, bool kIsSync>
 RigidContactFrame GetRigidContactFrame(
     [[maybe_unused]] TimeIntegratorState const& intState,
     ContactAssemblyReg reg,
-    entt::entity colliding,
+    ecs::Entity colliding,
     ActiveCollision const& collision) {
   RigidContactFrame frame;
   Double3 const comWorld = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, colliding).translation;
   if constexpr (kIsSync) {
-    entt::entity const collider = collision.colliderEntity;
+    ecs::Entity const collider = collision.colliderEntity;
     auto const pose = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, collider);
     std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(pose.rotation);
     frame.pivot = reg.get<CRigidBodyInertia const>(collider).GetCenterOfMassLocal();
@@ -150,7 +150,7 @@ using ContactForceAdjointFilter = std::conditional_t<
 template <GradTarget kGradTarget, bool kIsSync>
 static void AccumulateRigidContactForceAdjoints(
     ContactForceAdjointReg<kGradTarget, kIsSync> reg,
-    entt::entity e,
+    ecs::Entity e,
     ContactForceAdjointFilter<kIsSync>,
     ecs::Excluded<TagStaticActor>,
     ecs::CtxGlobal<CSimulationParams const> simParams,
@@ -184,7 +184,7 @@ static void AccumulateRigidContactForceAdjoints(
     // `forcePerUnitArea` holds contact-force adjoints only if the contact forces are queried (see
     // ContactForceAdjointFilter and PrepareContactForceAdjoints). Otherwise it may hold the forward
     // forces stored for other contact queries.
-    entt::entity const collider = collision.colliderEntity;
+    ecs::Entity const collider = collision.colliderEntity;
     if constexpr (kIsSync) {
       if (!reg.template all_of<CQueryActorContactForces>(e) &&
           !reg.template all_of<CQueryActorContactForces>(collider)) {
@@ -270,9 +270,9 @@ static void AccumulateRigidContactForceAdjoints(
 // of the collider, at the prepared step. They are the forces that the contact force query reported.
 // During back-propagation, ContactDetectionResult::forcePerUnitArea holds their adjoints instead.
 static void ComputeContactForcesPerUnitArea(
-    entt::registry const& reg,
-    entt::entity colliding,
-    entt::entity collider,
+    ecs::Registry const& reg,
+    ecs::Entity colliding,
+    ecs::Entity collider,
     ContactDetectionResult const& query,
     CollisionResponseResult& outResponse) {
   MOCHI_ASSERT_VERBOSE(
@@ -311,10 +311,10 @@ static void ComputeContactForcesPerUnitArea(
 // arm adds F_i x gradTorque to the gradient wrt p_i, which moves with the colliding actor, and its
 // opposite to the gradient wrt c.
 static void AccumulateContactWrenchWorldAdjoints(
-    entt::registry& reg,
-    entt::entity e,
-    entt::entity colliding,
-    entt::entity collider,
+    ecs::Registry& reg,
+    ecs::Entity e,
+    ecs::Entity colliding,
+    ecs::Entity collider,
     ContactDetectionResult& collisionResult,
     Vec4r gradForce,
     Vec4r gradTorque) {
@@ -357,7 +357,7 @@ static void AccumulateContactWrenchWorldAdjoints(
   Vec4r collidingCom = {};
   if (hasLeverArms) {
     worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
-    auto const relativeCom = [&](entt::entity actor) {
+    auto const relativeCom = [&](ecs::Entity actor) {
       return ToSimd(
           StaticCast<Real3>(
               rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, actor).translation -
@@ -395,7 +395,7 @@ static void AccumulateContactWrenchWorldAdjoints(
   }
   gradColliderRotation += Cross3(totalForce, gradForce);
 
-  auto addPoseGradient = [&](entt::entity actor, Vec4r const& gradTrans, Vec4r const& gradRot) {
+  auto addPoseGradient = [&](ecs::Entity actor, Vec4r const& gradTrans, Vec4r const& gradRot) {
     ColumnVector<real, RigidSize::kDAll> gradPose;
     Store<RigidSize::kDTrans>(gradPose.data(), gradTrans);
     Store<RigidSize::kDRot>(gradPose.data() + RigidSize::kDTrans, gradRot);
@@ -417,12 +417,12 @@ static void AccumulateContactWrenchWorldAdjoints(
 }
 
 void mochi::AddContactWrenchWorldAdjoints(
-    entt::registry& reg,
-    entt::entity e,
-    entt::entity exclusiveCollider,
+    ecs::Registry& reg,
+    ecs::Entity e,
+    ecs::Entity exclusiveCollider,
     Vec4r gradForce,
     Vec4r gradTorque) {
-  auto const accepts = [&](entt::entity other) {
+  auto const accepts = [&](ecs::Entity other) {
     return exclusiveCollider == entt::null || other == exclusiveCollider;
   };
 
@@ -456,8 +456,8 @@ void mochi::AddContactWrenchWorldAdjoints(
 // after the other.
 template <GradTarget kGradTarget>
 static void AccumulateAllSyncRigidContactForceAdjoints(
-    entt::registry& reg,
-    Span<entt::entity const> actors) {
+    ecs::Registry& reg,
+    Span<ecs::Entity const> actors) {
   MOCHI_PROFILE_SCOPE();
   auto const& simParams = reg.ctx<CSimulationParams const>();
   for (auto e : actors) {
@@ -483,7 +483,7 @@ static void AccumulateAllSyncRigidContactForceAdjoints(
 
 template <GradTarget kGradTarget>
 static void AccumulateIslandContactForceAdjoints(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandDescendants const& descendants) {
   // Handle async contact per actor
   ecs::InvokeForEach(
@@ -528,7 +528,7 @@ using AnchorAdvanceAdjointReg = std::conditional_t<
 template <bool kIsSync>
 void AccumulateAnchorAdvanceAdjoints(
     AnchorAdvanceAdjointReg<kIsSync> reg,
-    entt::entity e,
+    ecs::Entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CTimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::Current> const& activeCollisions,
@@ -564,7 +564,7 @@ void AccumulateAnchorAdvanceAdjoints(
   int pendingHint = 0;
   int activeHint = 0;
   for (auto const& collision : activeCollisions) {
-    entt::entity const collider = collision.colliderEntity;
+    ecs::Entity const collider = collision.colliderEntity;
     auto const colliderId = entt::to_integral(collider);
     auto const& result = collision.collisionResult;
     int const numContacts = isize(result.sampleIndices);
@@ -637,7 +637,7 @@ void AccumulateAnchorAdvanceAdjoints(
 // Back-propagates the anchor advance of sync contact. It also writes the adjoints of the dynamic
 // colliders, so the actors are processed one after the other, as in
 // AccumulateAllSyncRigidContactForceAdjoints.
-void AccumulateAllSyncAnchorAdvanceAdjoints(entt::registry& reg, Span<entt::entity const> actors) {
+void AccumulateAllSyncAnchorAdvanceAdjoints(ecs::Registry& reg, Span<ecs::Entity const> actors) {
   MOCHI_PROFILE_SCOPE();
   auto const& simParams = reg.ctx<CSimulationParams const>();
   for (auto e : actors) {
@@ -674,7 +674,7 @@ template <bool kIsSync>
 void AccumulateSolveAnchorAdjoints(
     ContactAssemblyReg reg,
     [[maybe_unused]] ecs::PartialRegistry<CDiffSolveAdjoint const> solveAdjointReg,
-    entt::entity e,
+    ecs::Entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CActiveCollisions<kIsSync, TimeStep::Current> const& activeCollisions,
     CFrictionAnchors<AnchorSet::Active> const& activeAnchors,
@@ -701,7 +701,7 @@ void AccumulateSolveAnchorAdjoints(
   int hint = 0;
   for (auto const& collision : activeCollisions) {
     auto const& result = collision.collisionResult;
-    entt::entity const collider = collision.colliderEntity;
+    ecs::Entity const collider = collision.colliderEntity;
     int const numContacts = isize(result.sampleIndices);
     if (numContacts == 0) {
       continue;
@@ -795,7 +795,7 @@ void mochi::ReverseFrictionAnchorDropAdjoints(
   activeGrad.grads.clear();
 }
 
-void mochi::AccumulateFrictionAnchorAdjoints(entt::registry& reg) {
+void mochi::AccumulateFrictionAnchorAdjoints(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEachGlobal(&AccumulateAnchorAdvanceAdjoints</*kIsSync*/ false>, reg);
   reg.view<CIslandDescendants const>().each([&](CIslandDescendants const& descendants) {
@@ -803,13 +803,13 @@ void mochi::AccumulateFrictionAnchorAdjoints(entt::registry& reg) {
   });
 }
 
-void mochi::PropagateFrictionAnchorAdjoints(entt::registry& reg) {
+void mochi::PropagateFrictionAnchorAdjoints(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEachGlobal(&AccumulateSolveAnchorAdjoints</*kIsSync*/ false>, reg);
   ecs::InvokeForEachGlobal(&AccumulateSolveAnchorAdjoints</*kIsSync*/ true>, reg);
 }
 
-void mochi::AccumulateContactForceAdjoints(entt::registry& reg) {
+void mochi::AccumulateContactForceAdjoints(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
 
   reg.view<CDiffContactGrad<GradTarget::Current>, CDiffContactGrad<GradTarget::Previous>>().each(

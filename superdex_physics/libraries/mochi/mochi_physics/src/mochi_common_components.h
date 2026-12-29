@@ -314,7 +314,7 @@ struct CConservativeStepBounds : NoCopy {
   MOCHI_STRUCT_END();
 };
 
-inline void RelaxConservativeStepBoundsOnNextStep(entt::registry& reg, entt::entity actor) {
+inline void RelaxConservativeStepBoundsOnNextStep(ecs::Registry& reg, ecs::Entity actor) {
   if (auto* stepBounds = ecs::TryGet<CConservativeStepBounds>(reg, actor)) {
     stepBounds->needsNextStepRelaxation = true;
   }
@@ -926,7 +926,7 @@ struct CMeshColor {
 };
 
 namespace common_components {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

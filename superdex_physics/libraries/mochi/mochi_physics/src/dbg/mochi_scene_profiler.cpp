@@ -21,12 +21,12 @@
 
 namespace mochi::profiler {
 
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<TagProfilerEnabled>(reg);
   ecs::RegisterComponent<CIslandStats>(reg);
 }
 
-void Enable(entt::registry& reg) {
+void Enable(ecs::Registry& reg) {
   if (IsEnabled(reg)) {
     return;
   }
@@ -36,12 +36,12 @@ void Enable(entt::registry& reg) {
   }
 }
 
-void Disable(entt::registry& reg) {
+void Disable(ecs::Registry& reg) {
   reg.unset<TagProfilerEnabled>();
   reg.clear<CIslandStats>();
 }
 
-bool IsEnabled(entt::registry const& reg) {
+bool IsEnabled(ecs::Registry const& reg) {
   return reg.try_ctx<TagProfilerEnabled const>() != nullptr;
 }
 

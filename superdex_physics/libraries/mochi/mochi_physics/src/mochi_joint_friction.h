@@ -67,9 +67,7 @@ namespace articulated {
 
 // Whether any of the entities is an articulated actor with joint dry friction. Only their assembly
 // reads SaturationHessianParams::jointFriction and their joint friction anchors.
-[[nodiscard]] bool HasJointDryFriction(
-    entt::registry const& reg,
-    Span<entt::entity const> entities);
+[[nodiscard]] bool HasJointDryFriction(ecs::Registry const& reg, Span<ecs::Entity const> entities);
 
 } // namespace articulated
 

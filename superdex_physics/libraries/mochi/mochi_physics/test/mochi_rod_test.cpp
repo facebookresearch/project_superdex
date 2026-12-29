@@ -169,7 +169,7 @@ class MochiRodActorStraightRodScene : public test::MochiSceneTestBase,
     params.material.flexuralStiffness = {1e1_r, 1e1_r};
 
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 };
 
@@ -294,7 +294,7 @@ class MochiRodActorAxialStretchScene : public test::MochiSceneTestBase,
     params.material.axialCollapseBarrierScale = 0_r;
 
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 
   void TearDown() override {
@@ -445,7 +445,7 @@ class MochiRodActorTorsionScene : public test::MochiSceneTestBase,
     params.material.flexuralStiffness = {1e3_r, 1e3_r};
 
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 
   void TearDown() override {
@@ -616,7 +616,7 @@ class MochiRodActorCantileverScene : public test::MochiSceneTestBase,
     params.material.torsionalStiffness = kShearModulus * torsionConstant;
 
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 
   void TearDown() override {
@@ -886,7 +886,7 @@ class MochiRodRotationalInertiaTest : public test::MochiSceneTestBase {
     params.material.linearRotationalInertia = 1_r;
 
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 
   void TearDown() override {
@@ -1370,7 +1370,7 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     VerifySkinningJacobianFD(actor);
 
     auto& reg = GetRegistry();
-    entt::entity const entity = GetEntity(actor);
+    ecs::Entity const entity = GetEntity(actor);
     auto const& polylineMesh = reg.get<CPolylineMesh const>(entity);
     auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity).value;
     for (int e = 0; e < isize(pose.frameAxes); ++e) {
@@ -1482,7 +1482,7 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
 TEST_F(MochiRodSurfaceMeshes, CenterlineMaxGeometrySpeedIgnoresTwist) {
   ShapeHandle const shape = CreateRodShapeWithVisualMesh();
   Actor* const actor = CreateTestRodActor(shape);
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   // Centerline contact geometry depends only on node positions; unlike surface contact, twist does
   // not move it.
@@ -1500,7 +1500,7 @@ TEST_F(MochiRodSurfaceMeshes, CenterlineMaxGeometrySpeedIgnoresTwist) {
 TEST_F(MochiRodSurfaceMeshes, CenterlineMaxGeometrySpeedIgnoresUnusedContactSkin) {
   ShapeHandle const shape = CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false);
   Actor* const actor = CreateTestRodActor(shape);
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   ASSERT_FALSE(actor->GetContactSkinMesh().IsEmpty());
 
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
@@ -1517,7 +1517,7 @@ TEST_F(MochiRodSurfaceMeshes, CenterlineMaxGeometrySpeedIgnoresUnusedContactSkin
 TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesTwist) {
   ShapeHandle const shape = CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false);
   Actor* const actor = CreateTestRodActorWithContactSkin(shape);
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   real constexpr kTranslationSpeed = 3_r;
   real constexpr kTwistRate = 40_r;
@@ -1562,7 +1562,7 @@ TEST_F(
   ShapeHandle const shape = CreateRodShapeWithContactSkin(
       /*includeVisualMesh=*/false, /*isClosedLoop=*/true);
   Actor* const actor = CreateTestRodActorWithContactSkin(shape);
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   DynamicArray<real> velocity = {
       0.2_r,
@@ -1621,7 +1621,7 @@ TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesOpposingBlen
   _weights = {0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r};
   ShapeHandle const shape = CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false);
   Actor* const actor = CreateTestRodActorWithContactSkin(shape);
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   real constexpr kTwistRate = 40_r;
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
@@ -1642,7 +1642,7 @@ TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesPointCloudCo
   RodActorParams params = GetRodActorParams(shape, /*useContactSkin=*/true);
   params.colliderType = ColliderType::PointCloud;
   Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
 
   // The authored skin is embedded in the middle element, so node 0 affects only the centerline
   // point-cloud collider.
@@ -1850,7 +1850,7 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinElementColumnsMatchSkinningSparsity) {
   ShapeHandle const shape = CreateRodShapeWithContactSkin();
   Actor* const actor = CreateTestRodActorWithContactSkin(shape, ActorBoundaryElementType::P1Q3);
   auto& reg = GetRegistry();
-  entt::entity const entity = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const entity = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
 
   DynamicArray<int> rowPointers = {0, 2, 5, 7, 11};
   DynamicArray<int> columnIndices = {1, 4, 0, 4, 5, 1, 5, 0, 2, 5, 6};
@@ -1891,7 +1891,7 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinDebugDrawRefCountsQuery) {
   Actor* const actor =
       CreateTestRodActor(CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false));
   auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto& debugDraw = _scene->GetDebugDraw();
   int const feature = debugDraw.FindFeature("Actor Contact Skin");
   ASSERT_GE(feature, 0);
@@ -2162,7 +2162,7 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
   reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
   PreStepEcs(reg);
 
-  entt::entity const entity = GetEntity(actor);
+  ecs::Entity const entity = GetEntity(actor);
   auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity);
   auto const& polylineMesh = reg.get<CPolylineMesh const>(entity);
   auto& skinningData = reg.get<CContactSkinningData>(entity);
@@ -3426,7 +3426,7 @@ TEST_F(MochiRodCollapseBarrierTest, BarrierEnergyUnderUniformCompression) {
   auto& reg = GetRegistry();
   AssemblyParams const objectiveOnly{.assemObj = true, .assemRes = false, .assemDRes = false};
   auto const compressedObjective = [&](Actor* actor) {
-    entt::entity const entity = GetEntity(actor);
+    ecs::Entity const entity = GetEntity(actor);
     auto const& nodes = reg.get<CPolylineMesh const>(entity).nodes;
     auto& displacements = reg.get<CRodPose<TimeStep::Current>>(entity).value.displacements;
     for (int n = 0; n < kNumNodes; ++n) {
@@ -4484,7 +4484,7 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
   // The displacements of the bend/twist stencil @p stencil of @p actor.
   [[nodiscard]] fem::BatchRodVector<1> GatherStencilDisplacements(Actor* actor, int stencil) const {
     auto const& reg = GetRegistry();
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     fem::BatchRodVector<1> disp;
     fem::GatherBatchElementVector<1, fem::RodStencilElement, fem::kNumRodFields>(
         ecs::Get<CLocal2GlobalMap const>(reg, e).GetPaddedGlobalIndices(),
@@ -4498,7 +4498,7 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
   // them.
   [[nodiscard]] DynamicArray<Real3> MeasureStrains(Actor* actor) const {
     auto const& reg = GetRegistry();
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     auto const& mesh = ecs::Get<CPolylineMesh const>(reg, e);
     auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e).value;
     Span<int const> const l2g = ecs::Get<CLocal2GlobalMap const>(reg, e).GetPaddedGlobalIndices();
@@ -4544,7 +4544,7 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
   void AdvanceCopy(Actor* actor, CRodPose<TimeStep::Current> const& pose, CRodPlasticState& out)
       const {
     auto const& reg = GetRegistry();
-    entt::entity const e = GetEntity(actor);
+    ecs::Entity const e = GetEntity(actor);
     CopyRodPlasticState(GetPlasticState(actor), out);
     rod::AdvanceRodPlasticity(
         ecs::Included<TagRodActor>{},
@@ -4776,7 +4776,7 @@ TEST_F(MochiRodPlasticityScene, AdvancesFromTheEndOfEachStep) {
     test::SetSceneIntegrationMethod(_scene, method);
     Actor* rod = CreateLoadedCantilever();
     auto const& reg = GetRegistry();
-    entt::entity const e = GetEntity(rod);
+    ecs::Entity const e = GetEntity(rod);
     real maxStageDifference = 0_r;
     for (int step = 0; step < 10; ++step) {
       CRodPlasticState expected;
@@ -4849,7 +4849,7 @@ TEST_F(MochiRodPlasticityScene, SolveFreeAssemblyKeepsPlasticState) {
 
   // UpdateQueries restores the scene after assembly, so inspect the single island before then.
   CRodPlasticState duringAssembly;
-  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](entt::entity, auto) {
+  island::SetTestCallback_AssembledResidual(GetRegistry(), [&](ecs::Entity, auto) {
     CopyRodPlasticState(GetPlasticState(rod), duringAssembly);
   });
   MOCHI_DEFER(island::SetTestCallback_AssembledResidual(GetRegistry(), {}));
@@ -5043,7 +5043,7 @@ TEST_F(MochiRodPlasticityScene, AdvanceMatchesPerStencilReturn) {
     rod->SetRodPose(pose.displacements, pose.elementFrameAxes, ErrorAssert{});
 
     auto& reg = GetRegistry();
-    entt::entity const e = GetEntity(rod);
+    ecs::Entity const e = GetEntity(rod);
     auto& state = ecs::Get<CRodPlasticState>(reg, e);
     for (int i = 0; i < kOddNodes; ++i) {
       state.plasticCurvature[i] = Real2{0.1_r * StaticCast<real>(i % 3), -0.2_r};

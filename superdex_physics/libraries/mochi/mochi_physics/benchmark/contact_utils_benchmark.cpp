@@ -79,7 +79,7 @@ static Span<Real3 const> GetSamplesPositionsFromMesh(
   auto& reg = scene->GetRegistry();
   auto* actor = scene->CreateRigidActor(
       RigidActorParams{.shape = shape, .colliderType = colliderType}, ErrorAssert{});
-  entt::entity e = GetEntity(reg, actor->GetHandle(), ErrorAssert{});
+  ecs::Entity e = GetEntity(reg, actor->GetHandle(), ErrorAssert{});
 
   if (outMeshCollider) {
     *outMeshCollider = &reg.get<CMeshCollider const>(e);
@@ -851,19 +851,19 @@ static void ActiveCollisionsSparseCache(benchmark::State& state) {
   CPotentialColliders</*kIsSync*/ false> potentialColliders;
   potentialColliders.reserve(numColliders);
   for (int c = 0; c < numColliders; ++c) {
-    potentialColliders.emplace_back(static_cast<entt::entity>(c + 1));
+    potentialColliders.emplace_back(static_cast<ecs::Entity>(c + 1));
   }
 
   CActiveCollisions</*kIsSync*/ false, TimeStep::Current> activeCollisions(numPartitions);
   int firstPartition = 0;
   for (auto _ : state) {
     activeCollisions.SetUp(potentialColliders);
-    for (entt::entity const collider : potentialColliders) {
+    for (ecs::Entity const collider : potentialColliders) {
       activeCollisions.GetNarrowPhaseResult(collider).sampleIndices.reserve(32);
     }
     // With one partition, every potential collider is already active.
     if (numPartitions > 1) {
-      for (entt::entity const collider : potentialColliders) {
+      for (ecs::Entity const collider : potentialColliders) {
         for (int p = 0; p < numActivePartitions; ++p) {
           activeCollisions.ActivatePartitionResult(collider, (firstPartition + p) % numPartitions)
               .sampleIndices.reserve(32);

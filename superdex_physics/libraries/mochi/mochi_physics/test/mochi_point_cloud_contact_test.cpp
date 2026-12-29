@@ -124,12 +124,12 @@ DynamicArray<Real3> InterpolateQuadPointPositions(
 }
 
 // Returns the island whose descendant actors contain all of `actors`, or entt::null if none does.
-entt::entity FindIslandContaining(entt::registry& reg, Span<entt::entity const> actors) {
-  entt::entity islandEntity = entt::null;
+ecs::Entity FindIslandContaining(ecs::Registry& reg, Span<ecs::Entity const> actors) {
+  ecs::Entity islandEntity = entt::null;
   reg.view<TagIsland, CIslandDescendants const>().each(
-      [&](entt::entity island, CIslandDescendants const& descendants) {
+      [&](ecs::Entity island, CIslandDescendants const& descendants) {
         bool containsAll = true;
-        for (entt::entity actor : actors) {
+        for (ecs::Entity actor : actors) {
           containsAll = containsAll && Contains(descendants.actors, actor);
         }
         if (containsAll) {
@@ -142,8 +142,8 @@ entt::entity FindIslandContaining(entt::registry& reg, Span<entt::entity const> 
 // Runs the collision-detection and contact-assembly pipeline for the given island and assembles the
 // contact residuals into its CIslandContactSnle, which is returned for force extraction.
 CIslandContactSnle& AssembleIslandContactResiduals(
-    entt::registry& reg,
-    entt::entity islandEntity,
+    ecs::Registry& reg,
+    ecs::Entity islandEntity,
     GradTarget gradTarget) {
   auto const& descendants = reg.get<CIslandDescendants const>(islandEntity);
   auto const& islandDofInfo = reg.get<CIslandDofInfo const>(islandEntity);
@@ -777,7 +777,7 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     bottomParams.worldFromLocal.SetTranslation(offset);
 
     Actor* const bottomActor = _scene->CreateShellActor(bottomParams, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, bottomActor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, bottomActor->GetHandle(), test::ExpectOK{}));
 
     ConstrainNodesByPosition(
         bottomActor,
@@ -795,7 +795,7 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     topParams.worldFromLocal.SetTranslation(separationVector + offset);
 
     Actor* const topActor = _scene->CreateShellActor(topParams, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, topActor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, topActor->GetHandle(), test::ExpectOK{}));
     return {bottomActor, topActor};
   }
 
@@ -822,7 +822,7 @@ TEST_P(MochiShellActorContactScene, SetContactParams_RejectsNonPositivePointClou
 // Test that contact-range changes rebuild and repopulate the collider spatial hash table.
 TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashQueryRange) {
   auto& reg = GetRegistry();
-  entt::entity const entity = mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const entity = mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{});
   auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization const>(entity);
   auto& spatialHash = reg.get<CSpatialHashTable>(entity);
   UpdateSpatialHashTable(
@@ -896,7 +896,7 @@ TEST_P(MochiShellActorContactScene, TranslatedCopyFindsTheSameContacts) {
 
     for (Actor* top : {_topActor, topCopy}) {
       Real3 const downLocal = Conjugate(top->GetRootTransform().GetRotation()) * down;
-      entt::entity const e = GetEntity(top);
+      ecs::Entity const e = GetEntity(top);
       auto& current = reg.get<CDisplacementSlice<real, TimeStep::Current>>(e).value;
       auto& stageStart = reg.get<CDisplacementSlice<real, TimeStep::StageStart>>(e).value;
       for (int i = 0; i < isize(current); ++i) {
@@ -992,12 +992,12 @@ TEST_P(MochiShellActorContactScene, TwoShellActorsWithContact) {
   // Check that shell contact forces between the two actors are equal and opposite by running the
   // full collision detection and contact assembly pipeline.
   auto& reg = GetRegistry();
-  entt::entity bottomEntity = mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{});
-  entt::entity topEntity = mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity bottomEntity = mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity topEntity = mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{});
 
   // Find the island that contains both actors.
-  std::array<entt::entity, 2> const islandActors{bottomEntity, topEntity};
-  entt::entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
+  std::array<ecs::Entity, 2> const islandActors{bottomEntity, topEntity};
+  ecs::Entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains both shell actors";
 
   // Get transforms for force conversion.
@@ -1175,7 +1175,7 @@ class MochiShellSelfContactScene : public test::MochiSceneTestBase,
     actorParams.contact.penaltyCoefficient = kContactPenalty;
 
     _actor = _scene->CreateShellActor(actorParams, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
+    EXPECT_NE(ecs::Entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
 
     // Pin only the lower region's boundary; the upper region is left entirely free to fall. With an
     // identity transform, the callback's world-space position equals the reference position.
@@ -1267,11 +1267,11 @@ TEST_P(MochiShellSelfContactScene, SingleShellActorWithSelfContact) {
   // --- Self-contact force verification ---
 
   auto& reg = GetRegistry();
-  entt::entity const actorEntity = mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{});
+  ecs::Entity const actorEntity = mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{});
 
   // A single self-contacting actor forms its own island with a populated contact SNLE.
-  std::array<entt::entity, 1> const islandActors{actorEntity};
-  entt::entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
+  std::array<ecs::Entity, 1> const islandActors{actorEntity};
+  ecs::Entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains the self-contacting actor";
 
   TransformRT const& actorTransform = reg.get<CRootTransform>(actorEntity).GetWorldFromLocal();
@@ -1504,12 +1504,12 @@ TEST_P(MochiRodActorContactScene, ThreeRodActorsWithContact) {
   // --- Contact force verification ---
 
   auto& reg = GetRegistry();
-  entt::entity bottom1Entity = mochi::GetEntity(reg, _bottomActor1->GetHandle(), test::ExpectOK{});
-  entt::entity bottom2Entity = mochi::GetEntity(reg, _bottomActor2->GetHandle(), test::ExpectOK{});
-  entt::entity topEntity = mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{});
+  ecs::Entity bottom1Entity = mochi::GetEntity(reg, _bottomActor1->GetHandle(), test::ExpectOK{});
+  ecs::Entity bottom2Entity = mochi::GetEntity(reg, _bottomActor2->GetHandle(), test::ExpectOK{});
+  ecs::Entity topEntity = mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{});
 
-  std::array<entt::entity, 3> const islandActors{bottom1Entity, bottom2Entity, topEntity};
-  entt::entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
+  std::array<ecs::Entity, 3> const islandActors{bottom1Entity, bottom2Entity, topEntity};
+  ecs::Entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains all three rod actors";
 
   // Rods have 4 DoFs per node, so the contact matrix of their island has 4x4 blocks.

@@ -440,7 +440,7 @@ void AddForces(
     CArticulatedJacobian const& jacobian,
     CPoseSliceController<C> const& slice);
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 } // namespace controller
 

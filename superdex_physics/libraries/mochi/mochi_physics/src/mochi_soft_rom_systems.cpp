@@ -266,7 +266,7 @@ void mochi::rom::AssembleAndProjectBody(
 
 void mochi::rom::AssembleAndProjectAsyncContact(
     AssemblyParams const& params, // External parameter
-    entt::entity e,
+    ecs::Entity e,
     ecs::Included<TagSoftActor, TagRomActor, TagUseContact>,
     ecs::Excluded<TagNestedSoftActor, TagUseDeformableContactSkin>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
@@ -347,7 +347,7 @@ void mochi::rom::AssembleAndProjectAsyncContact(
 template <TimeStep kTimeStep>
 std::optional<TransformRT> mochi::rom::GetRigidTransform(
     RigidTransformRegistryExp reg,
-    entt::entity entity) {
+    ecs::Entity entity) {
   // Confirm if this is a ROM actor
   if (!reg.all_of<TagRomActor const>(entity)) {
     return std::nullopt;
@@ -371,17 +371,17 @@ std::optional<TransformRT> mochi::rom::GetRigidTransform(
 
 template std::optional<TransformRT> mochi::rom::GetRigidTransform<TimeStep::Current>(
     RigidTransformRegistryExp,
-    entt::entity);
+    ecs::Entity);
 template std::optional<TransformRT> mochi::rom::GetRigidTransform<TimeStep::StageStart>(
     RigidTransformRegistryExp,
-    entt::entity);
+    ecs::Entity);
 template std::optional<TransformRT> mochi::rom::GetRigidTransform<TimeStep::Previous>(
     RigidTransformRegistryExp,
-    entt::entity);
+    ecs::Entity);
 
 void mochi::rom::AddRigidContactJacobians(
     RigidTransformRegistryExp reg,
-    entt::entity entity,
+    ecs::Entity entity,
     Span<Real3 const> positionsInColliding,
     TransformRT const& collidingFromRoot,
     ContactDetectionResult& outContact) {
@@ -487,7 +487,7 @@ void mochi::rom::RecordRomRigidTransform(
   RecordDataset("romRigidTransform", AsConstView(raw), outData);
 }
 
-void mochi::rom::RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void mochi::rom::RecordingPipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   ecs::InvokeForEach(&RecordRomAmplitudes, reg, entities);
   ecs::InvokeForEach(&RecordRomRigidTransform, reg, entities);
 }
@@ -520,7 +520,7 @@ static void MoveSampleMeshToCache(
 }
 
 /// @brief Update components to switch from ROM to FOM.
-static void RomToFomImpl(entt::registry& reg, entt::entity e) {
+static void RomToFomImpl(ecs::Registry& reg, ecs::Entity e) {
   reg.remove<TagRomActor>(e);
 
   auto& dofInfo = ecs::Get<CActorDofInfo>(reg, e);
@@ -549,7 +549,7 @@ static void RomToFomImpl(entt::registry& reg, entt::entity e) {
 }
 
 /// @brief Update components to switch from FROM to ROM.
-static void FomToRomImpl(entt::registry& reg, entt::entity e) {
+static void FomToRomImpl(ecs::Registry& reg, ecs::Entity e) {
   reg.emplace<TagRomActor>(e);
 
   auto& dofInfo = ecs::Get<CActorDofInfo>(reg, e);
@@ -585,8 +585,8 @@ enum class SwitchDirection { RomToFom, FomToRom };
 
 static bool ShouldSwitchModel(
     RomFomSwitchingTestOnlyParams const& params,
-    entt::registry& reg,
-    entt::entity /*e*/,
+    ecs::Registry& reg,
+    ecs::Entity /*e*/,
     SwitchDirection const& direction) {
   auto const& stepCounter = reg.ctx<CSceneStepCounter const>();
   return stepCounter.value ==
@@ -596,8 +596,8 @@ static bool ShouldSwitchModel(
 
 static bool ShouldSwitchModel(
     RomFomSwitchingContactInformedParams const& params,
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     SwitchDirection const& direction) {
   MOCHI_ASSERT_VERBOSE(
       (ecs::HasAll<
@@ -623,8 +623,8 @@ static bool ShouldSwitchModel(
 }
 
 void mochi::rom::RomFomSwitchingPipeline(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     CRomFomSwitchingParams const& params) {
   MOCHI_PROFILE_SCOPE();
 
@@ -1179,7 +1179,7 @@ static void PreStepStateUpdate(
   }
 }
 
-void mochi::rom::PreStepPipeline(entt::registry& reg) {
+void mochi::rom::PreStepPipeline(ecs::Registry& reg) {
   // Systems to propose the basis for the current step. If a new basis is proposed, it is stored as
   // the "alternative" basis in CRomLinearBasis and marked as ready to use.
   ecs::InvokeForEachGlobal(&ProposeNewLinearBasisContactForceInformedStrategy, reg);
@@ -1280,7 +1280,7 @@ static void PreStagePrepareState(
   currentAmpl.value.SetZero();
 }
 
-void mochi::rom::PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void mochi::rom::PreStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -1363,11 +1363,11 @@ void mochi::rom::UpdateCurrentRomVelocity(
   // outVelocity.value /= intState.dtStage;
 }
 
-static void PostNewSolutionPipelineImpl(entt::registry& reg, Span<entt::entity const> entities) {
+static void PostNewSolutionPipelineImpl(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   // Only need to resolve on the active nodes. With the rigid transform fixed in the solve, the
   // Jacobian resolved by PreStagePipeline only depends on the rigid transform, the basis and the
   // active nodes, which don't change within the stage, so only the displacements need resolving.
-  for (entt::entity e : entities) {
+  for (ecs::Entity e : entities) {
     if (ecs::Has<TagRomActorFixRigidTransformInSolve>(reg, e)) {
       ecs::TryInvokeOnEntity(
           &rom::linear::ResolveDisplacement</*kForceUseAllNodes*/ false>, reg, e);
@@ -1382,8 +1382,8 @@ static void PostNewSolutionPipelineImpl(entt::registry& reg, Span<entt::entity c
 }
 
 void mochi::rom::PostNewSolutionPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     ColumnVectorView<real const> solution) {
   if (entities.empty()) {
     return;
@@ -1397,8 +1397,8 @@ void mochi::rom::PostNewSolutionPipeline(
 }
 
 void mochi::rom::PostNewIncrementPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities,
+    ecs::Registry& reg,
+    Span<ecs::Entity const> entities,
     ColumnVectorView<real const> reference,
     ColumnVectorView<real const> increment) {
   if (entities.empty()) {
@@ -1431,7 +1431,7 @@ static void ComputeCurrentFomVelocityAndPushCurrentStateToIntegrationStages(
   intFomVels.stages[intState.currentStage].value = currFomVel.value;
 }
 
-void mochi::rom::PostStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
+void mochi::rom::PostStagePipeline(ecs::Registry& reg, Span<ecs::Entity const> entities) {
   if (entities.empty()) {
     return;
   }
@@ -1440,7 +1440,7 @@ void mochi::rom::PostStagePipeline(entt::registry& reg, Span<entt::entity const>
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // New solutions keep the stage-start Jacobian of ROMs with a rigid transform fixed in the solve,
   // so resolving it again must not change it.
-  for (entt::entity e : entities) {
+  for (ecs::Entity e : entities) {
     if (ecs::HasAll<TagRomActor, TagRomActorFixRigidTransformInSolve>(reg, e)) {
       auto const& jacobian = ecs::Get<CRomJacobian const>(reg, e).Get<CRomJacobian::DenseT>();
       CRomJacobian::DenseT const stageStartJacobian = jacobian;
@@ -1513,8 +1513,8 @@ static void WarnIfUnderdetermined(
 //   trilinear interpolation can change faster than the distance; the signed distance of an open
 //   mesh flips near its boundary.
 static void SwapActiveElementsBshStrategy(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     ecs::RequiredTag<TagRomActor>,
     ecs::Excluded<TagUseDeformableContactSkin>,
     CRomCommonProperties const& romProps,
@@ -1595,17 +1595,17 @@ static void SwapActiveElementsBshStrategy(
   // raised to the contact detection threshold of each collider.
   auto const timeStep = static_cast<real>(time->DeltaTime());
   real const gravitySpeed = IsFinite(timeStep) ? 2_r * Norm<3>(gravity->accel) * timeStep : 0_r;
-  auto const getSpeed = [&](entt::entity actor) {
+  auto const getSpeed = [&](ecs::Entity actor) {
     real const speed = ecs::Get<CConservativeStepBounds const>(reg, actor).maxGeometrySpeed;
     return ecs::Has<TagUseGravity>(reg, actor) ? speed + gravitySpeed : speed;
   };
 
   real colliderSpeed = strategy.strategy.maxColliderVelocity;
   real activationDistance = strategy.strategy.sampleActivationDistance;
-  for (entt::entity const collider : asyncColliders) {
+  for (ecs::Entity const collider : asyncColliders) {
     activationDistance = Max(activationDistance, GetPairPenaltyThresholdDist(reg, e, collider));
   }
-  for (entt::entity const collider : syncColliders) {
+  for (ecs::Entity const collider : syncColliders) {
     activationDistance = Max(activationDistance, GetPairPenaltyThresholdDist(reg, e, collider));
     if (ecs::Has<TagActorIsAwake>(reg, collider)) {
       colliderSpeed = Max(colliderSpeed, getSpeed(collider));
@@ -1641,7 +1641,7 @@ static void SwapActiveElementsBshStrategy(
   WarnIfUnderdetermined(romProps, activeUniqueNodes);
 }
 
-void mochi::rom::SwapActiveElements(entt::registry& reg, entt::entity e) {
+void mochi::rom::SwapActiveElements(ecs::Registry& reg, ecs::Entity e) {
   MOCHI_PROFILE_SCOPE();
 
   mochi::ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(

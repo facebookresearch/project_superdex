@@ -59,15 +59,13 @@ using namespace mochi::compound;
 // 2. The constraint has hasMixedLinks set (indicating it involves link actors from different
 //    articulations or a mix of link and non-link actors)
 // Otherwise, returns the actor itself.
-static entt::entity GetActorForCompoundFormation(
-    entt::registry const& reg,
-    entt::entity actor,
-    entt::entity constraint) {
+static ecs::Entity
+GetActorForCompoundFormation(ecs::Registry const& reg, ecs::Entity actor, ecs::Entity constraint) {
   // Only return parent articulated actor if the constraint has link actors that aren't all from the
   // same articulation.
   auto const& info = ecs::Get<CConstraintInfo const>(reg, constraint);
   if (info.hasMixedLinks) {
-    entt::entity parentArticulated = TryGetParentArticulatedActor(reg, actor);
+    ecs::Entity parentArticulated = TryGetParentArticulatedActor(reg, actor);
     if (parentArticulated != entt::null) {
       return parentArticulated;
     }
@@ -93,11 +91,11 @@ struct TagAutoCompoundChanged {};
 // Residual size spanned by the global sparsity of the constraints for the gradient target. Used by
 // MOCHI_ASSERT_VERBOSE to check the sizes cached in CCompoundConstraintSnle.
 static int CountConstraintResidualSize(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CGroupMembers const& members,
     GradTarget gradTarget) {
   int size = 0;
-  for (entt::entity c : members.constraints) {
+  for (ecs::Entity c : members.constraints) {
     ConstraintGlobalSparsityCache const* sparsity = nullptr;
     if (IsInputGradTarget(gradTarget)) {
       sparsity = ecs::TryGet<CConstraintGlobalInputSparsityCache const>(reg, c);
@@ -119,7 +117,7 @@ void compound::AssembleConstraints(
     bool onlyDifferentiableInput,
     ecs::Included<TagCompoundActor>,
     CGroupMembers const& members,
-    entt::registry& reg,
+    ecs::Registry& reg,
     CCompoundConstraintSnle& outConstraintSnle) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(
@@ -164,7 +162,7 @@ void compound::AssembleConstraints(
       MOCHI_ASSERT_VERBOSE(false, "Unexpected grad target");
       break;
   }
-  for (entt::entity e : members.constraints) {
+  for (ecs::Entity e : members.constraints) {
     if (!onlyDifferentiableInput || ecs::Has<TagConstraintWithDifferentiableInput>(reg, e)) {
       assembleConstraintFn(reg, e, params, outConstraintSnle);
     }
@@ -175,7 +173,7 @@ void compound::AssembleConstraints(
 InitCompoundActor
 */
 
-void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, Error& error) {
+void mochi::InitCompoundActor(ecs::Registry& reg, ecs::Entity compoundEntity, Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_PROFILE_SCOPE();
 
@@ -195,13 +193,13 @@ void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, 
   }
 }
 
-void compound::InitDifferentiableCompounds(entt::registry& reg) {
+void compound::InitDifferentiableCompounds(ecs::Registry& reg) {
   for (auto&& [compound, members] :
        ecs::GetView<TagCompoundActor, CGroupMembers const>(reg, entt::exclude<TagArticulatedActor>)
            .each()) {
     auto& diffInput = reg.emplace_or_replace<CActorDiffInputInfo>(compound);
     reg.emplace_or_replace<CDiffInputOffset>(compound);
-    for (entt::entity actor : members.actors) {
+    for (ecs::Entity actor : members.actors) {
       diffInput.dofsSize += ecs::Get<CActorDiffInputInfo const>(reg, actor).dofsSize;
     }
     reg.emplace_or_replace<TagGlobalDofsChanged>(compound);
@@ -210,25 +208,25 @@ void compound::InitDifferentiableCompounds(entt::registry& reg) {
 
 // Recount poseSize and dofsSize. Used by MOCHI_ASSERT_VERBOSE (see below)
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-static int CountTotalPoseSize(entt::registry const& reg, CGroupMembers const& members) {
+static int CountTotalPoseSize(ecs::Registry const& reg, CGroupMembers const& members) {
   int poseSize = 0;
-  for (entt::entity e : members.actors) {
+  for (ecs::Entity e : members.actors) {
     poseSize += ecs::Get<CActorDofInfo const>(reg, e).poseSize;
   }
   return poseSize;
 }
 
-static int CountTotalDofsSize(entt::registry const& reg, CGroupMembers const& members) {
+static int CountTotalDofsSize(ecs::Registry const& reg, CGroupMembers const& members) {
   int dofsSize = 0;
-  for (entt::entity e : members.actors) {
+  for (ecs::Entity e : members.actors) {
     dofsSize += ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
   }
   return dofsSize;
 }
 
-static int CountTotalDiffInputSize(entt::registry const& reg, CGroupMembers const& members) {
+static int CountTotalDiffInputSize(ecs::Registry const& reg, CGroupMembers const& members) {
   int size = 0;
-  for (entt::entity e : members.actors) {
+  for (ecs::Entity e : members.actors) {
     size += ecs::Get<CActorDiffInputInfo const>(reg, e).dofsSize;
   }
   return size;
@@ -236,9 +234,9 @@ static int CountTotalDiffInputSize(entt::registry const& reg, CGroupMembers cons
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
 void mochi::AddActorToCompound(
-    entt::registry& reg,
-    entt::entity compound,
-    entt::entity actor,
+    ecs::Registry& reg,
+    ecs::Entity compound,
+    ecs::Entity actor,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(!ecs::Has<TagCompoundActor>(reg, compound), error, "Not a compound");
@@ -259,7 +257,7 @@ void mochi::AddActorToCompound(
   island::RemoveActor(reg, actor);
 
   // Find the compound's island. Create one if necessary.
-  entt::entity island = {};
+  ecs::Entity island = {};
   if (auto const* islandMembership = ecs::TryGet<CIslandMemberInfo const>(reg, compound)) {
     island = islandMembership->island;
   } else {
@@ -296,9 +294,9 @@ void mochi::AddActorToCompound(
 }
 
 void mochi::RemoveActorFromCompound(
-    entt::registry& reg,
-    entt::entity compound,
-    entt::entity actor,
+    ecs::Registry& reg,
+    ecs::Entity compound,
+    ecs::Entity actor,
     Error& error) {
   MOCHI_ERROR_IF(!ecs::Has<TagCompoundActor>(reg, compound), error, "Not a compound actor");
   MOCHI_ERROR_IF(
@@ -358,9 +356,9 @@ void mochi::RemoveActorFromCompound(
 }
 
 void mochi::AddConstraintToCompound(
-    entt::registry& reg,
-    entt::entity compound,
-    entt::entity constraint,
+    ecs::Registry& reg,
+    ecs::Entity compound,
+    ecs::Entity constraint,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
 
@@ -377,7 +375,7 @@ void mochi::AddConstraintToCompound(
   // For articulation links constrained to external actors, we check that the parent articulated
   // actor is a member.
   for (auto constraintActor : info.actors) {
-    entt::entity actorToCheck = GetActorForCompoundFormation(reg, constraintActor, constraint);
+    ecs::Entity actorToCheck = GetActorForCompoundFormation(reg, constraintActor, constraint);
     auto const& actors = members.actors;
     auto itr = std::ranges::find(actors, actorToCheck);
     MOCHI_ERROR_IF(itr == actors.end(), error, "Actor in constraint is not compound member");
@@ -404,9 +402,9 @@ void mochi::AddConstraintToCompound(
 }
 
 void mochi::RemoveConstraintFromCompound(
-    entt::registry& reg,
-    entt::entity compound,
-    entt::entity constraint,
+    ecs::Registry& reg,
+    ecs::Entity compound,
+    ecs::Entity constraint,
     Error& error) {
   // This function reverts the changes from AddConstraintToCompound (see above).
   MOCHI_ERROR_RETURN(error);
@@ -445,9 +443,9 @@ void mochi::RemoveConstraintFromCompound(
 }
 
 void compound::UpdateConstraintGlobalSparsity(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CGroupMembers const& members,
-    entt::entity compound) {
+    ecs::Entity compound) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(ecs::Has<TagCompoundActor>(reg, compound), "Not a compound");
 
@@ -455,7 +453,7 @@ void compound::UpdateConstraintGlobalSparsity(
   // Update CConstraintGlobalSparsityCache::resIndices on each constraint, while we're at it.
   // For constraints involving link actors, we need to map to the parent articulated actor's DoFs.
   std::vector<NdArray<int, 2>> entries;
-  for (entt::entity c : members.constraints) {
+  for (ecs::Entity c : members.constraints) {
     auto const& info = ecs::Get<CConstraintInfo const>(reg, c);
     auto& constraintGlobalResIndices = ecs::Get<CConstraintGlobalSparsityCache>(reg, c).resIndices;
     constraintGlobalResIndices.clear();
@@ -468,7 +466,7 @@ void compound::UpdateConstraintGlobalSparsity(
           ecs::Get<CDofOffset const>(reg, info.actors[o]).dofsOffset);
     };
     // Appends the reduced DoFs of an articulated actor that move one of its links
-    auto appendLinkDofs = [&](entt::entity articulated, int linkIndex) {
+    auto appendLinkDofs = [&](ecs::Entity articulated, int linkIndex) {
       AppendSum(
           constraintGlobalResIndices,
           ecs::Get<CArticulatedJacobian const>(reg, articulated).value.Link(linkIndex).dofs,
@@ -514,8 +512,8 @@ void compound::UpdateConstraintGlobalSparsity(
           info.type == ConstraintType::DeformableNodePosition,
           "Only deformable node position constraints act on nested soft actors.");
       appendActorDofs(0);
-      entt::entity const soft = info.actors[0];
-      entt::entity const articulated = ecs::Get<CSkinnedComposition const>(reg, soft).articulated;
+      ecs::Entity const soft = info.actors[0];
+      ecs::Entity const articulated = ecs::Get<CSkinnedComposition const>(reg, soft).articulated;
       int const node = info.actorDofs[0][0] / 3;
       auto const bones = ecs::Get<CArticulatedSkinningData const>(reg, soft)
                              .skinningTransform.perVertexBones[node];
@@ -551,7 +549,7 @@ void compound::UpdateConstraintGlobalSparsity(
   // Update CConstraintGlobalSparsityCache::dresIndices (i.e. the indices of the
   // CCompoundConstraintSnle's dresidual that each entry in the local constraint dresidual
   // corresponds to).
-  for (entt::entity c : members.constraints) {
+  for (ecs::Entity c : members.constraints) {
     auto const& constraintGlobalResIndices =
         ecs::Get<CConstraintGlobalSparsityCache>(reg, c).resIndices;
     auto& constraintGlobalDresIndices =
@@ -580,9 +578,9 @@ void compound::UpdateConstraintGlobalSparsity(
 }
 
 void compound::UpdateConstraintGlobalInputSparsity(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CGroupMembers const& members,
-    entt::entity compound) {
+    ecs::Entity compound) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(ecs::Has<TagCompoundActor>(reg, compound), "Not a compound");
   MOCHI_ASSERT_VERBOSE(
@@ -591,7 +589,7 @@ void compound::UpdateConstraintGlobalInputSparsity(
 
   // Update CConstraintGlobalInputSparsityCache::resIndices on constraints with differentiable input
   int maxInputIndex = -1;
-  for (entt::entity c : members.constraints) {
+  for (ecs::Entity c : members.constraints) {
     if (auto* sparsity = ecs::TryGet<CConstraintGlobalInputSparsityCache>(reg, c)) {
       sparsity->resIndices.clear();
       auto const& info = ecs::Get<CConstraintInfo const>(reg, c);
@@ -612,8 +610,8 @@ void compound::UpdateConstraintGlobalInputSparsity(
 }
 
 void mochi::compound::UpdateDofInfo(
-    entt::registry& reg,
-    entt::entity compound,
+    ecs::Registry& reg,
+    ecs::Entity compound,
     CGroupMembers const& members,
     int compoundDofsOffset,
     int compoundPoseOffset,
@@ -624,7 +622,7 @@ void mochi::compound::UpdateDofInfo(
   int nextActorDofsOffset = compoundDofsOffset;
   int nextActorPoseOffset = compoundPoseOffset;
   int nextDiffInputOffset = compoundDiffInputOffset;
-  for (entt::entity actor : members.actors) {
+  for (ecs::Entity actor : members.actors) {
     auto& dofOffset = ecs::Get<CDofOffset>(reg, actor);
     auto const& dofInfo = ecs::Get<CActorDofInfo const>(reg, actor);
     dofOffset.dofsOffset = nextActorDofsOffset;
@@ -650,8 +648,8 @@ void mochi::compound::UpdateDofInfo(
 void mochi::compound::OnGlobalDofsChanged(
     ecs::Included<TagGlobalDofsChanged, TagCompoundActor>,
     ecs::OptionalTag<TagArticulatedActor> isArticulated,
-    entt::registry& reg,
-    entt::entity compound,
+    ecs::Registry& reg,
+    ecs::Entity compound,
     CGroupMembers const& groupMembers,
     CDofOffset const& dofOffset,
     CDiffInputOffset const* diffInputOffset) {
@@ -673,16 +671,16 @@ void mochi::compound::OnGlobalDofsChanged(
 // Given a set of actors, merge all of them into one compound. If they are already in compounds,
 // merge those compounds. Otherwise, create a new compound. If some actor is in a user-created
 // compound, then all actors must already belong to it. Return the merged compound.
-static entt::entity MergeActorsInOneCompound(entt::registry& reg, Span<entt::entity const> actors) {
+static ecs::Entity MergeActorsInOneCompound(ecs::Registry& reg, Span<ecs::Entity const> actors) {
   // Collect all the compounds of the actors (if any). Also check if there is some user-created
   // compound.
-  entt::entity userCreatedCompound = entt::null;
-  std::vector<entt::entity> uniqueCompounds;
+  ecs::Entity userCreatedCompound = entt::null;
+  std::vector<ecs::Entity> uniqueCompounds;
   uniqueCompounds.reserve(actors.size());
   for (auto const& actor : actors) {
     auto const* membership = ecs::TryGet<CGroupMemberInfo const>(reg, actor);
     if (membership) {
-      entt::entity compound = membership->group;
+      ecs::Entity compound = membership->group;
       if (!Contains(uniqueCompounds, compound)) {
         uniqueCompounds.emplace_back(compound);
       }
@@ -708,20 +706,20 @@ static entt::entity MergeActorsInOneCompound(entt::registry& reg, Span<entt::ent
   // All of the compounds must have been created automatically. Merge them down to one.
   while (isize(uniqueCompounds) > 1) {
     // Merge the members from the last compound to the first compound.
-    entt::entity dstCompound = uniqueCompounds.front();
-    entt::entity srcCompound = uniqueCompounds.back();
+    ecs::Entity dstCompound = uniqueCompounds.front();
+    ecs::Entity srcCompound = uniqueCompounds.back();
     auto const& srcMembers = ecs::Get<CGroupMembers const>(reg, srcCompound);
 
     // Transfer actors
     while (!srcMembers.actors.empty()) {
-      entt::entity actor = srcMembers.actors.back();
+      ecs::Entity actor = srcMembers.actors.back();
       RemoveActorFromCompound(reg, srcCompound, actor, ErrorAssert{});
       AddActorToCompound(reg, dstCompound, actor, ErrorAssert{});
     }
 
     // Transfer constraints
     while (!srcMembers.constraints.empty()) {
-      entt::entity constraint = srcMembers.constraints.back();
+      ecs::Entity constraint = srcMembers.constraints.back();
       RemoveConstraintFromCompound(reg, srcCompound, constraint, ErrorAssert{});
       AddConstraintToCompound(reg, dstCompound, constraint, ErrorAssert{});
     }
@@ -732,7 +730,7 @@ static entt::entity MergeActorsInOneCompound(entt::registry& reg, Span<entt::ent
   }
 
   // There should be at most one compound left. Get that compound, or create one.
-  entt::entity outCompound = {};
+  ecs::Entity outCompound = {};
   if (uniqueCompounds.empty()) {
     // Create a new compound. It will be managed internally, so the user will never see it.
     outCompound = reg.create();
@@ -744,7 +742,7 @@ static entt::entity MergeActorsInOneCompound(entt::registry& reg, Span<entt::ent
   }
 
   // Add all actors to dstCompound unless they are already there
-  for (entt::entity a : actors) {
+  for (ecs::Entity a : actors) {
     auto const* membership = ecs::TryGet<CGroupMemberInfo const>(reg, a);
     if (membership) {
       MOCHI_ASSERT(
@@ -759,7 +757,7 @@ static entt::entity MergeActorsInOneCompound(entt::registry& reg, Span<entt::ent
 }
 
 // If the constraint is not already in a compound, then add it to one automatically.
-static void EnsureConstraintInCompound(entt::registry& reg, entt::entity constraintEntity) {
+static void EnsureConstraintInCompound(ecs::Registry& reg, ecs::Entity constraintEntity) {
   if (ecs::Has<CGroupMemberInfo>(reg, constraintEntity)) {
     return; // Already in a compound.
   }
@@ -771,15 +769,15 @@ static void EnsureConstraintInCompound(entt::registry& reg, entt::entity constra
   // For constraints mixing articulated links and external actors, or articulated links from
   // different articulated actors, we need to use the parent articulated actor for compound
   // formation purposes.
-  std::vector<entt::entity> actorsForCompound;
+  std::vector<ecs::Entity> actorsForCompound;
   actorsForCompound.reserve(numActors);
-  for (entt::entity actor : info.actors) {
-    entt::entity actorForCompound = GetActorForCompoundFormation(reg, actor, constraintEntity);
+  for (ecs::Entity actor : info.actors) {
+    ecs::Entity actorForCompound = GetActorForCompoundFormation(reg, actor, constraintEntity);
     actorsForCompound.push_back(actorForCompound);
   }
 
   // Merge all actors into one compound.
-  entt::entity dstCompound = MergeActorsInOneCompound(reg, actorsForCompound);
+  ecs::Entity dstCompound = MergeActorsInOneCompound(reg, actorsForCompound);
 
   // Finally, add the constraint to dstCompound
   AddConstraintToCompound(reg, dstCompound, constraintEntity, ErrorAssert{});
@@ -787,10 +785,10 @@ static void EnsureConstraintInCompound(entt::registry& reg, entt::entity constra
 
 // If the actors in a blended actor are not already in a compound, then add them to one
 // automatically.
-static void EnsureBlendedActorInCompound(entt::registry& reg, entt::entity blended) {
+static void EnsureBlendedActorInCompound(ecs::Registry& reg, ecs::Entity blended) {
   // Collect all the actors
   auto const& composition = ecs::Get<CBlendedComposition const>(reg, blended);
-  std::vector<entt::entity> actors;
+  std::vector<ecs::Entity> actors;
   actors.reserve(1 + composition.soft.size());
   actors.emplace_back(blended);
   for (auto soft : composition.soft) {
@@ -801,33 +799,33 @@ static void EnsureBlendedActorInCompound(entt::registry& reg, entt::entity blend
   MergeActorsInOneCompound(reg, actors);
 }
 
-bool mochi::compound::IsAutoCompound(entt::registry const& reg, entt::entity e) {
+bool mochi::compound::IsAutoCompound(ecs::Registry const& reg, ecs::Entity e) {
   return ecs::Has<TagAutoCompound>(reg, e);
 }
 
-void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
+void mochi::compound::UpdateAutoCompounds(ecs::Registry& reg) {
   // If a constraint was removed from an auto-compound, then we may be able to destroy the compound
   // or split it into multiple compounds. For simplicity, we accomplish this by destroying the
   // auto-compound, relying on auto-compound creation to regroup the actors as necessary.
-  std::vector<entt::entity> compoundsToRemove;
+  std::vector<ecs::Entity> compoundsToRemove;
   for (auto&& [compound] : ecs::GetView<TagAutoCompoundChanged>(reg).each()) {
     compoundsToRemove.emplace_back(compound);
   }
-  for (entt::entity compound : compoundsToRemove) {
+  for (ecs::Entity compound : compoundsToRemove) {
     auto& members = ecs::Get<CGroupMembers>(reg, compound);
     // Make a copy of the actors for later
-    std::vector<entt::entity> actors(members.actors);
+    std::vector<ecs::Entity> actors(members.actors);
 
     // Remove constraints
     while (!members.constraints.empty()) {
-      entt::entity constraint = members.constraints.back();
+      ecs::Entity constraint = members.constraints.back();
       RemoveConstraintFromCompound(reg, compound, constraint, ErrorAssert{});
       reg.emplace_or_replace<TagEnsureEntityInCompound>(constraint);
     }
 
     // Remove actors.
     while (!members.actors.empty()) {
-      entt::entity actor = members.actors.back();
+      ecs::Entity actor = members.actors.back();
       RemoveActorFromCompound(reg, compound, actor, ErrorAssert{});
       if (ecs::Has<TagBlendedActor>(reg, actor)) {
         reg.emplace_or_replace<TagEnsureEntityInCompound>(actor);
@@ -858,7 +856,7 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
 }
 
 namespace mochi::compound {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<TagAutoCompound>(reg);
   ecs::RegisterComponent<TagAutoCompoundChanged>(reg);
   ecs::RegisterComponent<TagEnsureEntityInCompound>(reg);

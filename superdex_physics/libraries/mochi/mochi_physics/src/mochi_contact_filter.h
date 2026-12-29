@@ -65,8 +65,8 @@ struct CContactFilterTable : public NoCopy {
 
   // Lookup table for entity-vs-entity interactions (order matters).
   // If the pair is in the table, then those specific entities should not contact each other.
-  using EntityPair = std::pair<entt::entity, entt::entity>;
-  using EntityPairHash = PairHash<entt::entity, entt::entity>;
+  using EntityPair = std::pair<ecs::Entity, ecs::Entity>;
+  using EntityPairHash = PairHash<ecs::Entity, ecs::Entity>;
   std::unordered_set<EntityPair, EntityPairHash> entitiesWithNoContact;
 
   /**
@@ -91,7 +91,7 @@ struct CContactFilterTable : public NoCopy {
    * @remark IsLayerContactEnabled and IsEntityContactEnabled must both be true for contact to
    * occur.
    */
-  bool IsEntityContactEnabled(entt::entity collidingEntity, entt::entity colliderEntity) const {
+  bool IsEntityContactEnabled(ecs::Entity collidingEntity, ecs::Entity colliderEntity) const {
     auto it = entitiesWithNoContact.find(std::make_pair(collidingEntity, colliderEntity));
     return it == entitiesWithNoContact.end();
   }
@@ -99,14 +99,14 @@ struct CContactFilterTable : public NoCopy {
   /**
    * @brief Enable or disable contact for collidingEntity-vs-colliderEntity. Order matters.
    */
-  void EnableEntityContact(entt::entity collidingEntity, entt::entity colliderEntity, bool enable);
+  void EnableEntityContact(ecs::Entity collidingEntity, ecs::Entity colliderEntity, bool enable);
 
   /**
    * @brief Return true if contact is enabled, according to all of the above heuristics.
    */
   bool IsContactEnabled(
-      entt::entity collidingEntity,
-      entt::entity colliderEntity,
+      ecs::Entity collidingEntity,
+      ecs::Entity colliderEntity,
       ContactLayerId collidingLayer,
       ContactLayerId colliderLayer) const {
     return IsLayerContactEnabled(collidingLayer, colliderLayer) &&
@@ -117,7 +117,7 @@ struct CContactFilterTable : public NoCopy {
    * @brief Remove all references to the specified entity from the table. Called when the entity is
    * destroyed.
    */
-  void RemoveEntity(entt::entity e);
+  void RemoveEntity(ecs::Entity e);
 };
 
 /**************************************************************************************************
@@ -139,10 +139,10 @@ ContactLayerId GetOrAddContactLayerId(CContactFilterTable& table, std::string_vi
  * @brief Emplace CContactLayer on the specified entity, and initialize it with
  * GetOrAddContactLayerId.
  */
-CContactLayer& EmplaceContactLayer(entt::registry& reg, entt::entity e, std::string_view layerName);
+CContactLayer& EmplaceContactLayer(ecs::Registry& reg, ecs::Entity e, std::string_view layerName);
 
 namespace contact_filter {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 }
 
 } // namespace mochi

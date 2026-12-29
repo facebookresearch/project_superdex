@@ -33,15 +33,15 @@ using namespace mochi;
 namespace {
 class ConstraintInterfaceImpl final : public ConstraintInterface {
  public:
-  entt::registry& reg;
-  entt::entity e = {};
+  ecs::Registry& reg;
+  ecs::Entity e = {};
   SceneImpl* scene = nullptr;
 
   MOCHI_STRUCT_BEGIN(ConstraintInterfaceImpl);
   MOCHI_BASE_CLASS(mochi::Constraint);
   MOCHI_STRUCT_END();
 
-  explicit ConstraintInterfaceImpl(entt::registry& reg_, entt::entity e_, SceneImpl* scene_)
+  explicit ConstraintInterfaceImpl(ecs::Registry& reg_, ecs::Entity e_, SceneImpl* scene_)
       : reg(reg_), e(e_), scene(scene_) {
     MOCHI_ASSERT(e != entt::null);
     MOCHI_ASSERT(scene != nullptr);
@@ -308,6 +308,6 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
 } // namespace
 
 ConstraintInterfacePtr
-mochi::CreateConstraintInterface(entt::registry& reg, entt::entity e, SceneImpl* scene) {
+mochi::CreateConstraintInterface(ecs::Registry& reg, ecs::Entity e, SceneImpl* scene) {
   return std::make_unique<ConstraintInterfaceImpl>(reg, e, scene);
 }

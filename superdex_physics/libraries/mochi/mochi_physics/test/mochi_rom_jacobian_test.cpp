@@ -75,7 +75,7 @@ TEST_F(SoftRomJacobianMatch, SoftRomJacobianMatch) {
       ErrorAssert{});
   caparams.worldFromLocal = transform;
   Actor* actor = _scene->CreateSoftActor(caparams, ErrorAssert{});
-  entt::entity ent = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+  ecs::Entity ent = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
   int const numDofs = reg.get<CActorDofInfo const>(ent).dofsSize;
 
   // Prepare collision points
@@ -162,7 +162,7 @@ TEST(AddRigidContactJacobians, MatchesFiniteDifferenceWithLocalRotation) {
   // it takes the root's pose in the colliding frame instead; posColliding (a reference position, as
   // from a mapped SDF query); and sample 0.
   ecs::Registry reg;
-  entt::entity const e = reg.create();
+  ecs::Entity const e = reg.create();
   reg.emplace<TagRomActor>(e);
   reg.emplace<CRootTransform>(e, TransformRT(Real3{131072_r, -131072_r, 131072_r}) * rootXf);
   reg.emplace<CRigidState<TimeStep::Current>>(e, localXf);

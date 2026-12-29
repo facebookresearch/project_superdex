@@ -372,7 +372,7 @@ void AdvanceShellPlasticity(
     CShellPlasticState& inOutPlasticState);
 
 // Called after validating a pose edit, before overwriting the only copy of the solved endpoint.
-void CommitPendingPlasticity(entt::registry& reg, entt::entity actor);
+void CommitPendingPlasticity(ecs::Registry& reg, ecs::Entity actor);
 
 /**
  * @brief Add per-DoF external forces to the residual and objective for a shell actor with
@@ -529,7 +529,7 @@ void UpdateBounds(
   outBounds.localShape = GetObb(bounds);
 }
 
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
 // The collider type a shell actor uses: ColliderType::Auto resolves to ColliderType::PointCloud.
 [[nodiscard]] inline ColliderType ResolveColliderType(ColliderType colliderType) {
@@ -537,7 +537,7 @@ void InitializeOnce(entt::registry& reg);
 }
 
 // Get the mass of a shell actor.
-[[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
+[[nodiscard]] real GetActorMass(ecs::Registry const& reg, ecs::Entity actor);
 
 // Validate ShellMaterialParams for physical admissibility:
 //  - All fields finite.

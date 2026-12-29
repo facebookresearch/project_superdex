@@ -46,7 +46,7 @@ namespace {
 
 // Global context component used in this cpp file to reduce re-allocation of temporary data storage.
 struct CTempIslandPartitioningData {
-  std::vector<entt::entity> islands;
+  std::vector<ecs::Entity> islands;
   std::vector<int> actorPartitions;
   // memberIndices[p] is the index, among the members of the island being partitioned, of the
   // entity at position p of the CIslandMemberInfo storage. Entries of other entities are stale or
@@ -63,7 +63,7 @@ struct CIslandTestConfig {
 
 // If everything is forced to simulate using a single island, then this is it.
 struct CGlobalIsland {
-  entt::entity island = entt::null;
+  ecs::Entity island = entt::null;
   bool forceSingleIslandByUserRequest = false;
   bool forceSingleIslandByDebugger = false;
 };
@@ -73,11 +73,11 @@ struct CGlobalIsland {
 static constexpr size_t kIslandStackCount = 512;
 static constexpr size_t kMemberStackCount = 2048;
 
-static void PrepareForCapture(entt::registry& reg);
-static void RestoreIslands(entt::registry& reg, Error& error);
+static void PrepareForCapture(ecs::Registry& reg);
+static void RestoreIslands(ecs::Registry& reg, Error& error);
 
 namespace mochi::island {
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   // ECS Component Types:
   ecs::RegisterComponent<CCapturedIslands>(reg);
   ecs::RegisterComponent<CGlobalIsland>(reg);
@@ -107,8 +107,8 @@ void InitializeOnce(entt::registry& reg) {
 }
 
 [[nodiscard]] bool ShouldRunSingleThreaded(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     CIslandDescendants const& descendants) {
   MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Expected an island.");
 
@@ -126,7 +126,7 @@ void InitializeOnce(entt::registry& reg) {
 
   // Rigid, static, and compound actors only (compounds include articulated bodies).
   // Compound members are flattened into descendants.actors, so each is checked individually.
-  for (entt::entity e : descendants.actors) {
+  for (ecs::Entity e : descendants.actors) {
     MOCHI_ASSERT_VERBOSE(
         !ecs::Has<TagArticulatedActor>(reg, e) || ecs::Has<TagCompoundActor>(reg, e),
         "Expected articulated actors to be compounds.");
@@ -137,7 +137,7 @@ void InitializeOnce(entt::registry& reg) {
 
   // Check the contact-sample threshold.
   int numSamples = 0;
-  for (entt::entity e : descendants.actors) {
+  for (ecs::Entity e : descendants.actors) {
     if (!ecs::HasAll<TagUseContact, CContactSamples<TimeStep::Current>>(reg, e)) {
       continue;
     }
@@ -163,7 +163,7 @@ uint64_t HashNonCompoundActors(CIslandDescendants const& descendants) {
 
 } // namespace mochi::island
 
-entt::entity island::CreateEmpty(entt::registry& reg) {
+ecs::Entity island::CreateEmpty(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   auto island = reg.create();
 
@@ -193,7 +193,7 @@ entt::entity island::CreateEmpty(entt::registry& reg) {
 }
 
 static void
-AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor, bool isNested) {
+AddIslandMemberInfo(ecs::Registry& reg, ecs::Entity island, ecs::Entity actor, bool isNested) {
   // Add CIslandMemberInfo to actor. An actor joining an island is awake, since the island wakes
   // when its composition changes.
   auto& memberInfo = reg.emplace<CIslandMemberInfo>(actor);
@@ -206,7 +206,7 @@ AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor
   // If actor is a compound, then also add the components to every nested member
   auto const* children = ecs::TryGet<CGroupMembers const>(reg, actor);
   if (children) {
-    ForEachDescendant(reg, *children, [&](entt::entity e) {
+    ForEachDescendant(reg, *children, [&](ecs::Entity e) {
       auto& nestedInfo = reg.emplace<CIslandMemberInfo>(e);
       nestedInfo.island = island;
       nestedInfo.isNested = true;
@@ -217,7 +217,7 @@ AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor
   }
 }
 
-void island::AddActor(entt::registry& reg, entt::entity island, entt::entity actor) {
+void island::AddActor(ecs::Registry& reg, ecs::Entity island, ecs::Entity actor) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
   MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
@@ -241,10 +241,10 @@ void island::AddActor(entt::registry& reg, entt::entity island, entt::entity act
 }
 
 void island::AddNestedActor(
-    entt::registry& reg,
-    entt::entity island,
-    entt::entity parentCompound,
-    entt::entity nestedChild) {
+    ecs::Registry& reg,
+    ecs::Entity island,
+    ecs::Entity parentCompound,
+    ecs::Entity nestedChild) {
   MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
   MOCHI_ASSERT(ecs::Has<TagCompoundActor>(reg, parentCompound), "Not a compound");
   MOCHI_ASSERT(
@@ -261,15 +261,15 @@ void island::AddNestedActor(
   reg.emplace_or_replace<TagIslandCompositionChanged>(island);
 }
 
-entt::entity island::CreateForActor(entt::registry& reg, entt::entity actor) {
+ecs::Entity island::CreateForActor(ecs::Registry& reg, ecs::Entity actor) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
-  entt::entity island = island::CreateEmpty(reg);
+  ecs::Entity island = island::CreateEmpty(reg);
   island::AddActor(reg, island, actor);
   return island;
 }
 
-void island::RemoveActor(entt::registry& reg, entt::entity actor) {
+void island::RemoveActor(ecs::Registry& reg, ecs::Entity actor) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
   auto const* info = ecs::TryGet<CIslandMemberInfo const>(reg, actor);
@@ -277,7 +277,7 @@ void island::RemoveActor(entt::registry& reg, entt::entity actor) {
     return; // Not in an island
   }
 
-  entt::entity island = info->island;
+  ecs::Entity island = info->island;
   MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
   MOCHI_ASSERT(!ecs::Has<CActorInfo>(reg, island), "Island cannot be an actor");
 
@@ -293,7 +293,7 @@ void island::RemoveActor(entt::registry& reg, entt::entity actor) {
   }
 
   // Remove CIslandMemberInfo from all actors leaving the island, including nested onces.
-  ForEntityAndEachDescendant(reg, actor, [&](entt::entity e) { reg.erase<CIslandMemberInfo>(e); });
+  ForEntityAndEachDescendant(reg, actor, [&](ecs::Entity e) { reg.erase<CIslandMemberInfo>(e); });
 
   if (members.actors.empty() && members.constraints.empty()) {
     // Destroy the empty island
@@ -304,7 +304,7 @@ void island::RemoveActor(entt::registry& reg, entt::entity actor) {
   }
 }
 
-void island::InitDifferentiableIsland(entt::registry& reg, entt::entity island) {
+void island::InitDifferentiableIsland(ecs::Registry& reg, ecs::Entity island) {
   reg.emplace_or_replace<CIslandDiffInputInfo>(island);
   reg.emplace_or_replace<CIslandBackPropSolverStats>(island);
 }
@@ -312,11 +312,11 @@ void island::InitDifferentiableIsland(entt::registry& reg, entt::entity island) 
 // Remove an actor from srcIsland and add it to dstIsland.
 // Faster than AddActor + RemoveActor because components are not destroyed.
 static void TransferActor(
-    entt::registry& reg,
-    entt::entity actor,
+    ecs::Registry& reg,
+    ecs::Entity actor,
     int srcIndex,
-    entt::entity srcIsland,
-    entt::entity dstIsland) {
+    ecs::Entity srcIsland,
+    ecs::Entity dstIsland) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(srcIsland != dstIsland);
   MOCHI_ASSERT_VERBOSE(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
@@ -333,7 +333,7 @@ static void TransferActor(
   dstMembers.actors.push_back(actor);
 
   // Update CIslandMemberInfo on all actors being transferred, including nested ones.
-  ForEntityAndEachDescendant(reg, actor, [&](entt::entity e) {
+  ForEntityAndEachDescendant(reg, actor, [&](ecs::Entity e) {
     auto& memberInfo = ecs::Get<CIslandMemberInfo>(reg, e);
     MOCHI_ASSERT_VERBOSE(memberInfo.island == srcIsland);
     MOCHI_ASSERT_VERBOSE(memberInfo.isNested == (e != actor));
@@ -346,7 +346,7 @@ static void TransferActor(
 }
 
 // Merge the contents of srcIsland into dstIsland. Then destroy srcIsland.
-static void MergeIslandPair(entt::registry& reg, entt::entity srcIsland, entt::entity dstIsland) {
+static void MergeIslandPair(ecs::Registry& reg, ecs::Entity srcIsland, ecs::Entity dstIsland) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(srcIsland != dstIsland);
 
@@ -357,7 +357,7 @@ static void MergeIslandPair(entt::registry& reg, entt::entity srcIsland, entt::e
   Append(dstMembers.constraints, srcMembers.constraints);
 
   // Update CIslandMemberInfo for each actor that moved, including nested ones.
-  ForEachDescendant(reg, srcMembers, [&](entt::entity e) {
+  ForEachDescendant(reg, srcMembers, [&](ecs::Entity e) {
     auto& memberInfo = ecs::Get<CIslandMemberInfo>(reg, e);
     MOCHI_ASSERT_VERBOSE(memberInfo.island == srcIsland);
     memberInfo.island = dstIsland;
@@ -369,7 +369,7 @@ static void MergeIslandPair(entt::registry& reg, entt::entity srcIsland, entt::e
   reg.emplace_or_replace<TagIslandCompositionChanged>(dstIsland);
 }
 
-static void TryMergeIslands(entt::registry& reg) {
+static void TryMergeIslands(ecs::Registry& reg) {
   MOCHI_PROFILE_SCOPE();
   auto const& memberInfos = ecs::FindPool<CIslandMemberInfo>(reg);
   // If any dynamic actor has a potential collider
@@ -378,11 +378,11 @@ static void TryMergeIslands(entt::registry& reg) {
            CConservativePotentialColliders</*kIsSync*/ true> const,
            CIslandMemberInfo const>(reg)
            .each()) {
-    entt::entity dstIsland = membership.island;
-    for (entt::entity const col : syncColls) {
+    ecs::Entity dstIsland = membership.island;
+    for (ecs::Entity const col : syncColls) {
       auto const* memberInfo = ecs::TryGet(memberInfos, col);
       if (memberInfo) {
-        entt::entity srcIsland = memberInfo->island;
+        ecs::Entity srcIsland = memberInfo->island;
         if (srcIsland != dstIsland) {
           MergeIslandPair(reg, srcIsland, dstIsland);
         }
@@ -394,7 +394,7 @@ static void TryMergeIslands(entt::registry& reg) {
 // Sleeping islands are not split: their actors have no conservative potential colliders. Islands
 // that wake up in this step can split if their actors are awake, which they are once the broadphase
 // has woken them.
-static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
+static void TrySplitIslands(ecs::Registry& reg, bool canSplitWakingIslands) {
   MOCHI_PROFILE_SCOPE();
 
   // Recycle memory stored on CTempIslandPartitioningData
@@ -425,7 +425,7 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
   // For each island
   int const numIslandsBeforeAnySplits = isize(islands);
   for (int islandIdx = 0; islandIdx < numIslandsBeforeAnySplits; ++islandIdx) {
-    entt::entity island = islands[islandIdx];
+    ecs::Entity island = islands[islandIdx];
     auto const& members = ecs::Get<CIslandMembers>(reg, island).actors;
     auto& actorPartitions = ctx.actorPartitions;
 
@@ -444,7 +444,7 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
 
     // For each member
     for (int i = 0; i < isize(members); ++i) {
-      entt::entity iActor = members[i];
+      ecs::Entity iActor = members[i];
       if (actorPartitions[i] == -1) {
         // Start a new partition
         MOCHI_ASSERT_VERBOSE(!Contains(actorPartitions, nextPartitionId));
@@ -452,9 +452,9 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
       }
 
       // Find all entities that might collide with iActor, or with any of iActor's descendants.
-      ForEntityAndEachDescendant(reg, iActor, [&](entt::entity e) {
+      ForEntityAndEachDescendant(reg, iActor, [&](ecs::Entity e) {
         if (auto const* potentialColliders = ecs::TryGet(syncColliders, e)) {
-          for (entt::entity jActor : *potentialColliders) {
+          for (ecs::Entity jActor : *potentialColliders) {
             auto const* jInfo = &memberInfos.get(jActor);
             MOCHI_ASSERT_VERBOSE(
                 jInfo->island == island, "These islands should have already merged");
@@ -541,10 +541,8 @@ static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
   }
 }
 
-static void UpdateIslandDofInfo(
-    entt::registry& reg,
-    CIslandMembers const& members,
-    CIslandDofInfo& outDofInfo) {
+static void
+UpdateIslandDofInfo(ecs::Registry& reg, CIslandMembers const& members, CIslandDofInfo& outDofInfo) {
   // Assign each member a DOF offset
   int dofsSizeFound = 0;
   int poseSizeFound = 0;
@@ -566,7 +564,7 @@ static void UpdateIslandDofInfo(
 }
 
 static void UpdateIslandDiffInputInfo(
-    entt::registry& reg,
+    ecs::Registry& reg,
     CIslandMembers const& members,
     CIslandDiffInputInfo& outInputInfo) {
   // Assign each member an input offset
@@ -585,19 +583,19 @@ static void UpdateIslandDiffInputInfo(
 
 // We need one global island if the user or debugger requested it, or TagForceSingleIsland is
 // present.
-static bool NeedsGlobalIsland(entt::registry const& reg) {
+static bool NeedsGlobalIsland(ecs::Registry const& reg) {
   auto const& global = reg.ctx<CGlobalIsland const>();
   return global.forceSingleIslandByUserRequest || global.forceSingleIslandByDebugger ||
       !ecs::FindPool<TagForceSingleIsland>(reg).empty();
 }
 
-static bool IsGlobalIslandValid(entt::registry const& reg, entt::entity globalIsland) {
+static bool IsGlobalIslandValid(ecs::Registry const& reg, ecs::Entity globalIsland) {
   // The handle may outlive the island, and once the entity's version wraps around, it can refer to
   // an unrelated entity.
   return reg.valid(globalIsland) && ecs::Has<TagIsland>(reg, globalIsland);
 }
 
-bool island::WillMergeIntoGlobalIsland(entt::registry const& reg) {
+bool island::WillMergeIntoGlobalIsland(ecs::Registry const& reg) {
   if (!NeedsGlobalIsland(reg)) {
     return false;
   }
@@ -609,7 +607,7 @@ bool island::WillMergeIntoGlobalIsland(entt::registry const& reg) {
 
 // If we are required to force all entities into a single island, then this function will make it so
 // and return true.
-static bool UpdateForceGlobalIsland(entt::registry& reg) {
+static bool UpdateForceGlobalIsland(ecs::Registry& reg) {
   auto& global = reg.ctx<CGlobalIsland>();
   bool const needsGlobalIsland = NeedsGlobalIsland(reg);
 
@@ -637,8 +635,8 @@ static bool UpdateForceGlobalIsland(entt::registry& reg) {
 // Sort CIslandMembers
 static void SortIslandMembers(CIslandMembers& outMembers) {
   // Sort actors and constraints by entity value for deterministic ordering
-  auto sortMembers = [](std::vector<entt::entity>& members) {
-    std::ranges::sort(members, [&](entt::entity a, entt::entity b) {
+  auto sortMembers = [](std::vector<ecs::Entity>& members) {
+    std::ranges::sort(members, [&](ecs::Entity a, ecs::Entity b) {
       return static_cast<uint32_t>(a) < static_cast<uint32_t>(b);
     });
   };
@@ -648,7 +646,7 @@ static void SortIslandMembers(CIslandMembers& outMembers) {
 
 // Update CIslandDescendants based on CIslandMembers
 static void UpdateIslandDescendants(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CIslandMembers const& members,
     CIslandDescendants& outDescendants) {
   outDescendants.Clear();
@@ -691,7 +689,7 @@ static void UpdateIslandDescendants(
   });
 }
 
-static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
+static void UpdateChangedIslands(ecs::Registry& reg, bool queueWakeUp) {
   for (auto&& [island, members, descendants] :
        ecs::GetView<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>(reg).each()) {
     SortIslandMembers(members);
@@ -704,7 +702,7 @@ static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
   ecs::Clear<TagIslandCompositionChanged>(reg);
 }
 
-void island::CompleteDeferredMaintenance(entt::registry& reg) {
+void island::CompleteDeferredMaintenance(ecs::Registry& reg) {
   // Resolve TagEnsureEntityInCompound and TagAutoCompoundChanged, then clear them.
   // This may add TagIslandCompositionChanged to affected islands.
   compound::UpdateAutoCompounds(reg);
@@ -717,7 +715,7 @@ void island::CompleteDeferredMaintenance(entt::registry& reg) {
   sleep::ApplyTaggedWakeRequests(reg);
 }
 
-static void PrepareForCapture(entt::registry& reg) {
+static void PrepareForCapture(ecs::Registry& reg) {
   island::CompleteDeferredMaintenance(reg);
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   sleep::CheckActorAwakeTags(reg); // A restore rebuilds the tags from the islands
@@ -734,7 +732,7 @@ static void PrepareForCapture(entt::registry& reg) {
   auto& captured = *snapshot;
   captured.Clear();
 
-  using IslandKey = std::pair<entt::entity, entt::entity>;
+  using IslandKey = std::pair<ecs::Entity, ecs::Entity>;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kIslandStackCount * sizeof(IslandKey));
   DynamicArray<IslandKey> islands(&allocator);
   islands.reserve(ecs::FindPool<TagIsland>(reg).size());
@@ -743,7 +741,7 @@ static void PrepareForCapture(entt::registry& reg) {
     islands.emplace_back(members.actors.front(), island);
   }
   std::ranges::sort(islands);
-  entt::entity const globalIsland = reg.ctx<CGlobalIsland const>().island;
+  ecs::Entity const globalIsland = reg.ctx<CGlobalIsland const>().island;
   for (auto const& [firstMember, island] : islands) {
     if (island == globalIsland) {
       captured.globalIsland = isize(captured.numMembers);
@@ -803,10 +801,10 @@ static void ValidateCapturedIslandLayout(CapturedIslandsData const& capturedIsla
 // matchedIslands is indexed by captured island, with entt::null where regrouping is needed.
 // currentIslandUsed is indexed like currentIslands and marks islands reserved for those matches.
 static void ValidateCapturedIslandMembership(
-    entt::registry const& reg,
+    ecs::Registry const& reg,
     CapturedIslandsData const& capturedIslands,
-    Span<entt::entity const> matchedIslands,
-    Span<entt::entity const> currentIslands,
+    Span<ecs::Entity const> matchedIslands,
+    Span<ecs::Entity const> currentIslands,
     Span<bool const> currentIslandUsed,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -839,7 +837,7 @@ static void ValidateCapturedIslandMembership(
   seen.resize_noinit(memberInfos.size());
   for (size_t i = 0; i < currentIslands.size(); ++i) {
     if (!currentIslandUsed[i]) {
-      for (entt::entity actor : ecs::Get<CIslandMembers const>(reg, currentIslands[i]).actors) {
+      for (ecs::Entity actor : ecs::Get<CIslandMembers const>(reg, currentIslands[i]).actors) {
         seen[memberInfos.index(actor)] = false;
       }
     }
@@ -854,7 +852,7 @@ static void ValidateCapturedIslandMembership(
     if (matchedIslands[i] != entt::null) {
       continue;
     }
-    for (entt::entity member : members) {
+    for (ecs::Entity member : members) {
       auto const* info = reg.valid(member) ? ecs::TryGet(memberInfos, member) : nullptr;
       MOCHI_ERROR_IF(
           info == nullptr || info->isNested,
@@ -874,7 +872,7 @@ static void ValidateCapturedIslandMembership(
   }
 }
 
-static void RestoreIslands(entt::registry& reg, Error& error) {
+static void RestoreIslands(ecs::Registry& reg, Error& error) {
   MOCHI_ERROR_RETURN(error);
   auto const& snapshot = reg.ctx<CCapturedIslands const>().snapshot;
   if (snapshot) {
@@ -892,12 +890,12 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   }
   auto const& capturedIslands = *snapshot;
   MOCHI_FILO_STACK_ALLOCATOR(
-      allocator, kIslandStackCount * (2 * sizeof(entt::entity) + sizeof(bool)));
+      allocator, kIslandStackCount * (2 * sizeof(ecs::Entity) + sizeof(bool)));
   auto const& islandPool = ecs::FindPool<TagIsland>(reg);
-  DynamicArray<entt::entity> currentIslands(
+  DynamicArray<ecs::Entity> currentIslands(
       islandPool.data(), islandPool.data() + islandPool.size(), &allocator);
   DynamicArray<bool> currentIslandUsed(currentIslands.size(), false, &allocator);
-  DynamicArray<entt::entity> matchedIslands(
+  DynamicArray<ecs::Entity> matchedIslands(
       capturedIslands.numMembers.size(), entt::null, &allocator);
   size_t offset = 0;
   // Claim exact matches first, so regrouping cannot take an island that needs no derived updates.
@@ -908,7 +906,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
     auto const* info =
         reg.valid(members[0]) ? ecs::TryGet<CIslandMemberInfo const>(reg, members[0]) : nullptr;
     if (info && !info->isNested) {
-      entt::entity const island = info->island;
+      ecs::Entity const island = info->island;
       if (std::ranges::equal(ecs::Get<CIslandMembers const>(reg, island).actors, members)) {
         auto& entry = currentIslandUsed[islandPool.index(island)];
         MOCHI_ERROR_IF(entry, error, "Duplicate captured island member");
@@ -926,7 +924,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
       MakeConstSpan(currentIslandUsed),
       error);
   MOCHI_ERROR_RETURN(error);
-  entt::entity globalIsland = entt::null;
+  ecs::Entity globalIsland = entt::null;
   size_t nextUnused = 0;
   offset = 0;
   size_t restPoseOffset = 0;
@@ -937,7 +935,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
     auto const restPose = MakeConstSpan(capturedIslands.restPoses)
                               .subspan(restPoseOffset, capturedIslands.restPoseSizes[i]);
     restPoseOffset += restPose.size();
-    entt::entity island = matchedIslands[i];
+    ecs::Entity island = matchedIslands[i];
     if (island == entt::null) {
       while (nextUnused < currentIslands.size() && currentIslandUsed[nextUnused]) {
         ++nextUnused;
@@ -951,8 +949,8 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
       }
       auto& actors = ecs::Get<CIslandMembers>(reg, island).actors;
       actors.assign(members.begin(), members.end());
-      for (entt::entity member : members) {
-        ForEntityAndEachDescendant(reg, member, [&](entt::entity actor) {
+      for (ecs::Entity member : members) {
+        ForEntityAndEachDescendant(reg, member, [&](ecs::Entity actor) {
           ecs::Get<CIslandMemberInfo>(reg, actor).island = island;
         });
       }
@@ -984,7 +982,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   sleep::TagActorsOfIslands(reg, ecs::FindPool<TagIslandIsAwake>(reg));
 }
 
-void island::PreStep(entt::registry& reg, bool updateSleepState) {
+void island::PreStep(ecs::Registry& reg, bool updateSleepState) {
   MOCHI_PROFILE_SCOPE();
 
   // Unit test support
@@ -1034,41 +1032,39 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
   }
 }
 
-bool mochi::island::GetForceSingleIsland(entt::registry const& reg) {
+bool mochi::island::GetForceSingleIsland(ecs::Registry const& reg) {
   return reg.ctx<CGlobalIsland const>().forceSingleIslandByUserRequest;
 }
 
-void mochi::island::SetForceSingleIsland(entt::registry& reg, bool forceSingleIsland) {
+void mochi::island::SetForceSingleIsland(ecs::Registry& reg, bool forceSingleIsland) {
   reg.ctx<CGlobalIsland>().forceSingleIslandByUserRequest = forceSingleIsland;
 }
 
-bool mochi::island::GetForceSingleIslandByDebugger(entt::registry const& reg) {
+bool mochi::island::GetForceSingleIslandByDebugger(ecs::Registry const& reg) {
   return reg.ctx<CGlobalIsland const>().forceSingleIslandByDebugger;
 }
 
-void mochi::island::SetForceSingleIslandByDebugger(entt::registry& reg, bool forceSingleIsland) {
+void mochi::island::SetForceSingleIslandByDebugger(ecs::Registry& reg, bool forceSingleIsland) {
   reg.ctx<CGlobalIsland>().forceSingleIslandByDebugger = forceSingleIsland;
 }
 
-void mochi::island::SetTestCallback_PreIslandUpdate(entt::registry& reg, std::function<void()> fn) {
+void mochi::island::SetTestCallback_PreIslandUpdate(ecs::Registry& reg, std::function<void()> fn) {
   reg.ctx_or_set<CIslandTestConfig>().preIslandUpdateCallback = std::move(fn);
 }
 
-void mochi::island::SetTestCallback_PostIslandUpdate(
-    entt::registry& reg,
-    std::function<void()> fn) {
+void mochi::island::SetTestCallback_PostIslandUpdate(ecs::Registry& reg, std::function<void()> fn) {
   reg.ctx_or_set<CIslandTestConfig>().postIslandUpdateCallback = std::move(fn);
 }
 
 void mochi::island::SetTestCallback_AssembledResidual(
-    entt::registry& reg,
+    ecs::Registry& reg,
     AssembledResidualCallback fn) {
   reg.ctx_or_set<CIslandTestConfig>().assembledResidualCallback = std::move(fn);
 }
 
 void mochi::island::InvokeTestCallback_AssembledResidual(
-    entt::registry const& reg,
-    entt::entity island,
+    ecs::Registry const& reg,
+    ecs::Entity island,
     ColumnVectorView<real const> residual) {
   auto const* testConfig = reg.try_ctx<CIslandTestConfig const>();
   if (testConfig && testConfig->assembledResidualCallback) {

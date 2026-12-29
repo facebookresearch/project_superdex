@@ -38,6 +38,11 @@ namespace mochi::ecs {
 
 namespace details {
 
+// Unlike other enums, one inside a class can't be forward-declared without defining the class.
+struct EntityScope {
+  enum class Entity : entt::id_type {};
+};
+
 // Index of each component type. Registries size their tables by the number of types, so unlike
 // EnTT's indices, which are assigned on first use, these must exist before the first registry.
 // They start at 1, since an index is 0 until it's initialized, before main(). The counter isn't
@@ -48,6 +53,30 @@ template <typename T>
 inline int const g_componentTypeIndex = g_numComponentTypes++;
 
 } // namespace details
+
+/**
+ * @brief Identifies an entity of a @ref Registry.
+ *
+ * This file changes which storage EnTT creates for registries of this type. With `entt::entity`,
+ * code that doesn't include this file would compile, and get EnTT's own storage.
+ */
+using Entity = details::EntityScope::Entity;
+
+using SparseSet = entt::basic_sparse_set<Entity>;
+
+template <typename T>
+class ComponentStorage;
+
+} // namespace mochi::ecs
+
+// Makes registries create our type of storage. It must come right after the entity type: code above
+// it could use a registry with EnTT's own storage, and still compile.
+template <typename T>
+struct entt::storage_traits<mochi::ecs::Entity, T> {
+  using storage_type = entt::sigh_storage_mixin<mochi::ecs::ComponentStorage<T>>;
+};
+
+namespace mochi::ecs {
 
 /**
  * @brief Addresses of a registry's components of a type, by entity. Entities must be valid.
@@ -66,12 +95,12 @@ class ComponentTable {
   static constexpr size_t kPageSize = 64;
 
   // The components' storage, or null if the registry has none.
-  [[nodiscard]] entt::sparse_set const* GetStorage() const {
+  [[nodiscard]] SparseSet const* GetStorage() const {
     return _storage;
   }
 
   // Finds the entity's component, or null if it has none. Tags have the address of their storage.
-  [[nodiscard]] void* TryGet(entt::entity e) const {
+  [[nodiscard]] void* TryGet(Entity e) const {
     size_t const i = ToIndex(e);
     size_t const page = i / kPageSize;
     void* const component =
@@ -83,14 +112,14 @@ class ComponentTable {
   }
 
   // Like TryGet, but the entity must have the component.
-  [[nodiscard]] void* Get(entt::entity e) const {
+  [[nodiscard]] void* Get(Entity e) const {
     MOCHI_ASSERT_VERBOSE(TryGet(e) != nullptr, "The entity doesn't have the component.");
     size_t const i = ToIndex(e);
     return _pages[i / kPageSize]->components[i % kPageSize];
   }
 
   // Sets the address of a component that was added or moved.
-  void Set(entt::entity e, void* component) {
+  void Set(Entity e, void* component) {
     MOCHI_ASSERT_VERBOSE(_storage != nullptr, "The storage of a missing pool is read-only.");
     MOCHI_ASSERT_VERBOSE(component != nullptr, "Null means that there is no component.");
     size_t const i = ToIndex(e);
@@ -105,7 +134,7 @@ class ComponentTable {
   }
 
   // Removes an entity's component. The last one of the storage takes its place.
-  void SwapAndPop(entt::entity e, entt::entity last) {
+  void SwapAndPop(Entity e, Entity last) {
     MOCHI_ASSERT_VERBOSE(TryGet(e) && TryGet(last), "Both must have the component.");
     size_t const i = ToIndex(e);
     size_t const iLast = ToIndex(last);
@@ -135,12 +164,12 @@ class ComponentTable {
     int numComponents = 0;
   };
 
-  [[nodiscard]] static size_t ToIndex(entt::entity e) {
-    return entt::entt_traits<entt::entity>::to_entity(e);
+  [[nodiscard]] static size_t ToIndex(Entity e) {
+    return entt::entt_traits<Entity>::to_entity(e);
   }
 
   // Compares an entity's component with EnTT's own data.
-  [[nodiscard]] bool MatchesStorage(entt::entity e, void const* component) const {
+  [[nodiscard]] bool MatchesStorage(Entity e, void const* component) const {
     if (_storage == nullptr || !_storage->contains(e)) {
       return component == nullptr;
     }
@@ -170,7 +199,7 @@ class ComponentTable {
     }
   }
 
-  entt::sparse_set const* _storage = nullptr;
+  SparseSet const* _storage = nullptr;
   DynamicArray<std::unique_ptr<Page>> _pages;
 };
 
@@ -182,32 +211,31 @@ inline ComponentTable g_emptyTable;
 } // namespace details
 
 /**
- * @brief EnTT's registry, with a table of the components of each type. All registries in Mochi must
- * be of this type, including those passed as `entt::registry`. Others assert when they create a
- * storage.
+ * @brief EnTT's registry, with a table of the components of each type. All registries of
+ * @ref Entity must be of this type. Others assert when they create a storage.
  *
  * EnTT takes six dependent loads to find a component: the type's storage, the entity's position in
  * it and the address of that position, each through a list or array of pages. A table takes four.
  */
-class Registry final : public entt::registry {
+class Registry final : public entt::basic_registry<Entity> {
  public:
+  using Base = entt::basic_registry<Entity>;
+
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Registry);
   Registry() : _tables(details::g_numComponentTypes) {
     set<CRegistryIdentity>(CRegistryIdentity{.self = this});
   }
   ~Registry() = default;
 
-  // Runs in every lookup, so it only checks the type in builds with verbose assertions.
-  [[nodiscard]] static MOCHI_FORCE_INLINE Registry const& From(entt::registry const& reg) {
-    MOCHI_ASSERT_VERBOSE(IsRegistry(reg), "Please use ecs::Registry instead of entt::registry.");
-    return static_cast<Registry const&>(reg);
-  }
-
   template <typename T>
   [[nodiscard]] ComponentTable const& GetTable() const {
+    MOCHI_ASSERT_VERBOSE(IsRegistry(*this), "The registry was replaced through its base class.");
     static_assert(
         std::is_same_v<std::remove_const_t<T>, std::decay_t<T>>,
         "A component type can only be const-qualified.");
+    static_assert(
+        !std::is_base_of_v<entt::registry, T> && !std::is_base_of_v<Base, T>,
+        "A registry isn't a component. Systems that need it take an ecs::Registry.");
     int const i = details::g_componentTypeIndex<std::remove_const_t<T>>;
     MOCHI_ASSERT_VERBOSE(
         i > 0 && i < isize(_tables),
@@ -221,18 +249,18 @@ class Registry final : public entt::registry {
 
   // Context variable that tells this type apart from EnTT's, even if one is moved into the other.
   struct CRegistryIdentity {
-    entt::registry const* self = nullptr;
+    Base const* self = nullptr;
   };
 
-  [[nodiscard]] static bool IsRegistry(entt::registry const& reg) {
+  [[nodiscard]] static bool IsRegistry(Base const& reg) {
     auto const* identity = reg.try_ctx<CRegistryIdentity>();
     return identity != nullptr && identity->self == &reg;
   }
 
   // Connects a new storage to its table. Runs once per component type, so all builds check it.
   template <typename T>
-  [[nodiscard]] static ComponentTable& BindTable(entt::registry& reg, entt::sparse_set& storage) {
-    MOCHI_ASSERT(IsRegistry(reg), "Please use ecs::Registry instead of entt::registry.");
+  [[nodiscard]] static ComponentTable& BindTable(Base& reg, SparseSet& storage) {
+    MOCHI_ASSERT(IsRegistry(reg), "Please use ecs::Registry instead of EnTT's own type.");
     auto& tables = static_cast<Registry&>(reg)._tables;
     int const i = details::g_componentTypeIndex<T>;
     MOCHI_ASSERT(
@@ -249,11 +277,11 @@ class Registry final : public entt::registry {
 
 /**
  * @brief EnTT's storage of the components of a type, which keeps their @ref ComponentTable. Adding
- * components through EnTT's own type, `entt::storage`, would skip the table.
+ * components through its base class would skip the table.
  */
 template <typename T>
-class ComponentStorage : public entt::basic_storage<entt::entity, T> {
-  using Base = entt::basic_storage<entt::entity, T>;
+class ComponentStorage : public entt::basic_storage<Entity, T> {
+  using Base = entt::basic_storage<Entity, T>;
   static_assert(
       !entt::component_traits<T>::in_place_delete,
       "Only removal by swapping is supported.");
@@ -263,11 +291,11 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
   ComponentStorage() = default;
   ~ComponentStorage() override = default;
 
-  [[nodiscard]] bool contains(entt::entity e) const noexcept {
+  [[nodiscard]] bool contains(Entity e) const noexcept {
     return _table->TryGet(e) != nullptr;
   }
 
-  [[nodiscard]] decltype(auto) get(entt::entity e) const noexcept {
+  [[nodiscard]] decltype(auto) get(Entity e) const noexcept {
     if constexpr (entt::ignore_as_empty_v<T>) {
       MOCHI_ASSERT_VERBOSE(contains(e), "The entity doesn't have the tag.");
     } else {
@@ -275,7 +303,7 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
     }
   }
 
-  [[nodiscard]] decltype(auto) get(entt::entity e) noexcept {
+  [[nodiscard]] decltype(auto) get(Entity e) noexcept {
     if constexpr (entt::ignore_as_empty_v<T>) {
       MOCHI_ASSERT_VERBOSE(contains(e), "The entity doesn't have the tag.");
     } else {
@@ -283,7 +311,7 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
     }
   }
 
-  [[nodiscard]] auto get_as_tuple(entt::entity e) const noexcept {
+  [[nodiscard]] auto get_as_tuple(Entity e) const noexcept {
     if constexpr (entt::ignore_as_empty_v<T>) {
       get(e);
       return std::tuple<>{};
@@ -292,7 +320,7 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
     }
   }
 
-  [[nodiscard]] auto get_as_tuple(entt::entity e) noexcept {
+  [[nodiscard]] auto get_as_tuple(Entity e) noexcept {
     if constexpr (entt::ignore_as_empty_v<T>) {
       get(e);
       return std::tuple<>{};
@@ -302,7 +330,7 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
   }
 
   template <typename... Args>
-  void emplace(entt::entity e, Args&&... args) {
+  void emplace(Entity e, Args&&... args) {
     if constexpr (entt::ignore_as_empty_v<T>) {
       Base::emplace(e, std::forward<Args>(args)...);
       _table->Set(e, this);
@@ -323,8 +351,8 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
   template <typename... Args>
   void sort(Args&&... args) {
     Base::sort(std::forward<Args>(args)...);
-    entt::sparse_set const& entities = *this;
-    for (entt::entity const e : entities) {
+    SparseSet const& entities = *this;
+    for (Entity const e : entities) {
       UpdateTable(e);
     }
   }
@@ -341,7 +369,7 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
 
   // Called with the registry when it creates the storage.
   void bind(entt::any value) noexcept override {
-    if (auto* reg = entt::any_cast<entt::registry>(&value)) {
+    if (auto* reg = entt::any_cast<Registry::Base>(&value)) {
       MOCHI_ASSERT(
           &std::as_const(*reg).template storage<T>() == this, "Named storages aren't supported.");
       _table = &Registry::BindTable<T>(*reg, *this);
@@ -351,20 +379,20 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
 
  protected:
   // Emplaces a component without knowing its type.
-  void try_emplace(entt::entity e, void const* component) override {
+  void try_emplace(Entity e, void const* component) override {
     Base::try_emplace(e, component);
     if (Base::contains(e)) {
       UpdateTable(e);
     }
   }
 
-  void swap_and_pop(entt::entity e) override {
+  void swap_and_pop(Entity e) override {
     _table->SwapAndPop(e, Base::data()[Base::size() - 1]);
     Base::swap_and_pop(e);
   }
 
  private:
-  void UpdateTable(entt::entity e) {
+  void UpdateTable(Entity e) {
     if constexpr (entt::ignore_as_empty_v<T>) {
       _table->Set(e, this);
     } else {
@@ -376,11 +404,3 @@ class ComponentStorage : public entt::basic_storage<entt::entity, T> {
 };
 
 } // namespace mochi::ecs
-
-// EnTT creates the storage of a registry's components with this type. Code that uses a registry
-// must see this specialization, so it must include mochi_ecs.h first. Otherwise it still
-// compiles, but the registry may get EnTT's own storage, which RegisterComponent asserts against.
-template <typename T>
-struct entt::storage_traits<entt::entity, T> {
-  using storage_type = entt::sigh_storage_mixin<mochi::ecs::ComponentStorage<T>>;
-};

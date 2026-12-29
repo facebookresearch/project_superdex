@@ -186,18 +186,18 @@ struct CQueryNodeContactForces : RefCounted {
 class CQueryActorContactForces : public RefCounted {
  private:
   struct ForceAndTorque {
-    entt::entity e = {};
+    ecs::Entity e = {};
     Vec4r force = {};
     Vec4r torque = {};
   };
 
   DynamicArray<ForceAndTorque> _entries;
 
-  MOCHI_FORCE_INLINE auto Find(entt::entity actor) const {
+  MOCHI_FORCE_INLINE auto Find(ecs::Entity actor) const {
     return std::ranges::find_if(_entries, [actor](auto const& entry) { return entry.e == actor; });
   }
 
-  MOCHI_FORCE_INLINE auto Find(entt::entity actor) {
+  MOCHI_FORCE_INLINE auto Find(ecs::Entity actor) {
     return std::ranges::find_if(_entries, [actor](auto const& entry) { return entry.e == actor; });
   }
 
@@ -212,7 +212,7 @@ class CQueryActorContactForces : public RefCounted {
     _entries.clear();
   }
 
-  MOCHI_FORCE_INLINE void Add(entt::entity actor, Vec4r const& force, Vec4r const& torque) {
+  MOCHI_FORCE_INLINE void Add(ecs::Entity actor, Vec4r const& force, Vec4r const& torque) {
     auto* it = Find(actor);
     if (it != _entries.end()) {
       it->force += force;
@@ -222,12 +222,12 @@ class CQueryActorContactForces : public RefCounted {
     }
   }
 
-  MOCHI_FORCE_INLINE Vec4r GetForce(entt::entity actor) const {
+  MOCHI_FORCE_INLINE Vec4r GetForce(ecs::Entity actor) const {
     auto const* it = Find(actor);
     return it != _entries.end() ? it->force : Vec4r{};
   }
 
-  MOCHI_FORCE_INLINE Vec4r GetTorque(entt::entity actor) const {
+  MOCHI_FORCE_INLINE Vec4r GetTorque(ecs::Entity actor) const {
     auto const* it = Find(actor);
     return it != _entries.end() ? it->torque : Vec4r{};
   }
@@ -320,35 +320,31 @@ inline uint32_t GetQueryId(QueryHandle handle) {
 
 // Sets an error if the query type is not supported for this entity.
 void SetErrorIfQueryNotSupported(
-    entt::registry const& reg,
-    entt::entity e,
+    ecs::Registry const& reg,
+    ecs::Entity e,
     QueryType type,
     Error& error);
 
 // Register a new query using a QueryHandle that was already allocated.
 void RegisterQuery(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     QueryHandle preallocatedHandle,
     bool computeImmediately,
     Error& error);
 
 // Cancel a previous query by QueryHandle. Refused with a logged error between
 // diffsim::PrepareBackPropagate and diffsim::BackPropagate.
-void CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle);
+void CancelQuery(ecs::Registry& reg, ecs::Entity e, QueryHandle handle);
 
 // Set an error if the QueryHandle is NOT currently registered with the entity's CActiveQuerySet
-void ValidateQueryHandle(
-    entt::registry const& reg,
-    entt::entity e,
-    QueryHandle handle,
-    Error& error);
+void ValidateQueryHandle(ecs::Registry const& reg, ecs::Entity e, QueryHandle handle, Error& error);
 
 // Call AddRemoveOrRefComponents for the component type(s) required to implement the specified
 // QueryType.
 void AddRemoveOrRefComponentsForQuery(
-    entt::registry& reg,
-    entt::entity e,
+    ecs::Registry& reg,
+    ecs::Entity e,
     QueryType type,
     bool add,
     bool computeImmediately = false); // namespace mochi
@@ -367,7 +363,7 @@ void RecordQueryNodeContactForces(CQueryNodeContactForces const& forces, CRecord
 void RecordQuerySdfDistances(CQuerySdfDistances const& distances, CRecordingData& outData);
 
 namespace query {
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 } // namespace query
 
 } // namespace mochi

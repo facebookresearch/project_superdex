@@ -33,14 +33,14 @@ struct Articulated3dRotationTargetData {
   TimeStepPair<Quaternion> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetArticulatedStateFromJointTransform<kTimeStep>(reg, entities[0], jointTx[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -50,19 +50,19 @@ struct Articulated3dRotationTargetData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     SetRotationTarget<kTimeStep>(reg, e, target[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int idx, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int idx, real d) {
     AddToRotationTarget<kTimeStep>(reg, e, idx, d);
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -182,14 +182,14 @@ struct ArticulatedSingleDofTargetData {
   TimeStepPair<real> target = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetArticulatedStateFromDofs<kTimeStep>(reg, entities[0], dofs[kTimeStep]);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -199,19 +199,19 @@ struct ArticulatedSingleDofTargetData {
   }
 
   template <TimeStep kTimeStep>
-  void InitTarget(entt::registry& reg, entt::entity e) {
+  void InitTarget(ecs::Registry& reg, ecs::Entity e) {
     reg.get<CConstraintTarget<real, kTimeStep>>(e).value = target[kTimeStep];
   }
 
   template <TimeStep kTimeStep>
-  void AddToTarget(entt::registry& reg, entt::entity e, int /* idx */, real d) {
+  void AddToTarget(ecs::Registry& reg, ecs::Entity e, int /* idx */, real d) {
     reg.get<CConstraintTarget<real, kTimeStep>>(e).value += d;
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -286,15 +286,15 @@ struct Articulated3dRotationRangeData {
   TimeStepPair<Quaternion> dofs = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetArticulatedStateFromDofs<kTimeStep>(
         reg, entities[0], AsConstView(dofs[kTimeStep].ToReal4()));
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -304,9 +304,9 @@ struct Articulated3dRotationRangeData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,
@@ -396,15 +396,15 @@ struct ArticulatedSingleDofRangeData {
   TimeStepPair<real> dof = {};
 
   template <TimeStep kTimeStep>
-  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+  void InitState(ecs::Registry& reg, Span<ecs::Entity const> entities) {
     SetArticulatedStateFromDofs<kTimeStep>(
         reg, entities[0], ColumnVectorView<real const, 1>(&dof[kTimeStep], 1), RigidSize::kRot);
   }
 
   template <TimeStep kTimeStep>
   void AddToState(
-      entt::registry& reg,
-      Span<entt::entity const> entities,
+      ecs::Registry& reg,
+      Span<ecs::Entity const> entities,
       int idxi,
       real di,
       int idxj,
@@ -414,9 +414,9 @@ struct ArticulatedSingleDofRangeData {
   }
 
   ConstraintHandle InitConstraint(
-      entt::registry& reg,
+      ecs::Registry& reg,
       Scene* scene,
-      Span<entt::entity const> entities,
+      Span<ecs::Entity const> entities,
       real stiffness,
       real damping,
       real saturation,

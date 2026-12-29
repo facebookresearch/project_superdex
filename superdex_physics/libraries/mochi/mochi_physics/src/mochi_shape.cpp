@@ -623,9 +623,9 @@ ModelData PolylineShape::GetModelData(Error& error) const {
 
 namespace mochi::shape {
 // This suppresses a warning about no previous declaration for InitializeOnce.
-void InitializeOnce(entt::registry& reg);
+void InitializeOnce(ecs::Registry& reg);
 
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CShape>(reg);
   ecs::RegisterComponent<CArticulatedBodyShape>(reg);
 }

@@ -792,7 +792,7 @@ TEST_F(ActorConsoleTest, ChildrenHaveTheirOwnNameScope) {
 }
 
 TEST_F(ActorConsoleTest, DisconnectRemovesDebugNames) {
-  entt::registry const& reg = assert_cast<SceneImpl*>(_sceneA)->GetRegistry();
+  ecs::Registry const& reg = assert_cast<SceneImpl*>(_sceneA)->GetRegistry();
   auto const numNames = [&] { return static_cast<int>(reg.view<CDebugName const>().size()); };
   Run({"ls /scenes/A/actors"});
   EXPECT_EQ(_sceneA->GetNumActors(), numNames());

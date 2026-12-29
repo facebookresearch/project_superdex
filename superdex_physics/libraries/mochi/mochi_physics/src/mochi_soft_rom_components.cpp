@@ -20,7 +20,7 @@
 
 namespace mochi::rom {
 
-void InitializeOnce(entt::registry& reg) {
+void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CNeuralNetCromDecoderData>(reg);
   ecs::RegisterComponent<CRomCommonProperties>(reg);
   ecs::RegisterComponent<CRomProjectionStrategy>(reg);

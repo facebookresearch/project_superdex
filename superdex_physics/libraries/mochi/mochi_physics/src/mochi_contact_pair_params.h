@@ -49,19 +49,19 @@ namespace mochi {
 
 class CContactPairParamsOverrideTable final : public NoCopy {
  public:
-  using EntityPair = std::pair<entt::entity, entt::entity>;
-  using Records = std::
-      unordered_map<EntityPair, ContactPairParamsOverride, PairHash<entt::entity, entt::entity>>;
+  using EntityPair = std::pair<ecs::Entity, ecs::Entity>;
+  using Records =
+      std::unordered_map<EntityPair, ContactPairParamsOverride, PairHash<ecs::Entity, ecs::Entity>>;
 
-  [[nodiscard]] static EntityPair CanonicalPair(entt::entity a, entt::entity b);
+  [[nodiscard]] static EntityPair CanonicalPair(ecs::Entity a, ecs::Entity b);
 
-  [[nodiscard]] ContactPairParamsOverride const* Find(entt::entity a, entt::entity b) const;
+  [[nodiscard]] ContactPairParamsOverride const* Find(ecs::Entity a, ecs::Entity b) const;
 
-  void Set(entt::entity a, entt::entity b, ContactPairParamsOverride const& paramsOverride);
+  void Set(ecs::Entity a, ecs::Entity b, ContactPairParamsOverride const& paramsOverride);
 
-  void Clear(entt::entity a, entt::entity b);
+  void Clear(ecs::Entity a, ecs::Entity b);
 
-  void RemoveEntity(entt::entity entity);
+  void RemoveEntity(ecs::Entity entity);
 
   void DisableDissipation() {
     for (auto& record : _records) {

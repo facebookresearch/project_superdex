@@ -29,9 +29,9 @@ enum class ContactPartitionStrategy { SoftActorId, SharedBones };
 
 // Creation of contact partitions from a collection of strategies
 std::vector<ContactPartition> InitializeContactPartitions(
-    entt::registry const& reg,
-    entt::entity entity,
-    entt::entity articulated,
+    ecs::Registry const& reg,
+    ecs::Entity entity,
+    ecs::Entity articulated,
     Span<ContactPartitionStrategy const> strategies);
 
 } // namespace mochi
