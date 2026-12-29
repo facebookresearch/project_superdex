@@ -2512,4 +2512,388 @@ TEST(ComposedLabTest, ValueVerificationEnforcesEvidenceAndOverrideInvalidation) 
       findVal(EvaluateLabVerification(missingScene), "embodiment/scene").status, "placeholder");
 }
 
+VerifiedValue FindVerifiedValue(LabVerificationReport const& r, std::string_view path) {
+  for (VerifiedValue const& v : r.values) {
+    if (v.path == path) {
+      return v;
+    }
+  }
+  return VerifiedValue{};
+}
+
+void AddGoldenVerificationTag(LabConfig& c, std::string_view at, std::string_view h) {
+  superdex::robotics::VerificationEntry e;
+  e.at = mochi::DynamicString(at);
+  e.status = mochi::DynamicString("golden");
+  e.hash = mochi::DynamicString(h);
+  e.data = mochi::DynamicString("d/ok.json");
+  e.report = mochi::DynamicString("r/ok.html");
+  c.verification.push_back(std::move(e));
+}
+
+TEST(ComposedLabTest, ValueVerificationHashesTransitiveDepsAndEndEffector) {
+  auto dir = CreateTempDirectory("value_verification_transitive", ExpectOK{});
+  auto const p = [&](char const* name) { return dir.Path() / name; };
+
+  WriteText(p("auth.json"), R"({"version":1,"massScale":1.0})");
+  WriteText(p("bundle.json"), R"({"schema":"superdex_controller_bundle/1","rev":1})");
+  WriteText(
+      p("base_hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":1.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+  WriteText(
+      p("child_hand.superdex_bot"),
+      R"({"name":"hand","base":"base_hand.superdex_bot","modifications":[{"Override":{"entries":[{"at":"joints/j1/friction/coulomb","value":0.25}]}}]})");
+  WriteText(
+      p("station.superdex_scene"),
+      R"({"metadata":{"name":"trans_station"},"slots":[{"name":"left","controlledBots":["hand"]}],"bots":[{"name":"hand","path":"child_hand.superdex_bot"}]})");
+  WriteText(
+      p("emb.embodiment.superdex_lab"),
+      R"({"scene":"station.superdex_scene","integration":{"physicsHz":200},"embodiment":{"slots":{"left":{"bot":"hand","driver":{"gravity":"robot","totalLimit":[61.0]},"gravityCompensated":false,"endEffectorGravity":true}}}})");
+  WriteText(
+      p("ctrl.control.superdex_lab"),
+      R"({"control":{"controlHz":50,"actions":[{"controller":"left.arm","scale":[1,1,1,1,1,1]}]},"slots":{"left":{"controllers":{"arm":"jsc_v3","end_effector":"joint_pd"},"controllerModelSource":"golden_ir","controllerCalibration":{"mode":"vetted_calibration","authorityArtifact":"auth.json","authorityHash":"h1","authorityVersion":"v1"},"controllerLimits":{"effortLimits":{"j1":10.0}}}}})");
+  WriteText(
+      p("lab.superdex_lab"),
+      R"({"embodimentBase":"emb.embodiment.superdex_lab","controlBase":"ctrl.control.superdex_lab","reset":{"episodeS":1.0}})");
+
+  LabConfig cfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(p("lab.superdex_lab").generic_string(), cfg, err)) << err;
+  LabVerificationReport const initial = EvaluateLabVerification(cfg);
+  std::string const hBot = FindVerifiedValue(initial, "bots/hand/path").valueHash;
+  std::string const hCal = FindVerifiedValue(initial, "slots/left/controllerCalibration").valueHash;
+  std::string const hAct = FindVerifiedValue(initial, "slots/left/actuators").valueHash;
+  ASSERT_FALSE(hBot.empty());
+  ASSERT_FALSE(hCal.empty());
+  ASSERT_FALSE(hAct.empty());
+
+  AddGoldenVerificationTag(cfg, "bots/hand/path", hBot);
+  AddGoldenVerificationTag(cfg, "slots/left/controllerCalibration", hCal);
+  AddGoldenVerificationTag(cfg, "slots/left/actuators", hAct);
+  LabVerificationReport const verified = EvaluateLabVerification(cfg);
+  EXPECT_EQ(FindVerifiedValue(verified, "bots/hand/path").status, "golden");
+  EXPECT_EQ(FindVerifiedValue(verified, "slots/left/controllerCalibration").status, "golden");
+  EXPECT_EQ(FindVerifiedValue(verified, "slots/left/actuators").status, "golden");
+
+  // Switch end-effector type.
+  LabConfig switched = cfg;
+  switched.slots["left"].controllers["end_effector"] = "actuator";
+  VerifiedValue const switchedAct =
+      FindVerifiedValue(EvaluateLabVerification(switched), "slots/left/actuators");
+  EXPECT_EQ(switchedAct.status, "placeholder");
+  EXPECT_EQ(switchedAct.downgradeReason, "value changed since it was verified");
+
+  // Edit authority file.
+  WriteText(p("auth.json"), R"({"version":2,"massScale":1.25})");
+  VerifiedValue const editedAuth =
+      FindVerifiedValue(EvaluateLabVerification(cfg), "slots/left/controllerCalibration");
+  EXPECT_EQ(editedAuth.status, "placeholder");
+  EXPECT_EQ(editedAuth.downgradeReason, "value changed since it was verified");
+
+  // Edit base bot file.
+  WriteText(
+      p("base_hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":2.5},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+  VerifiedValue const editedBase =
+      FindVerifiedValue(EvaluateLabVerification(cfg), "bots/hand/path");
+  EXPECT_EQ(editedBase.status, "placeholder");
+  EXPECT_EQ(editedBase.downgradeReason, "value changed since it was verified");
+
+  // Edit bundle file.
+  LabConfig bundled = cfg;
+  bundled.slots["left"].controllerModelSource = "golden_bundle";
+  bundled.slots["left"].controllerBundle = p("bundle.json").generic_string();
+  bundled.slots["left"].controllerCalibration.clear();
+  bundled.verification.clear();
+  LabVerificationReport const bInit = EvaluateLabVerification(bundled);
+  std::string const hBCal = FindVerifiedValue(bInit, "slots/left/controllerCalibration").valueHash;
+  std::string const hBLim = FindVerifiedValue(bInit, "slots/left/controllerLimits").valueHash;
+  AddGoldenVerificationTag(bundled, "slots/left/controllerCalibration", hBCal);
+  AddGoldenVerificationTag(bundled, "slots/left/controllerLimits", hBLim);
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(bundled), "slots/left/controllerCalibration")
+          .status,
+      "golden");
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(bundled), "slots/left/controllerLimits").status,
+      "golden");
+  WriteText(p("bundle.json"), R"({"schema":"superdex_controller_bundle/1","rev":2})");
+  LabVerificationReport const bAfter = EvaluateLabVerification(bundled);
+  EXPECT_EQ(FindVerifiedValue(bAfter, "slots/left/controllerCalibration").status, "placeholder");
+  EXPECT_EQ(
+      FindVerifiedValue(bAfter, "slots/left/controllerCalibration").downgradeReason,
+      "value changed since it was verified");
+  EXPECT_EQ(FindVerifiedValue(bAfter, "slots/left/controllerLimits").status, "placeholder");
+  EXPECT_EQ(
+      FindVerifiedValue(bAfter, "slots/left/controllerLimits").downgradeReason,
+      "value changed since it was verified");
+}
+
+TEST(ComposedLabTest, ValueVerificationResolvesBundleAgainstSceneDirAndAuthAnchor) {
+  auto dir = CreateTempDirectory("value_verification_bundle_anchor", ExpectOK{});
+  auto const p = [&](std::string_view rel) { return dir.Path() / rel; };
+
+  WriteText(
+      p("base_hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":1.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+  WriteText(
+      p("station.superdex_scene"),
+      R"({"metadata":{"name":"bundle_station"},"slots":[{"name":"left","controlledBots":["hand"]}],"bots":[{"name":"hand","path":"base_hand.superdex_bot"}]})");
+  WriteText(
+      p("controller_bundle/left.json"), R"({"schema":"superdex_controller_bundle/1","rev":1})");
+  WriteText(p("shared/auth.json"), R"({"version":1,"massScale":1.0})");
+  WriteText(p("controls/local_auth.json"), R"({"version":1,"massScale":2.0})");
+  WriteText(
+      p("labs/emb.embodiment.superdex_lab"),
+      R"({"scene":"../station.superdex_scene","integration":{"physicsHz":200},"embodiment":{"slots":{"left":{"bot":"hand","driver":{"gravity":"robot","totalLimit":[61.0]},"gravityCompensated":false,"endEffectorGravity":true}}}})");
+  WriteText(
+      p("controls/ctrl.control.superdex_lab"),
+      R"({"control":{"controlHz":50,"actions":[{"controller":"left.arm","scale":[1,1,1,1,1,1]}]},"slots":{"left":{"controllers":{"arm":"jsc_v3"},"controllerModelSource":"golden_bundle","controllerBundle":"controller_bundle/left.json","controllerLimits":{"effortLimits":{"j1":10.0}}}}})");
+  WriteText(
+      p("labs/lab.superdex_lab"),
+      R"({"embodimentBase":"emb.embodiment.superdex_lab","controlBase":"../controls/ctrl.control.superdex_lab","reset":{"episodeS":1.0}})");
+
+  ASSERT_FALSE(std::filesystem::exists("controller_bundle/left.json"));
+
+  // Bundle in scene dir while lab lives in labs/.
+  LabConfig cfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(p("labs/lab.superdex_lab").generic_string(), cfg, err)) << err;
+  LabVerificationReport const bInit = EvaluateLabVerification(cfg);
+  std::string const hCal = FindVerifiedValue(bInit, "slots/left/controllerCalibration").valueHash;
+  std::string const hLim = FindVerifiedValue(bInit, "slots/left/controllerLimits").valueHash;
+  ASSERT_FALSE(hCal.empty());
+  ASSERT_FALSE(hLim.empty());
+  AddGoldenVerificationTag(cfg, "slots/left/controllerCalibration", hCal);
+  AddGoldenVerificationTag(cfg, "slots/left/controllerLimits", hLim);
+  LabVerificationReport const bGold = EvaluateLabVerification(cfg);
+  EXPECT_EQ(FindVerifiedValue(bGold, "slots/left/controllerCalibration").status, "golden");
+  EXPECT_EQ(FindVerifiedValue(bGold, "slots/left/controllerLimits").status, "golden");
+
+  WriteText(
+      p("controller_bundle/left.json"), R"({"schema":"superdex_controller_bundle/1","rev":2})");
+  LabVerificationReport const bChanged = EvaluateLabVerification(cfg);
+  EXPECT_EQ(FindVerifiedValue(bChanged, "slots/left/controllerCalibration").status, "placeholder");
+  EXPECT_EQ(
+      FindVerifiedValue(bChanged, "slots/left/controllerCalibration").downgradeReason,
+      "value changed since it was verified");
+  EXPECT_EQ(FindVerifiedValue(bChanged, "slots/left/controllerLimits").status, "placeholder");
+  EXPECT_EQ(
+      FindVerifiedValue(bChanged, "slots/left/controllerLimits").downgradeReason,
+      "value changed since it was verified");
+
+  // Root-prefixed auth path.
+  LabConfig memRoot = cfg;
+  memRoot.verification.clear();
+  memRoot.slots["left"].controllerModelSource = "golden_ir";
+  memRoot.slots["left"].controllerBundle.clear();
+  memRoot.slots["left"].controllerCalibration =
+      R"({"mode":"vetted_calibration","authorityArtifact":"//shared/auth.json","authorityHash":"h1","authorityVersion":"v1"})";
+  LabVerificationReport const rInit = EvaluateLabVerification(memRoot);
+  std::string const hRoot = FindVerifiedValue(rInit, "slots/left/controllerCalibration").valueHash;
+  ASSERT_FALSE(hRoot.empty());
+  AddGoldenVerificationTag(memRoot, "slots/left/controllerCalibration", hRoot);
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(memRoot), "slots/left/controllerCalibration")
+          .status,
+      "golden");
+  WriteText(p("shared/auth.json"), R"({"version":2,"massScale":1.5})");
+  VerifiedValue const rChanged =
+      FindVerifiedValue(EvaluateLabVerification(memRoot), "slots/left/controllerCalibration");
+  EXPECT_EQ(rChanged.status, "placeholder");
+  EXPECT_EQ(rChanged.downgradeReason, "value changed since it was verified");
+
+  // Relative auth path.
+  LabConfig memRel = memRoot;
+  memRel.verification.clear();
+  memRel.slots["left"].controllerCalibration =
+      R"({"mode":"vetted_calibration","authorityArtifact":"local_auth.json","authorityHash":"h2","authorityVersion":"v1"})";
+  LabVerificationReport const lInit = EvaluateLabVerification(memRel);
+  std::string const hLocal = FindVerifiedValue(lInit, "slots/left/controllerCalibration").valueHash;
+  ASSERT_FALSE(hLocal.empty());
+  AddGoldenVerificationTag(memRel, "slots/left/controllerCalibration", hLocal);
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(memRel), "slots/left/controllerCalibration").status,
+      "golden");
+  WriteText(p("controls/local_auth.json"), R"({"version":2,"massScale":2.5})");
+  VerifiedValue const lChanged =
+      FindVerifiedValue(EvaluateLabVerification(memRel), "slots/left/controllerCalibration");
+  EXPECT_EQ(lChanged.status, "placeholder");
+  EXPECT_EQ(lChanged.downgradeReason, "value changed since it was verified");
+}
+
+TEST(ComposedLabTest, ValueVerificationHandlesRelativeSceneCwdDecoyAndMissingGoldenBot) {
+  auto dir = CreateTempDirectory("value_verification_edge_cases", ExpectOK{});
+  auto const p = [&](std::string_view rel) { return dir.Path() / rel; };
+
+  WriteText(
+      p("station/base_hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":1.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+  WriteText(
+      p("station/child_hand.superdex_bot"),
+      R"({"name":"hand","base":"base_hand.superdex_bot","modifications":[{"Override":{"entries":[{"at":"joints/j1/friction/coulomb","value":0.25}]}}]})");
+  WriteText(
+      p("station/station.superdex_scene"),
+      R"({"metadata":{"name":"edge_station"},"slots":[{"name":"left","controlledBots":["hand"]}],"bots":[{"name":"hand","path":"child_hand.superdex_bot"}]})");
+  WriteText(
+      p("station/controller_bundle/left.json"),
+      R"({"schema":"superdex_controller_bundle/1","rev":1})");
+  WriteText(p("station/labs/.keep"), "");
+
+  // Relative scene path resolved from config dir.
+  LabConfig inMem;
+  inMem.directory = p("station/labs").generic_string();
+  inMem.botScene = "../station.superdex_scene";
+  SlotBot bundleSlot;
+  bundleSlot.bot = "hand";
+  bundleSlot.controllers["arm"] = "jsc_v3";
+  bundleSlot.controllerModelSource = "golden_bundle";
+  bundleSlot.controllerBundle = "controller_bundle/left.json";
+  inMem.slots["left"] = bundleSlot;
+  LabVerificationReport const memInit = EvaluateLabVerification(inMem);
+  std::string const hMemCal =
+      FindVerifiedValue(memInit, "slots/left/controllerCalibration").valueHash;
+  ASSERT_FALSE(hMemCal.empty());
+  AddGoldenVerificationTag(inMem, "slots/left/controllerCalibration", hMemCal);
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(inMem), "slots/left/controllerCalibration").status,
+      "golden");
+  LabConfig sourceReloadCfg = inMem;
+  sourceReloadCfg.directory.clear();
+  sourceReloadCfg.source = p("station/labs/lab.json").generic_string();
+  ComposedLabResolution sourceReloadRes;
+  std::string sourceReloadErr;
+  EXPECT_FALSE(ResolveComposedLab(sourceReloadCfg, sourceReloadRes, sourceReloadErr));
+  EXPECT_EQ(
+      std::filesystem::weakly_canonical(sourceReloadCfg.botScene),
+      std::filesystem::weakly_canonical(p("station/station.superdex_scene")));
+  EXPECT_EQ(
+      FindVerifiedValue(
+          EvaluateLabVerification(sourceReloadCfg), "slots/left/controllerCalibration")
+          .valueHash,
+      hMemCal);
+  WriteText(
+      p("station/controller_bundle/left.json"),
+      R"({"schema":"superdex_controller_bundle/1","rev":2})");
+  EXPECT_EQ(
+      FindVerifiedValue(EvaluateLabVerification(inMem), "slots/left/controllerCalibration").status,
+      "placeholder");
+
+  // Base bot in scene dir beats CWD decoy.
+  WriteText(
+      p("cwd/base_hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":99.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+  struct ScopedCwd {
+    std::filesystem::path prev;
+    explicit ScopedCwd(std::filesystem::path const& next) : prev(std::filesystem::current_path()) {
+      std::filesystem::current_path(next);
+    }
+    ~ScopedCwd() {
+      std::error_code ec;
+      std::filesystem::current_path(prev, ec);
+    }
+  };
+  LabConfig goldenCfg;
+  goldenCfg.directory = p("station/labs").generic_string();
+  goldenCfg.botScene = "../station.superdex_scene";
+  SlotBot irSlot;
+  irSlot.bot = "hand";
+  irSlot.controllers["arm"] = "jsc_v3";
+  irSlot.controllerModelSource = "golden_ir";
+  goldenCfg.slots["left"] = irSlot;
+  {
+    ScopedCwd const cwdGuard(p("cwd"));
+    LabVerificationReport const cwdInit = EvaluateLabVerification(goldenCfg);
+    std::string const hBot = FindVerifiedValue(cwdInit, "bots/hand/path").valueHash;
+    std::string const hCal =
+        FindVerifiedValue(cwdInit, "slots/left/controllerCalibration").valueHash;
+    ASSERT_FALSE(hBot.empty());
+    ASSERT_FALSE(hCal.empty());
+    AddGoldenVerificationTag(goldenCfg, "bots/hand/path", hBot);
+    AddGoldenVerificationTag(goldenCfg, "slots/left/controllerCalibration", hCal);
+    WriteText(
+        p("cwd/base_hand.superdex_bot"),
+        R"({"name":"hand","links":[{"name":"base","mass":123.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+    EXPECT_EQ(
+        FindVerifiedValue(EvaluateLabVerification(goldenCfg), "bots/hand/path").status, "golden");
+    WriteText(
+        p("station/base_hand.superdex_bot"),
+        R"({"name":"hand","links":[{"name":"base","mass":2.0},{"name":"wrist","parentLink":0,"mass":0.5}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+    EXPECT_EQ(
+        FindVerifiedValue(EvaluateLabVerification(goldenCfg), "bots/hand/path").status,
+        "placeholder");
+
+    WriteText(
+        p("cwd/controller_bundle/left.json"),
+        R"({"schema":"superdex_controller_bundle/1","rev":1})");
+    std::filesystem::remove(p("station/controller_bundle/left.json"));
+    VerifiedValue const missingBundleCal =
+        FindVerifiedValue(EvaluateLabVerification(inMem), "slots/left/controllerCalibration");
+    EXPECT_EQ(missingBundleCal.status, "placeholder");
+    EXPECT_EQ(missingBundleCal.rawStatus, "error");
+    EXPECT_TRUE(missingBundleCal.valueHash.empty());
+
+    std::filesystem::remove(p("station/base_hand.superdex_bot"));
+    VerifiedValue const missingBaseBot =
+        FindVerifiedValue(EvaluateLabVerification(goldenCfg), "bots/hand/path");
+    EXPECT_EQ(missingBaseBot.status, "placeholder");
+    EXPECT_EQ(missingBaseBot.rawStatus, "error");
+    EXPECT_TRUE(missingBaseBot.valueHash.empty());
+    VerifiedValue const missingCal =
+        FindVerifiedValue(EvaluateLabVerification(goldenCfg), "slots/left/controllerCalibration");
+    EXPECT_EQ(missingCal.status, "placeholder");
+    EXPECT_EQ(missingCal.rawStatus, "error");
+    EXPECT_TRUE(missingCal.valueHash.empty());
+
+    WriteText(
+        p("cwd/child_hand.superdex_bot"),
+        R"({"name":"hand","base":"base_hand.superdex_bot","modifications":[]})");
+    std::filesystem::remove(p("station/child_hand.superdex_bot"));
+    VerifiedValue const missingSceneBot =
+        FindVerifiedValue(EvaluateLabVerification(goldenCfg), "bots/hand/path");
+    EXPECT_EQ(missingSceneBot.status, "placeholder");
+    EXPECT_EQ(missingSceneBot.rawStatus, "error");
+    EXPECT_TRUE(missingSceneBot.valueHash.empty());
+    WriteText(
+        p("station/child_hand.superdex_bot"),
+        R"({"name":"hand","base":"base_hand.superdex_bot","modifications":[{"Override":{"entries":[{"at":"joints/j1/friction/coulomb","value":0.25}]}}]})");
+  }
+
+  // Bot cycle fails closed.
+  WriteText(
+      p("station/base_hand.superdex_bot"),
+      R"({"name":"hand","base":"child_hand.superdex_bot","modifications":[]})");
+  VerifiedValue const cycleCal =
+      FindVerifiedValue(EvaluateLabVerification(goldenCfg), "slots/left/controllerCalibration");
+  EXPECT_EQ(cycleCal.status, "placeholder");
+  EXPECT_EQ(cycleCal.rawStatus, "error");
+  EXPECT_TRUE(cycleCal.valueHash.empty());
+
+  // Corrupt mod-bot prefab fails closed.
+  WriteText(p("station/child_hand.superdex_bot"), "{not valid json");
+  VerifiedValue const corruptCal =
+      FindVerifiedValue(EvaluateLabVerification(goldenCfg), "slots/left/controllerCalibration");
+  EXPECT_EQ(corruptCal.status, "placeholder");
+  EXPECT_EQ(corruptCal.rawStatus, "error");
+  EXPECT_TRUE(corruptCal.valueHash.empty());
+
+  // Unresolvable golden_ir slot bot fails closed.
+  LabConfig missingSlotBotCfg = goldenCfg;
+  missingSlotBotCfg.slots["left"].bot = "nonexistent_bot";
+  VerifiedValue const missingSlotBotCal = FindVerifiedValue(
+      EvaluateLabVerification(missingSlotBotCfg), "slots/left/controllerCalibration");
+  EXPECT_EQ(missingSlotBotCal.status, "placeholder");
+  EXPECT_EQ(missingSlotBotCal.rawStatus, "error");
+  EXPECT_TRUE(missingSlotBotCal.valueHash.empty());
+
+  // Missing scene for golden_ir slot fails closed.
+  LabConfig missingSceneGoldenCfg = goldenCfg;
+  missingSceneGoldenCfg.botScene = "../missing.superdex_scene";
+  VerifiedValue const missingSceneGoldenCal = FindVerifiedValue(
+      EvaluateLabVerification(missingSceneGoldenCfg), "slots/left/controllerCalibration");
+  EXPECT_EQ(missingSceneGoldenCal.status, "placeholder");
+  EXPECT_EQ(missingSceneGoldenCal.rawStatus, "error");
+  EXPECT_TRUE(missingSceneGoldenCal.valueHash.empty());
+}
+
 } // namespace

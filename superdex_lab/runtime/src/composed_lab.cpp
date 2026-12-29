@@ -1640,23 +1640,51 @@ bool VerifyBundleManifest(fs::path const& bundleDir, std::string& error) {
   return true;
 }
 
+std::string
+ResolveRelativeToDir(fs::path const& dir, std::string_view raw, bool fallbackCwd = true) {
+  if (raw.empty() || dir.empty()) {
+    return std::string(raw);
+  }
+  fs::path const p{std::string(raw)};
+  if (!p.is_relative()) {
+    return std::string(raw);
+  }
+  fs::path const joined = (dir / p).lexically_normal();
+  if (!fallbackCwd) {
+    return joined.generic_string();
+  }
+  std::error_code ec;
+  if (fs::exists(joined, ec) || !fs::exists(p, ec)) {
+    return joined.generic_string();
+  }
+  return std::string(raw);
+}
+
+fs::path LabDir(LabConfig const& config) {
+  if (!config.directory.empty()) {
+    return {config.directory};
+  }
+  return !config.source.empty() ? fs::path(config.source).parent_path() : fs::path{};
+}
+
+std::string CalibrationAnchor(LabConfig const& config, std::string_view scenePath) {
+  if (!config.controlBaseSource.empty()) {
+    return config.controlBaseSource;
+  }
+  if (!config.source.empty()) {
+    return config.source;
+  }
+  return std::string(scenePath);
+}
+
 bool ResolveBundleReload(LabConfig& config, ComposedLabResolution& out, std::string& error) {
   out.isComposed = true;
   out.isBundleReload = true;
   if (config.botScene.empty()) {
     return Refuse(error, "ResolveComposedLab(golden_bundle): scene path is required");
   }
-  auto const resolveRel = [&](std::string& p) {
-    if (!p.empty() && !config.directory.empty() && fs::path(p).is_relative()) {
-      std::error_code existsEc;
-      fs::path const joined = (fs::path(config.directory) / p).lexically_normal();
-      if (fs::exists(joined, existsEc)) {
-        p = joined.generic_string();
-      } else if (!fs::exists(p, existsEc)) {
-        p = joined.generic_string();
-      }
-    }
-  };
+  fs::path const configDir = LabDir(config);
+  auto const resolveRel = [&](std::string& p) { p = ResolveRelativeToDir(configDir, p); };
   resolveRel(config.botScene);
   resolveRel(config.task);
   resolveRel(config.robots);
@@ -1720,10 +1748,8 @@ bool ResolveBundleReload(LabConfig& config, ComposedLabResolution& out, std::str
       return Refuse(
           error, "slots." + slotName + ": live botOverrides are unsupported in golden_bundle mode");
     }
-    fs::path bundlePath(choice.controllerBundle);
-    if (bundlePath.is_relative()) {
-      bundlePath = (bundleDir / bundlePath).lexically_normal();
-    }
+    fs::path const bundlePath(
+        ResolveRelativeToDir(bundleDir, choice.controllerBundle, /*fallbackCwd=*/false));
     std::string text;
     if (!ReadTextFile(bundlePath, text, error)) {
       return false;
@@ -2460,9 +2486,7 @@ bool BuildComposedSlotModels(
       desc.robotFamily = family;
     }
 
-    std::string const calAnchor = !config.controlBaseSource.empty()
-        ? config.controlBaseSource
-        : (!config.source.empty() ? config.source : config.botScene);
+    std::string const calAnchor = CalibrationAnchor(config, config.botScene);
     ComposedSlotModel slotModel;
     if (!BuildSlotModel(
             slotName,
@@ -3348,6 +3372,59 @@ std::string HashExistingFile(std::string_view rawPath, fs::path const& baseDir) 
   return {};
 }
 
+std::string HashBotFileTransitiveImpl(
+    std::string_view rawPath,
+    fs::path const& baseDir,
+    std::unordered_set<std::string>& visiting) {
+  if (rawPath.empty()) {
+    return {};
+  }
+  std::string const pathStr = ResolveRelativeToDir(baseDir, rawPath, /*fallbackCwd=*/false);
+  std::string const key = robotics::CanonicalBotFileKey(pathStr);
+  if (!visiting.insert(key).second) {
+    return {};
+  }
+  std::string acc = HashExistingFile(pathStr, {});
+  if (acc.empty()) {
+    visiting.erase(key);
+    return {};
+  }
+  fs::path const p{pathStr};
+  if (p.extension() != ".superdex_bot_archive") {
+    robotics::FileBotLoader const loader;
+    mochi::Error typeErr;
+    robotics::BotFileType const botType = loader.GetBotFileType(pathStr, typeErr);
+    if (!typeErr.IsOK()) {
+      visiting.erase(key);
+      return {};
+    }
+    if (botType == robotics::BotFileType::ModBotPrefab) {
+      mochi::Error loadErr;
+      robotics::ModBotPrefab const mod = loader.LoadModBotPrefab(pathStr, loadErr);
+      if (!loadErr.IsOK()) {
+        visiting.erase(key);
+        return {};
+      }
+      fs::path const curDir = p.parent_path();
+      for (std::string const& dep : robotics::GetReferencedBotFiles(mod)) {
+        std::string const depH = HashBotFileTransitiveImpl(dep, curDir, visiting);
+        if (depH.empty()) {
+          visiting.erase(key);
+          return {};
+        }
+        acc += "|dep:" + depH;
+      }
+    }
+  }
+  visiting.erase(key);
+  return acc.find("|dep:") == std::string::npos ? acc : "bot:" + HashBytes(acc);
+}
+
+std::string HashBotFileTransitive(std::string_view rawPath, fs::path const& baseDir) {
+  std::unordered_set<std::string> visiting;
+  return HashBotFileTransitiveImpl(rawPath, baseDir, visiting);
+}
+
 std::string ShortDisplayPath(std::string_view p) {
   constexpr std::string_view kAssets = "arvr/projects/superdex/assets/";
   size_t const pos = p.find(kAssets);
@@ -3381,30 +3458,38 @@ HashJsonKeys(picojson::object const& obj, std::string_view keyCsv, std::string_v
   return HashBytes(buf);
 }
 
+std::string ResolveSlotBotName(
+    robotics::BotScenePrefab const& scene,
+    std::string_view slotName,
+    SlotBot const& s) {
+  if (!s.bot.empty()) {
+    return s.bot;
+  }
+  for (robotics::SlotEntry const& ss : scene.slots) {
+    if (std::string_view(ss.name) == slotName && !ss.controlledBots.empty()) {
+      return std::string(ss.controlledBots[0]);
+    }
+  }
+  return {};
+}
+
 void ResolveSlotBotOverrides(
     LabConfig const& config,
     robotics::BotScenePrefab const& scene,
     fs::path const& sceneDir,
     std::unordered_map<std::string, ResolvedBotOverrideInfo>& out,
     std::vector<std::pair<std::string, std::string>>& errors) {
-  auto const slotBot = [&](std::string_view slotName, SlotBot const& s) {
-    if (!s.bot.empty())
-      return s.bot;
-    for (robotics::SlotEntry const& ss : scene.slots)
-      if (std::string_view(ss.name) == slotName && !ss.controlledBots.empty())
-        return std::string(ss.controlledBots[0]);
-    return std::string{};
-  };
   std::string_view const decl =
       !config.source.empty() ? std::string_view(config.source) : std::string_view(config.botScene);
   for (auto const& [slotName, slot] : config.slots) {
     if (slot.botOverrides.empty())
       continue;
-    std::string const botName = slotBot(slotName, slot),
+    std::string const botName = ResolveSlotBotName(scene, slotName, slot),
                       key = "slots/" + slotName + "/botOverrides";
     int shared = 0;
-    for (auto const& [sn, s] : config.slots)
-      shared += (!botName.empty() && slotBot(sn, s) == botName) ? 1 : 0;
+    for (auto const& [sn, s] : config.slots) {
+      shared += (!botName.empty() && ResolveSlotBotName(scene, sn, s) == botName) ? 1 : 0;
+    }
     auto const bIt = std::find_if(scene.bots.begin(), scene.bots.end(), [&](auto const& b) {
       return !botName.empty() && std::string_view(b.name) == botName;
     });
@@ -3454,11 +3539,11 @@ void DiscoverStationValues(
     std::vector<robotics::VerificationEntry> const& entries,
     std::vector<DiscoveredValue>& out,
     std::vector<std::pair<std::string, std::string>>& botOverrideErrors) {
-  fs::path const labDir = !config.directory.empty()
-      ? fs::path(config.directory)
-      : (!config.source.empty() ? fs::path(config.source).parent_path() : fs::path{});
-  fs::path const sceneDir =
-      !config.botScene.empty() ? fs::path(config.botScene).parent_path() : labDir;
+  fs::path const labDir = LabDir(config);
+  std::string const scenePath =
+      !config.botScene.empty() ? ResolveRelativeToDir(labDir, config.botScene) : std::string{};
+  fs::path const sceneDir = !scenePath.empty() ? fs::path(scenePath).parent_path() : labDir;
+  std::string const calAnchor = CalibrationAnchor(config, scenePath);
   std::string const ctrlFile = ShortDisplayPath(
       !config.controlBaseSource.empty() ? config.controlBaseSource : config.source);
   std::string const embFile = ShortDisplayPath(
@@ -3477,15 +3562,19 @@ void DiscoverStationValues(
       };
   auto const hJson = [](auto const& obj) { return HashBytes(SReflect::ToJsonString(obj)); };
 
+  using FileHasher = std::string (*)(std::string_view, fs::path const&);
   auto const requireFile = [&](std::string_view rawPath,
                                fs::path const& baseDir,
-                               std::string const& ownerPath) -> std::string {
-    if (rawPath.empty())
+                               std::string const& ownerPath,
+                               FileHasher hasher = HashExistingFile) -> std::string {
+    if (rawPath.empty()) {
       return {};
-    std::string h = HashExistingFile(rawPath, baseDir);
-    if (h.empty())
+    }
+    std::string h = hasher(rawPath, baseDir);
+    if (h.empty()) {
       botOverrideErrors.emplace_back(
           ownerPath, "referenced file not found: '" + std::string(rawPath) + "'");
+    }
     return h;
   };
   std::string const robotsHash = !config.robots.empty()
@@ -3503,12 +3592,80 @@ void DiscoverStationValues(
         ? requireFile(s.controllerModel, labDir, p + "/controllerCalibration")
         : std::string{};
     bool const modelMissing = !s.controllerModel.empty() && modelHash.empty();
+    std::string bundleHash;
+    bool bundleMissing = false;
+    if (!s.controllerBundle.empty()) {
+      std::string const bundlePath =
+          ResolveRelativeToDir(sceneDir, s.controllerBundle, /*fallbackCwd=*/false);
+      bundleHash = requireFile(bundlePath, {}, p + "/controllerCalibration");
+      bundleMissing = bundleHash.empty();
+    }
+    std::string authorityHash;
+    bool authorityMissing = false;
+    if (!s.controllerCalibration.empty()) {
+      picojson::value calV;
+      std::string calErr;
+      picojson::parse(
+          calV, s.controllerCalibration.begin(), s.controllerCalibration.end(), &calErr);
+      if (calErr.empty() && calV.is<picojson::object>()) {
+        auto const& calObj = calV.get<picojson::object>();
+        if (auto const aIt = calObj.find("authorityArtifact"); aIt != calObj.end() &&
+            aIt->second.is<std::string>() && !aIt->second.get<std::string>().empty()) {
+          std::string const resolvedAuth = ResolveAuthorityArtifactPath(
+              aIt->second.get<std::string>(), calAnchor, config.directory);
+          authorityHash = requireFile(resolvedAuth, {}, p + "/controllerCalibration");
+          authorityMissing = authorityHash.empty();
+        }
+      }
+    }
+    std::string goldenBotHash;
+    bool goldenBotMissing = false;
+    if (s.controllerModelSource == "golden_ir") {
+      if (scene == nullptr) {
+        goldenBotMissing = true;
+        botOverrideErrors.emplace_back(
+            p + "/controllerCalibration",
+            "golden_ir slot bot '" + s.bot + "' requires a valid scene");
+      } else {
+        std::string const slotBotName = ResolveSlotBotName(*scene, slotName, s);
+        auto const* const bIt =
+            std::find_if(scene->bots.begin(), scene->bots.end(), [&](auto const& b) {
+              return !slotBotName.empty() && std::string_view(b.name) == slotBotName;
+            });
+        if (bIt != scene->bots.end() && !bIt->path.empty()) {
+          goldenBotHash =
+              requireFile(bIt->path, sceneDir, p + "/controllerCalibration", HashBotFileTransitive);
+          goldenBotMissing = goldenBotHash.empty();
+        } else {
+          goldenBotMissing = true;
+          botOverrideErrors.emplace_back(
+              p + "/controllerCalibration",
+              "golden_ir slot bot '" + slotBotName + "' missing or has empty path in scene");
+        }
+      }
+    }
     std::string ctrls = robotsHash + "|" + modelHash;
+    if (!bundleHash.empty()) {
+      ctrls += "|bundle=" + bundleHash;
+    }
+    if (!authorityHash.empty()) {
+      ctrls += "|auth=" + authorityHash;
+    }
+    if (!goldenBotHash.empty()) {
+      ctrls += "|bot=" + goldenBotHash;
+    }
     for (auto const& [k, v] :
-         std::map<std::string, std::string>(s.controllers.begin(), s.controllers.end()))
+         std::map<std::string, std::string>(s.controllers.begin(), s.controllers.end())) {
       ctrls += "|" + k + "=" + v;
+    }
     auto const armIt = s.controllers.find("arm");
     std::string const arm = armIt != s.controllers.end() ? armIt->second : std::string{};
+    auto const eeIt = s.controllers.find("end_effector");
+    std::string const ee = eeIt != s.controllers.end() ? eeIt->second : std::string{};
+    std::string const limitsExtra =
+        bundleHash.empty() ? robotsHash : robotsHash + "|bundle=" + bundleHash;
+    std::string const actuatorsExtra =
+        ee.empty() ? robotsHash + "|" + arm : robotsHash + "|" + arm + "|ee=" + ee;
     struct SlotGroup {
       char const* suffix;
       std::string const& file;
@@ -3523,16 +3680,17 @@ void DiscoverStationValues(
          "controllerCalibration,controllerModelSource,controllerBundle,armFilter,armFeedForward,"
          "armSpecOverrides,armature,friction,jointInputsAtReset,pinnedRoot,baseLink,tcpFrame",
          ctrls,
-         !s.controllerCalibration.empty() || !s.controllerModel.empty() || !s.controllers.empty() ||
-             !s.armature.empty() || !s.friction.empty(),
-         modelMissing || robotsMissing},
+         !s.controllerCalibration.empty() || !s.controllerModel.empty() ||
+             !s.controllerBundle.empty() || !s.controllers.empty() || !s.armature.empty() ||
+             !s.friction.empty(),
+         modelMissing || bundleMissing || authorityMissing || goldenBotMissing || robotsMissing},
         {"/controllerLimits",
          ctrlFile,
          "controllerLimits,armEffortLimitScale,armEffortLimitFactor,softLimitFactor",
-         robotsHash,
-         !s.controllerLimits.empty() || s.armEffortLimitScale || s.armEffortLimitFactor ||
-             s.softLimitFactor != 1.0,
-         robotsMissing},
+         limitsExtra,
+         !s.controllerLimits.empty() || !s.controllerBundle.empty() || s.armEffortLimitScale ||
+             s.armEffortLimitFactor || s.softLimitFactor != 1.0,
+         robotsMissing || bundleMissing},
         {"/driver",
          embFile,
          "driver,gravityCompensated,endEffectorGravity",
@@ -3544,10 +3702,9 @@ void DiscoverStationValues(
         {"/actuators",
          embFile,
          "actuators,actuatorMode,explicitActuators,endEffectorJoints",
-         robotsHash + "|" + arm,
+         actuatorsExtra,
          !s.actuators.empty() || s.explicitActuators || s.actuatorMode != "builtin" ||
-             s.controllers.contains("end_effector") || arm == "idc_jsc" || arm == "actuator" ||
-             arm.starts_with("actuator:"),
+             !ee.empty() || arm == "idc_jsc" || arm == "actuator" || arm.starts_with("actuator:"),
          robotsMissing}};
     for (SlotGroup const& g : groups)
       emit(
@@ -3580,7 +3737,7 @@ void DiscoverStationValues(
     std::string const weld = !b.weldRoot ? "u" : (*b.weldRoot ? "1" : "0"),
                       gStr = b.hasGravity ? "1" : "0",
                       slotH = rIt != resolvedBotOv.end() ? rIt->second.composedHash : "",
-                      pathH = requireFile(b.path, sceneDir, p + "/path");
+                      pathH = requireFile(b.path, sceneDir, p + "/path", HashBotFileTransitive);
     std::string const botH = pathH.empty() ? std::string{}
                                            : HashBytes(
                                                  pathH + "|" + gStr + "|" + weld + "|" +
@@ -3597,7 +3754,7 @@ void DiscoverStationValues(
       if (!ov.replace.empty()) {
         std::string const stem = fs::path(std::string(ov.with)).stem().string();
         std::string const rp = p + "/overrides/replace/" + stem;
-        std::string const wh = requireFile(ov.with, sceneDir, rp);
+        std::string const wh = requireFile(ov.with, sceneDir, rp, HashBotFileTransitive);
         emit(rp, sf, wh.empty() ? std::string{} : HashBytes(std::string(ov.replace) + "->" + wh));
       } else if (!ov.at.empty()) {
         std::string const ovAt(ov.at);
@@ -3650,17 +3807,20 @@ LabVerificationReport EvaluateLabVerification(LabConfig const& config) {
   robotics::BotScenePrefab const* scene = nullptr;
   std::string sceneComposeError;
   std::set<std::string> unresolvedAbstract;
-  if (!config.botScene.empty()) {
+  fs::path const labDir = LabDir(config);
+  std::string const resolvedScenePath =
+      !config.botScene.empty() ? ResolveRelativeToDir(labDir, config.botScene) : std::string{};
+  if (!resolvedScenePath.empty()) {
     mochi::Error err;
     robotics::BotSceneComposeResults res;
-    loadedScene = robotics::ComposeBotScenePrefab(config.botScene, &res, err);
+    loadedScene = robotics::ComposeBotScenePrefab(resolvedScenePath, &res, err);
     if (!err.IsOK()) {
       sceneComposeError = err.GetDescription();
     } else {
       bool sceneOk = true;
       if (!config.sceneOverrides.empty()) {
         std::string_view const decl = !config.source.empty() ? std::string_view(config.source)
-                                                             : std::string_view(config.botScene);
+                                                             : std::string_view(resolvedScenePath);
         robotics::ComposeBotResults ovRes;
         sceneOk = ApplyLabSceneOverrides(
             loadedScene,
