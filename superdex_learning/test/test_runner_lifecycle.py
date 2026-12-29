@@ -36,9 +36,12 @@ from superdex.learning.common.distributed import gather
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
     EnvSpec,
+    model_state,
+    parameters_sha256,
     Policy,
     RunConfig,
     Runner,
+    state_sha256,
     StopReason,
     SupportsOverlapUpdate,
     write_zero_policy,
@@ -572,3 +575,24 @@ class SupportsOverlapUpdateTest(unittest.TestCase):
             runner.algorithm = LifecycleAlgorithm(spec)
             runner.overlap_update = True
             self.assertTrue(runner.overlap_update)
+
+
+class ModelStateTest(unittest.TestCase):
+    def test_model_state_copies_cpu_views_and_skips_extra_copy_for_cuda(self) -> None:
+        base = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+        model = torch.nn.Module()
+        model.register_buffer("cpu_view", base[1:3])
+        expected = parameters_sha256((model,))
+        cpu_snap = model_state((model,))
+        self.assertFalse(np.shares_memory(cpu_snap[0], base.numpy()))
+        base.fill_(-5.0)
+        self.assertEqual(state_sha256(cpu_snap), expected)
+        self.assertNotEqual(parameters_sha256((model,)), expected)
+
+        host = torch.arange(6, dtype=torch.float32)
+        cuda_tensor = mock.Mock(device=torch.device("cuda", 0))
+        cuda_tensor.detach.return_value.cpu.return_value = host
+        fake_model = mock.Mock()
+        fake_model.state_dict.return_value = {"w": cuda_tensor}
+        cuda_snap = model_state((fake_model,))
+        self.assertEqual(cuda_snap[0].ctypes.data, host.data_ptr())

@@ -1980,9 +1980,11 @@ def parameters_sha256(models: tuple[torch.nn.Module, ...]) -> str:
 
 
 def model_state(models: tuple[torch.nn.Module, ...]) -> list[np.ndarray]:
-    """A copy of the arrays `parameters_sha256` hashes, made by numpy (a copy by torch would run
-    on its thread pool), for `state_sha256` to hash later."""
-    return [array.copy() for array in _arrays(models)]
+    """CPU arrays of what `parameters_sha256` hashes, safe to hash on another thread.
+
+    Copies CPU tensors via numpy (not torch's thread pool). Non-CPU tensors already copy to a fresh
+    host buffer in ``.cpu()``."""
+    return list(_arrays(models, copy=True))
 
 
 def state_sha256(state: Sequence[np.ndarray]) -> str:
@@ -1993,14 +1995,20 @@ def state_sha256(state: Sequence[np.ndarray]) -> str:
     return digest.hexdigest()
 
 
-def _arrays(models: tuple[torch.nn.Module, ...]) -> Iterator[np.ndarray]:
+def _arrays(
+    models: tuple[torch.nn.Module, ...], *, copy: bool = False
+) -> Iterator[np.ndarray]:
     """The models' local parameters and buffers in ``state_dict()`` order, as CPU numpy arrays
-    (the tensors' own memory, for CPU tensors); of a ``DTensor``, its local shard."""
+    (the tensors' own memory for CPU tensors unless `copy` is true); of a ``DTensor``, its local
+    shard."""
     for model in models:
         for tensor in model.state_dict().values():
             if _DTensor is not None and isinstance(tensor, _DTensor):
                 tensor = tensor.to_local()
-            yield tensor.detach().cpu().contiguous().numpy()
+            array = tensor.detach().cpu().contiguous().numpy()
+            if copy and tensor.device.type == "cpu":
+                array = array.copy()
+            yield array
 
 
 def rank_log(out_dir: str, rank: int, row: Mapping[str, Any]) -> None:
