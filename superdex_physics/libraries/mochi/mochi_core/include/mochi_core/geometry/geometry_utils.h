@@ -28,6 +28,7 @@
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_core/utils/transform_rt.h>
 #include <mochi_core/utils/transform_srt.h>
@@ -237,14 +238,11 @@ TransformShape(TransformRT const& transform, AnyShape const& any) {
 
 // Get the Aabb that contains the Obb
 [[nodiscard]] MOCHI_FORCE_INLINE Aabb GetAabb(Obb const& oobb) {
-  auto corners = oobb.VGetCorners();
-  Vec4r min = corners[0];
-  Vec4r max = corners[0];
-  for (int i = 1; i < 8; ++i) {
-    min = Min(min, corners[i]);
-    max = Max(max, corners[i]);
-  }
-  return {min, max};
+  // The half extents of the Aabb are Abs(R) * h, where R and h are the rotation and half extents of
+  // the Obb. Computing them as h * Abs(R^T) is faster, because it avoids SIMD dot products.
+  Vec4r const aabbHalfExtents =
+      DotVecMat3x3(oobb.VGetHalfExtents(), Abs(Transpose3x3(oobb.VGetRotation())));
+  return {oobb.VGetCenter() - aabbHalfExtents, oobb.VGetCenter() + aabbHalfExtents};
 }
 
 // For collision detection, we consider the volume of a plane to include everything below it

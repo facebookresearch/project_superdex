@@ -989,10 +989,10 @@ TEST(Obb, GetAabb) {
 
   // Rotated & translated
   {
-    Quaternion rotX = Quaternion::RotationX(0.5_r * kPI);
-    Obb oobb(TransformRT{rotX, Real3{100_r, 200_r, 300_r}}, Real3{1_r, 2_r, 3_r});
+    Quaternion const rot = Quaternion::RotationX(0.5_r * kPI) * Quaternion::RotationY(-0.5_r * kPI);
+    Obb oobb(TransformRT{rot, Real3{100_r, 200_r, 300_r}}, Real3{1_r, 2_r, 3_r});
     Aabb aabb = GetAabb(oobb);
-    ExpectAabb(Real3{99_r, 197_r, 298_r}, Real3{101_r, 203_r, 302_r}, aabb);
+    ExpectAabb(Real3{97_r, 199_r, 298_r}, Real3{103_r, 201_r, 302_r}, aabb);
   }
 }
 
