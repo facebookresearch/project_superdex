@@ -101,7 +101,7 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // setters return an error in post-step callbacks, and @ref Actor::ClearBoundaryConditions logs an
 // error and does nothing. Pose and velocity setters and @ref Actor::SetInertiaProperties of dynamic
 // actors are only supported before the first step of a rollout, after @ref MakeSceneDifferentiable
-// or @ref ResetBackPropagation. Static actors can be moved at any time.
+// or @ref ResetBackPropagation. Static actors can be moved before any step.
 // It requires @ref SolverParams::integrationMethod to be
 // @ref IntegrationMethod::BackwardEuler, and changing it while differentiability is on is an error.
 // Articulated actors may have transmissions (linear
@@ -181,6 +181,10 @@ fn diffsim::ResetBackPropagation(Scene* scene) -> void [mochi_error];
 // supported. Register the queries that the output backward functions use before the forward steps
 // of the rollout. Queries cannot be registered or cancelled until @ref BackPropagate or
 // @ref ResetBackPropagation.
+//
+// @warning From this call until @ref BackPropagate or @ref ResetBackPropagation, do not step or
+// modify the scene, or call @ref Scene::UpdateQueries. Doing so may give wrong gradients or crash.
+// Getters and output backward functions are allowed.
 //
 // @param[in] scene The differentiable scene.
 // @param[in] stateNew State handle at step k (q_k).

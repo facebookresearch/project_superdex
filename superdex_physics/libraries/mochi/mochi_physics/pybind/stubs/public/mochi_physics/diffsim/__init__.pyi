@@ -148,7 +148,7 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
     only supported before the first step of a rollout, after
     :func:`~superdex.physics.diffsim.make_scene_differentiable` or
     :func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be
-    moved at any time. It requires
+    moved before any step. It requires
     :attr:`~superdex.physics.SolverParams.integration_method` to be
     :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`, and changing it
     while differentiability is on is an error. Articulated actors may have
@@ -302,6 +302,13 @@ def prepare_back_propagate(
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.
+
+    Warning:
+        From this call until :func:`~superdex.physics.diffsim.back_propagate` or
+        :func:`~superdex.physics.diffsim.reset_back_propagation`, do not step or
+        modify the scene, or call :meth:`~superdex.physics.Scene.update_queries`.
+        Doing so may give wrong gradients or crash. Getters and output backward
+        functions are allowed.
     """
 
 def back_propagate(scene: mochi_physics.Scene) -> None:
