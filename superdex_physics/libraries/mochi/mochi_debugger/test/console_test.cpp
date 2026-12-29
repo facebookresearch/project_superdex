@@ -590,7 +590,7 @@ TEST_F(ConsoleTest, LocalCommands) {
       {"echo 'hello world'", "hello world", 1},
       {"pwd", "/", 1},
       {"help", "Inspect", 1},
-      {"ping", "ping:", 6},
+      {"ping", R"({"roundTripMs":)", 1},
       {"connect invalid", "error: Invalid address", 1},
       {"connect 127.0.0.1:bad", "error: Invalid port number", 1},
       {"connect a b", "error: Invalid number of arguments", 1},

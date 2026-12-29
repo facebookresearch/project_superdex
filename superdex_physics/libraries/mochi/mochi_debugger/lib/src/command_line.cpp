@@ -88,11 +88,16 @@ std::pair<MdbCommandLine, std::string> MdbCommandLine::Parse(Span<std::string co
         }
         cli.waitSeconds = seconds;
       }
+    } else if (args[i] == kAgentArg) {
+      cli.agent = true;
     } else if (args[i] == kHelpArg) {
       cli.help = true;
     } else {
       return {{}, Format("Unknown argument: %s", args[i].c_str())};
     }
+  }
+  if (cli.agent && cli.listServers) {
+    return {{}, "--agent cannot be combined with --list-servers"};
   }
   if (cli.listServers && (cli.noConnect || !cli.address.empty() || cli.wait)) {
     return {{}, "--list-servers cannot be combined with --no-connect, --connect or --wait"};

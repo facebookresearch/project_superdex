@@ -187,6 +187,18 @@ TEST(MdbCommandLine, Help) {
   EXPECT_STREQ("", error.c_str());
 }
 
+TEST(MdbCommandLine, Agent) {
+  auto [cli, error] = ParseMdb({"--agent"});
+  EXPECT_TRUE(cli.agent);
+  EXPECT_STREQ("", error.c_str());
+}
+
+TEST(MdbCommandLine, AgentCannotCombineWithListServers) {
+  auto [cli, error] = ParseMdb({"--agent", "--list-servers"});
+  EXPECT_EQ(MdbCommandLine{}, cli);
+  EXPECT_STREQ("--agent cannot be combined with --list-servers", error.c_str());
+}
+
 TEST(MdbCommandLine, UnknownArg) {
   auto [cli, error] = ParseMdb({"--singleton"});
   EXPECT_EQ(MdbCommandLine{}, cli);

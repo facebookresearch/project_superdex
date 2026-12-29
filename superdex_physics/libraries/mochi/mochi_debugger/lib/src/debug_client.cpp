@@ -38,7 +38,6 @@
 #include <thread>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::dbg;
@@ -215,8 +214,38 @@ void DebugClient::ResetConnectionState() {
   });
 }
 
+static protocol::CommandReply CommandError(std::string_view error) {
+  protocol::CommandReply result;
+  result.error = error;
+  return result;
+}
+
+DebugClient::ConsoleCommandResult DebugClient::CommandOutput(std::string_view output) {
+  ConsoleCommandResult result;
+  result.reply.output = output;
+  result.presentation = ConsoleCommandResult::Presentation::Text;
+  return result;
+}
+
 void DebugClient::QueueCommand(std::string_view str) {
-  QueueCommand([this, command = std::string{str}] { ExecuteCommand(command); });
+  QueueCommand([this, command = std::string{str}] { PrintCommandResult(ExecuteCommand(command)); });
+}
+
+protocol::CommandReply DebugClient::ExecuteCommandAndWait(std::string_view command) {
+  MOCHI_ASSERT(
+      std::this_thread::get_id() != _worker.get_id(), "A queued task cannot wait for itself");
+  auto task = std::make_shared<std::packaged_task<protocol::CommandReply()>>(
+      [this, text = std::string(command)] {
+        auto result = ExecuteCommand(text);
+        using Presentation = ConsoleCommandResult::Presentation;
+        if (result.presentation == Presentation::Text) {
+          result.reply.output = SReflect::ToJsonString(result.reply.output, false);
+        }
+        return std::move(result.reply);
+      });
+  auto result = task->get_future();
+  QueueCommand([task = std::move(task)] { (*task)(); });
+  return result.get();
 }
 
 void DebugClient::QueueCommand(std::function<void()> fn) {
@@ -265,51 +294,46 @@ void DebugClient::ProcessQueuedCommands() {
   }
 }
 
-void DebugClient::ExecuteCommand(std::string_view str) {
+DebugClient::ConsoleCommandResult DebugClient::ExecuteCommand(std::string_view str) {
   std::string error;
   size_t errorOffset = 0;
-  std::vector<std::string> tokens;
+  DynamicArray<std::string> tokens;
   for (auto& token : SReflect::detail::ConsoleTokenize(str, error, &errorOffset)) {
     tokens.push_back(std::move(token.text));
   }
   if (!error.empty()) {
-    PrintError(SReflect::detail::FormatConsoleError(error, str, errorOffset));
-    return;
+    // NOLINTNEXTLINE(facebook-hte-DetailCall): Share the reflection console's caret diagnostics.
+    return {.reply = CommandError(SReflect::detail::FormatConsoleError(error, str, errorOffset))};
   }
   if (tokens.empty()) {
-    return;
+    return {};
   }
 
   // The server interprets commands that have no client-side handler.
   auto const it = _commands.find(tokens[0]);
   if (it == _commands.end()) {
-    CmdRemote(str);
-    return;
+    return {.reply = ExecuteRemoteCommandAndWait(str)};
   }
 
-  // Check the number of arguments
   auto const& cmd = it->second;
-  if ((cmd.numArgsAllowed >= 0) && (cmd.numArgsAllowed != isize(tokens) - 1)) {
-    PrintError("Invalid number of arguments");
-    return;
+  if (cmd.numArgsAllowed >= 0 && cmd.numArgsAllowed != isize(tokens) - 1) {
+    return {.reply = CommandError("Invalid number of arguments")};
   }
-
-  // Call command handler
-  cmd.fn(tokens);
+  return cmd.fn(tokens);
 }
 
 bool DebugClient::IsConnected() const {
   return GetStatus() == net::SocketStatus::Connected;
 }
 
-std::optional<protocol::CommandReply> DebugClient::ExecuteRemoteCommandAndWait(
-    std::string_view command) {
+protocol::CommandReply DebugClient::ExecuteRemoteCommandAndWait(std::string_view command) {
   MOCHI_ASSERT(
       std::this_thread::get_id() == _worker.get_id(),
       "Remote commands must run on the command worker");
-  if (_socket.GetStatus() != net::SocketStatus::Connected) {
-    PrintError("No connection");
-    return std::nullopt;
+  auto const status = GetStatus();
+  if (status != net::SocketStatus::Connected) {
+    return CommandError(
+        status == net::SocketStatus::Lost ? "Disconnected from the target" : "No connection");
   }
   Error error;
   protocol::CommandRequest request;
@@ -320,12 +344,10 @@ std::optional<protocol::CommandReply> DebugClient::ExecuteRemoteCommandAndWait(
       _state.Read([](auto const& state) { return state.settings.commandTimeout; });
   auto reply = SendAndAwaitReply(std::move(request), timeout, error);
   if (!error.IsOK()) {
-    PrintError(Format("No reply from the server: %s", error.GetDescription()));
-    return std::nullopt;
-  }
-  if (!reply.error.empty()) {
-    PrintError(std::string{reply.error});
-    return std::nullopt;
+    if (_socket.GetStatus() == net::SocketStatus::Lost) {
+      return CommandError("Disconnected from the target");
+    }
+    return CommandError(Format("No reply from the server: %s", error.GetDescription()));
   }
   return reply;
 }
@@ -1008,6 +1030,8 @@ void DebugClient::OnLogMessage(protocol::LogMessage&& msg) {
       /*newline*/ false);
 }
 
+static std::string_view ConsoleHelp();
+
 void DebugClient::InitCommands() {
   // Register each command that will be handled on this client. Others will be forwarded to the
   // server directly. numArgsAllowed == -1 means "any number".
@@ -1018,16 +1042,23 @@ void DebugClient::InitCommands() {
         cmd.numArgsAllowed = numArgsAllowed;
         cmd.takesPath = takesPath;
       };
-  addCommand("connect", -1, [this](auto tokens) { CmdConnect(tokens.subspan(1)); });
-  addCommand("disconnect", 0, [this](auto /*tokens*/) { Disconnect(); });
-  addCommand("echo", -1, [this](auto tokens) { Print(Join(tokens.subspan(1), " ")); });
-  addCommand("help", -1, [this](auto /*tokens*/) { CmdHelp(); });
-  addCommand("cd", 1, [this](auto tokens) { CmdCd(tokens.subspan(1)); }, /*takesPath*/ true);
-  addCommand("pwd", 0, [this](auto /*tokens*/) { CmdPwd(); });
-  addCommand("ls", -1, [this](auto tokens) { CmdLs(tokens.subspan(1)); }, /*takesPath*/ true);
-  addCommand("ping", 0, [this](auto /*tokens*/) { CmdPing(); });
-  addCommand("servers", 0, [this](auto /*tokens*/) { CmdServers(); });
-  addCommand("quit", -1, [this](auto /*tokens*/) { CmdQuit(); });
+  addCommand("connect", -1, [this](auto tokens) { return CmdConnect(tokens.subspan(1)); });
+  addCommand("disconnect", 0, [this](auto) {
+    Disconnect();
+    return ConsoleCommandResult{};
+  });
+  addCommand("echo", -1, [](auto tokens) { return CommandOutput(Join(tokens.subspan(1), " ")); });
+  addCommand("help", -1, [](auto) { return CommandOutput(ConsoleHelp()); });
+  addCommand("cd", 1, [this](auto tokens) { return CmdCd(tokens.subspan(1)); }, /*takesPath*/ true);
+  addCommand("pwd", 0, [this](auto) { return CommandOutput(GetWorkingDirectory()); });
+  addCommand(
+      "ls", -1, [this](auto tokens) { return CmdLs(tokens.subspan(1)); }, /*takesPath*/ true);
+  addCommand("ping", 0, [this](auto) { return CmdPing(); });
+  addCommand("servers", 0, [this](auto) { return CommandOutput(ListServers()); });
+  addCommand("quit", -1, [this](auto) {
+    CmdQuit();
+    return ConsoleCommandResult{};
+  });
 }
 
 bool DebugClient::WasExitRequested() const {
@@ -1058,31 +1089,29 @@ void DebugClient::SetConsoleLineWidth(size_t width) {
   _state.Mutate([&](auto& state) { state.consoleLineWidth = width; });
 }
 
-void DebugClient::CmdCd(Span<std::string const> args) {
+DebugClient::ConsoleCommandResult DebugClient::CmdCd(Span<std::string const> args) {
   std::string const cwd = GetWorkingDirectory();
   std::string path;
   std::string error;
   size_t errorOffset = 0;
   if (!ResolveConsolePath(cwd, args[0], path, error, errorOffset)) {
-    PrintError(
-        SReflect::detail::FormatConsoleError(
-            error, "cd", {args.data(), args.size()}, 1, errorOffset));
-    return;
+    return {
+        .reply = CommandError(
+            SReflect::detail::FormatConsoleError(
+                error, "cd", {args.data(), args.size()}, 1, errorOffset))};
   }
-  // Validate the path by attempting an "ls" command.
-  // Exception: You are always allowed to shortten the path.
-  bool const isAncestor = path == "/" || cwd.starts_with(path + "/");
-  if (!isAncestor && !ExecuteRemoteCommandAndWait("ls " + SReflect::ToJsonString(path, false))) {
-    return;
+  // Changing to an ancestor needs no remote validation.
+  if (path != "/" && !cwd.starts_with(path + "/")) {
+    auto reply = ExecuteRemoteCommandAndWait("ls " + SReflect::ToJsonString(path, false));
+    if (!reply.error.empty()) {
+      return {.reply = std::move(reply)};
+    }
   }
   _state.Mutate([&](auto& state) { state.cmdPath = std::move(path); });
+  return {};
 }
 
-void DebugClient::CmdPwd() {
-  Print(GetWorkingDirectory());
-}
-
-void DebugClient::CmdLs(Span<std::string const> args) {
+DebugClient::ConsoleCommandResult DebugClient::CmdLs(Span<std::string const> args) {
   bool detailed = false;
   bool options = true;
   std::string const* path = nullptr;
@@ -1098,40 +1127,40 @@ void DebugClient::CmdLs(Span<std::string const> args) {
             detailed = true;
             break;
           default:
-            PrintError("Usage: ls [<path>] [-l]");
-            return;
+            return {.reply = CommandError("Usage: ls [<path>] [-l]")};
         }
       }
     } else if (path == nullptr) {
       path = &arg;
     } else {
-      PrintError("Usage: ls [<path>] [-l]");
-      return;
+      return {.reply = CommandError("Usage: ls [<path>] [-l]")};
     }
   }
   std::string command = "ls";
   if (path != nullptr) {
     command += " " + SReflect::ToJsonString(*path, false);
   }
-  CmdRemote(command, detailed);
+  return {.reply = ExecuteRemoteCommandAndWait(command), .showListingTypes = detailed};
 }
 
-void DebugClient::CmdRemote(std::string_view command, bool detailed) {
-  auto const reply = ExecuteRemoteCommandAndWait(command);
-  if (reply) {
-    if (reply->listing && !reply->listing->empty()) {
-      ConsoleFormatParams params;
-      params._showTypes = detailed;
-      params._maxLineWidth = detailed ? 0 : _state.Read(&State::consoleLineWidth);
-      Print(FormatConsoleList(*reply->listing, params) + "\n");
-    } else if (!reply->output.empty()) {
-      Print(std::string{reply->output});
-    }
+void DebugClient::PrintCommandResult(ConsoleCommandResult const& result) {
+  using Presentation = ConsoleCommandResult::Presentation;
+  auto const& reply = result.reply;
+  if (reply.listing && !reply.listing->empty()) {
+    ConsoleFormatParams params;
+    params._showTypes = result.showListingTypes;
+    params._maxLineWidth = result.showListingTypes ? 0 : _state.Read(&State::consoleLineWidth);
+    Print(FormatConsoleList(*reply.listing, params) + "\n");
+  } else if (!reply.output.empty() || result.presentation == Presentation::Text) {
+    Print(std::string{reply.output});
+  }
+  if (!reply.error.empty()) {
+    PrintError(std::string{reply.error});
   }
 }
 
-void DebugClient::CmdHelp() {
-  Print(R"(Inspect and modify simulation state in the connected application while it runs:
+static std::string_view ConsoleHelp() {
+  return R"(Inspect and modify simulation state in the connected application while it runs:
 call methods, tune parameters live, pause and step scenes, and more.
 
 Like a debugger, this can change state in ways the application doesn't expect,
@@ -1174,49 +1203,33 @@ Commands:
   Shift+Tab          Cycle through the alternatives in reverse.
   disconnect         Disconnect from the current server.
   quit               Exit.
-)");
+)";
 }
 
-void DebugClient::CmdConnect(Span<std::string const> args) {
-  if (args.empty()) {
-    Connect("127.0.0.1", dbg::kDefaultDebugServerPort);
-  } else if (args.size() == 1) {
-    auto const& arg = args[0];
-    Error error;
-    auto const [address, port] = ParseAddressAndPort(arg, error);
-    if (!error.IsOK()) {
-      PrintError(error.GetDescription());
-      return;
-    }
-    Connect(address, port);
-  } else {
-    PrintError("Invalid number of arguments");
+DebugClient::ConsoleCommandResult DebugClient::CmdConnect(Span<std::string const> args) {
+  if (args.size() > 1) {
+    return {.reply = CommandError("Invalid number of arguments")};
   }
+  Error error;
+  auto const [address, port] =
+      ParseAddressAndPort(args.empty() ? std::string_view{} : args[0], error);
+  if (!error.IsOK()) {
+    return {.reply = CommandError(error.GetDescription())};
+  }
+  Connect(address, port);
+  return {};
 }
 
-void DebugClient::CmdPing() {
-  if (!IsConnected()) {
-    PrintError("No connection");
-    return;
+DebugClient::ConsoleCommandResult DebugClient::CmdPing() {
+  using clock = std::chrono::steady_clock;
+  auto const start = clock::now();
+  auto reply = ExecuteRemoteCommandAndWait("");
+  if (reply.error.empty()) {
+    auto const elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - start);
+    reply.output = Format(R"({"roundTripMs":%lld})", static_cast<long long>(elapsed.count()));
   }
-
-  constexpr int kNumPings = 6;
-  for (int i = 0; i < kNumPings; ++i) {
-    using clock = std::chrono::steady_clock;
-    auto const start = clock::now();
-    if (!ExecuteRemoteCommandAndWait("")) {
-      return;
-    }
-    auto const elapsed = clock::now() - start;
-    Print(Format(
-        "ping: %lld ms",
-        static_cast<long long>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())));
-  }
-}
-
-void DebugClient::CmdServers() {
-  Print(ListServers());
+  return {.reply = std::move(reply)};
 }
 
 std::string DebugClient::ListServers() const {

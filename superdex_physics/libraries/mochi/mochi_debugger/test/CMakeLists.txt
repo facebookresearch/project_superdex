@@ -15,7 +15,8 @@
 # Keep this target explicit: mochi_add_test(mochi_debugger_lib) would rename it
 # to mochi_debugger_lib_test, but the CMake runner invokes mochi_debugger_test.
 mochi_add_test_executable(mochi_debugger_test "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(mochi_debugger_test PRIVATE ${PROJECT_SOURCE_DIR})
+target_sources(mochi_debugger_test PRIVATE ../mdb/agent_session.cpp)
+target_include_directories(mochi_debugger_test PRIVATE ${PROJECT_SOURCE_DIR} ../mdb)
 
 target_link_libraries(mochi_debugger_test
     PRIVATE

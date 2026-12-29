@@ -465,6 +465,12 @@ class DebugClient {
   void QueueCommand(std::string_view str);
 
   /**
+   * @brief Queue a console command and wait for its reply.
+   * @details Local commands synthesize a reply and encode text output as a JSON string.
+   */
+  protocol::CommandReply ExecuteCommandAndWait(std::string_view command);
+
+  /**
    * @brief Queue a function to run on the command thread after everything queued before it.
    *
    * @note Dropped if this client is being destroyed.
@@ -526,7 +532,15 @@ class DebugClient {
   void SetPrintFunction(LogFn fn);
 
  private:
-  using CommandFn = std::function<void(Span<std::string const> tokens)>;
+  struct ConsoleCommandResult {
+    enum class Presentation { Default, Text };
+
+    protocol::CommandReply reply{};
+    Presentation presentation = Presentation::Default;
+    bool showListingTypes = false;
+  };
+
+  using CommandFn = std::function<ConsoleCommandResult(Span<std::string const> tokens)>;
 
   struct CommandInfo {
     CommandFn fn;
@@ -575,8 +589,10 @@ class DebugClient {
   void SetSelectedScene(State& state, SceneHandle handle);
   void ResetConnectionState(); // Clear per-connection client state (e.g. cached scene list)
   void ProcessQueuedCommands();
-  void ExecuteCommand(std::string_view str);
-  std::optional<protocol::CommandReply> ExecuteRemoteCommandAndWait(std::string_view command);
+  static ConsoleCommandResult CommandOutput(std::string_view output);
+  ConsoleCommandResult ExecuteCommand(std::string_view str);
+  protocol::CommandReply ExecuteRemoteCommandAndWait(std::string_view command);
+  void PrintCommandResult(ConsoleCommandResult const& result);
   static protocol::SceneSyncRequest MakeSyncRequest(State const& state);
   static protocol::DebugDrawRequest MakeDebugDrawRequest(State const& state);
   static protocol::SceneSettingsRequest MakeSceneSettingsRequest(
@@ -610,14 +626,10 @@ class DebugClient {
   void OnSleepParamsReply(protocol::SleepParamsReply&& reply);
 
   // Console command handlers
-  void CmdConnect(Span<std::string const> args);
-  void CmdCd(Span<std::string const> args);
-  void CmdPwd();
-  void CmdLs(Span<std::string const> args);
-  void CmdRemote(std::string_view command, bool detailed = false);
-  void CmdHelp();
-  void CmdPing();
-  void CmdServers();
+  ConsoleCommandResult CmdConnect(Span<std::string const> args);
+  ConsoleCommandResult CmdCd(Span<std::string const> args);
+  ConsoleCommandResult CmdLs(Span<std::string const> args);
+  ConsoleCommandResult CmdPing();
   void CmdQuit();
 
   uint64_t _protocolVersion = 0;

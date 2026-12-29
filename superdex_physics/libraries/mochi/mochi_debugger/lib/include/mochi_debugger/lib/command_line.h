@@ -65,6 +65,7 @@ struct MdbCommandLine {
   static constexpr std::string_view kNoConnectArg = "--no-connect";
   static constexpr std::string_view kListServersArg = "--list-servers";
   static constexpr std::string_view kWaitArg = "--wait";
+  static constexpr std::string_view kAgentArg = "--agent";
   static constexpr std::string_view kHelpArg = "--help";
 
   /// Empty means the default, which is the local machine on the default port.
@@ -74,6 +75,7 @@ struct MdbCommandLine {
   bool wait = false;
   /// How long to wait. No value means no limit.
   std::optional<double> waitSeconds{};
+  bool agent = false;
   bool noConnect = false;
   bool listServers = false;
   bool help = false;
