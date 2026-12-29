@@ -69,8 +69,7 @@ ranks' gather, evaluation, checkpoint) without progress for ``--hang_dump_s`` (d
 never) dumps every Python thread's stack to stderr once and the run goes on, as does the Collector
 event timeout before it fails the run, and ``kill -USR1`` at any time; ``log.jsonl`` names the
 slowest collect's rank (``straggler_rank``) and its time over the median rank's
-(``straggler_x``), and rank 0 logs a warning at 2x or more; stdout and stderr are line-buffered,
-and SIGTERM flushes the logs at once, before the iteration in flight ends.
+(``straggler_x``), and rank 0 logs a warning at 2x or more; stdout and stderr are line-buffered.
 
 Runs survive preemption. ``--iterations`` counts the whole run: a run whose ``--log_dir`` (or else
 ``--sync_dir``) has a checkpoint resumes from the latest one and runs the iterations left; without
@@ -93,12 +92,20 @@ import math
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import (
+    AbstractContextManager,
+    contextmanager,
+    ExitStack,
+    nullcontext,
+    suppress,
+)
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import timedelta
-from types import FrameType, UnionType
+from functools import partial
+from types import FrameType, TracebackType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints, Union
 
 import numpy as np
@@ -117,10 +124,11 @@ from superdex.learning.common.checkpoints import (
     synced,
     trim_log,
 )
+from superdex.learning.common.distributed import gather
 from superdex.learning.common.episodes import lab_failure_terminations
 from superdex.learning.common.hang import (
+    call_bounded,
     dump_stacks_on_sigusr1,
-    flush_logs,
     HANG_DUMP_S,
     line_buffered_output,
     tag_rank_logs,
@@ -135,6 +143,7 @@ from superdex.learning.common.run import (
     Recipe,
     RunConfig,
     Runner,
+    StopReason,
 )
 from superdex.learning.dagger.dagger_ppo import DaggerPpo, DaggerPpoConfig
 from superdex.learning.lab_files import (
@@ -182,6 +191,8 @@ class Training:
     ppo: type[Ppo] = Ppo
     """The PPO of ``ppo`` runs and of ``dagger_ppo``'s PPO updates: `Ppo` or a subclass, e.g. one
     that also reports on each update."""
+    final_sync_timeout_s: float = 30.0
+    """How long a preempted run's final sync may take before the run exits for its requeue."""
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         """Add launcher options not shared with the public trainer."""
@@ -663,8 +674,7 @@ class Preemption:
         signal.signal(signal.SIGTERM, self._previous)
 
     def _handle(self, signum: int, frame: FrameType | None) -> None:
-        logger.warning("SIGTERM: checkpointing after this iteration, then stopping")
-        flush_logs()
+        # No logging or flushing: either can wait on a lock the interrupted thread holds.
         self._signalled = True
 
 
@@ -955,7 +965,6 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     if args.threads == -1:
         local_ranks = int(os.environ.get("LOCAL_WORLD_SIZE", "1"))
         args.threads = max(1, cpu_count() // local_ranks)
-    os.makedirs(args.log_dir, exist_ok=True)  # every rank writes its policy there
     all_values = settings(args.learn, args.set)
     args.iterations, iterations_source = run_iterations(
         args.iterations, all_values, args.set
@@ -1021,6 +1030,8 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         )
         group = training.init_process_group(args, device, rank, world_size, timeout)
     try:
+        # After every check of the arguments; every rank writes its policy there.
+        os.makedirs(args.log_dir, exist_ok=True)
         params = os.path.join(
             args.log_dir, f"{_eval_stem(args)}_params" if args.eval_only else "params"
         )
@@ -1113,81 +1124,315 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 args.hang_dump_s,
                 eval_envs=setup.eval_envs,
             )
-            runner.lab_index = eval_lab_index
-            runner.background_logging = args.background_logging
-            runner.checkpoint_hook = training.checkpoint_hook()
-            if args.dist_timeout_s:
-                runner.eval_setup_timeout_s = args.dist_timeout_s
-            runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
-            runner.episodes.expect(
-                *lab_failure_terminations(json.loads(collector.resolved_lab))
-            )
-            runner.success_sources = [
-                success_source(training.lab_path(n)) for n in unique_labs
-            ]
-            if rank == 0 and not any(runner.success_sources):
-                logger.info(
-                    "eval/success_reset is not logged: no episode of %s can succeed "
-                    "(no successMetric, success termination or task success criteria)",
-                    ", ".join(unique_labs),
-                )
-            mirrors = training.mirrors()
-            if world_size > 1:
-                rank_log(
-                    args.log_dir,
+            # The algorithm closes on every exit, a run's own at its end (Runner.run).
+            failing = False
+            rank_zero_first: _RankZeroFirst | None = None
+            try:
+                preemption: Preemption | None = None
+                stop_limit_s = training.final_sync_timeout_s + STOP_SYNC_SLACK_S
+                sync_order = _RankZeroFirst(
                     rank,
-                    {
-                        "event": "start",
-                        "time": time.time(),
-                        "setup_s": started - begin,
-                        "collector_s": built - started,
-                        "algorithm_s": time.time() - built,
-                        **group,
-                    },
+                    world_size,
+                    lambda: PEER_SYNC_WAIT_S,
+                    stop_limit_s=stop_limit_s,
+                    preempted=lambda: (
+                        runner.stop_requested
+                        or (preemption is not None and preemption.requested)
+                    ),
                 )
-            first = _resume(runner, args, mirrors)
-            if first == 0 and args.init_weights:
-                _init_weights(runner, args.init_weights, mirrors)
-            if args.eval_only:
-                _evaluate(runner, args, first)
-                return
-            if first >= args.iterations:
-                logger.info("the run's %d iterations are done", args.iterations)
-                return
-            mirror = args.sync_dir if rank == 0 else None
-            # Inside the sync, so the sink is finished before the last sync.
-            # The record worker is entered inside the sync too, so the final sync mirrors its last
-            # recordings; a stopped or failed run ends the worker at once, so it never delays
-            # that sync.
-            with (
-                Preemption(training.preemption_notice()) as preemption,
-                synced(args.log_dir, mirror, args.sync_interval_s, mirrors),
-                _recordings(
-                    args,
-                    lab,
-                    run_cfg,
-                    training,
-                    preemption,
-                    rank,
-                    preempted=lambda: runner.preempted,
-                ),
-                (
-                    training.log_sink(args, lab, agent_cfg, values, run_cfg)
-                    if rank == 0
-                    else nullcontext()
-                ) as sink,
-            ):
-                stopped = runner.run(
-                    range(first, args.iterations),
-                    int(agent_cfg["save_interval"]),
-                    preemption,
-                    sink,
+                rank_zero_first = sync_order
+                runner.lab_index = eval_lab_index
+                runner.background_logging = args.background_logging
+                runner.checkpoint_hook = training.checkpoint_hook()
+                if args.dist_timeout_s:
+                    runner.eval_setup_timeout_s = args.dist_timeout_s
+                runner.lab_names = _lab_labels(
+                    [training.lab_path(n) for n in unique_labs]
                 )
-            if stopped:
-                raise SystemExit(Preemption.EXIT_STATUS)
+                runner.episodes.expect(
+                    *lab_failure_terminations(json.loads(collector.resolved_lab))
+                )
+                runner.success_sources = [
+                    success_source(training.lab_path(n)) for n in unique_labs
+                ]
+                if rank == 0 and not any(runner.success_sources):
+                    logger.info(
+                        "eval/success_reset is not logged: no episode of %s can succeed "
+                        "(no successMetric, success termination or task success criteria)",
+                        ", ".join(unique_labs),
+                    )
+                mirrors = training.mirrors()
+                if world_size > 1:
+                    rank_log(
+                        args.log_dir,
+                        rank,
+                        {
+                            "event": "start",
+                            "time": time.time(),
+                            "setup_s": started - begin,
+                            "collector_s": built - started,
+                            "algorithm_s": time.time() - built,
+                            **group,
+                        },
+                    )
+                first = _resume(runner, args, mirrors)
+                if first == 0 and args.init_weights:
+                    _init_weights(runner, args.init_weights, mirrors)
+                if args.eval_only:
+                    _evaluate(runner, args, first)
+                    return
+                sync_late = threading.Event()
+                stopped = False
+                with ExitStack() as stop_guard, ExitStack() as resources:
+
+                    def enter_mirror(active_preemption: Preemption) -> None:
+                        resources.enter_context(
+                            _run_mirror(
+                                synced(
+                                    args.log_dir,
+                                    args.sync_dir,
+                                    args.sync_interval_s,
+                                    mirrors,
+                                ),
+                                lambda: (
+                                    runner.stop_requested
+                                    or active_preemption.requested
+                                    or sync_order.peer_preempted()
+                                ),
+                                training.final_sync_timeout_s,
+                                sync_late.set,
+                                on_sync_start=sync_order.begin_final_sync,
+                            )
+                        )
+
+                    if first >= args.iterations:
+                        logger.info("the run's %d iterations are done", args.iterations)
+                        with runner.agree("the final sync setup"):
+                            active_preemption = stop_guard.enter_context(
+                                Preemption(training.preemption_notice())
+                            )
+                            preemption = active_preemption
+                        with runner.agree("the final sync"), sync_order:
+                            # The attempt that finished them may have run out of time to sync.
+                            if (
+                                rank == 0
+                                and args.sync_dir
+                                and runner.resume_source == args.log_dir
+                            ):
+                                enter_mirror(active_preemption)
+                                resources.pop_all().close()
+                    else:
+                        # A failed sink must not vote with a peer that has begun the run.
+                        with runner.agree("run setup"):
+                            active_preemption = stop_guard.enter_context(
+                                Preemption(training.preemption_notice())
+                            )
+                            preemption = active_preemption
+                            if rank == 0 and args.sync_dir:
+                                enter_mirror(active_preemption)
+                            resources.enter_context(
+                                _recordings(
+                                    args,
+                                    lab,
+                                    run_cfg,
+                                    training,
+                                    active_preemption,
+                                    rank,
+                                    preempted=lambda: runner.preempted,
+                                )
+                            )
+                            sink = None
+                            if rank == 0:
+                                sink = resources.enter_context(
+                                    training.log_sink(
+                                        args, lab, agent_cfg, values, run_cfg
+                                    )
+                                )
+                        stopped = runner.run(
+                            range(first, args.iterations),
+                            int(agent_cfg["save_interval"]),
+                            active_preemption,
+                            sink,
+                        )
+                        # Only a finished run votes: a failed one's peers may be in another collective.
+                        with runner.agree("the run"), sync_order:
+                            resources.pop_all().close()
+                    # A finished run whose mirror is incomplete needs its requeue too.
+                    late = gather([float(sync_late.is_set())], world_size)
+                if stopped or any(row[0] for row in late):
+                    raise SystemExit(Preemption.EXIT_STATUS)
+            except Exception:
+                failing = True
+                if rank_zero_first is not None:
+                    rank_zero_first.release()
+                raise
+            finally:
+                runner.close(StopReason.FAILED if failing else None)
     finally:
         if dist.is_initialized():
             dist.destroy_process_group()
+
+
+PEER_SYNC_WAIT_S: float = 1800.0
+"""How long the other ranks wait for rank 0's final sync, which has no limit of its own."""
+STOP_SYNC_SLACK_S: float = 30.0
+"""How much longer than a preempted run's bounded final sync they wait for it."""
+
+
+class _RankZeroFirst:
+    """While entered, the other ranks end the block only once rank 0 has, or `limit_s()` seconds
+    later. They wait on the group's store: rank 0's final sync can outlast a collective
+    (``--dist_timeout_s``). If a peer sees preemption while waiting, it records it on the store so
+    rank 0 bounds its mirror and waiting peers tighten their limit. If rank 0 still hangs, the
+    vote that follows times out."""
+
+    def __init__(
+        self,
+        rank: int,
+        world_size: int,
+        limit_s: Callable[[], float],
+        *,
+        stop_limit_s: float = PEER_SYNC_WAIT_S,
+        preempted: Callable[[], bool] = lambda: False,
+    ) -> None:
+        self._rank = rank
+        self._limit_s = limit_s
+        self._stop_limit_s = stop_limit_s
+        self._preempted = preempted
+        self._store = _shared_store(rank, world_size) if world_size > 1 else None
+        self._key = ""
+        self._stop_key = ""
+        self._sync_key = ""
+        if self._store is not None:
+            run = self._store.add(f"rank_zero_first/runs/{rank}", 1)
+            self._key = f"rank_zero_first/{run}"
+            self._stop_key = f"rank_zero_first/{run}/stop"
+            self._sync_key = f"rank_zero_first/{run}/sync"
+
+    def __enter__(self) -> None:
+        pass
+
+    def __exit__(self, *exc: object) -> None:
+        if self._store is None:
+            return
+        if self._rank == 0:
+            self._store.set(self._key, "1")
+            return
+        notified = False
+        tightened = False
+        deadline = time.monotonic() + self._limit_s()
+        while True:
+            if not notified and self._preempted():
+                notified = True
+                with suppress(RuntimeError):
+                    self._store.set(self._stop_key, "1")
+            if (
+                not tightened
+                and (notified or self.peer_preempted())
+                and self._in_final_sync()
+            ):
+                tightened = True
+                deadline = min(deadline, time.monotonic() + self._stop_limit_s)
+            if self._store.check([self._key]) or time.monotonic() >= deadline:
+                return
+            time.sleep(_SYNC_POLL_S)
+
+    def begin_final_sync(self) -> None:
+        """Rank 0 has finished earlier teardown (e.g. recordings) and begun its final mirror."""
+        with suppress(RuntimeError):
+            if self._store is not None and self._rank == 0:
+                self._store.set(self._sync_key, "1")
+
+    def _in_final_sync(self) -> bool:
+        if self._store is None:
+            return False
+        with suppress(RuntimeError):
+            return self._store.check([self._sync_key])
+        return False
+
+    def peer_preempted(self) -> bool:
+        """Whether another rank observed preemption while waiting for rank 0."""
+        if self._store is None:
+            return False
+        with suppress(RuntimeError):
+            return self._store.check([self._stop_key])
+        return False
+
+    def release(self) -> None:
+        """Rank 0 failed and will not reach the block: the others need not wait for it."""
+        # The store may be gone too: keep the failure being raised.
+        with suppress(RuntimeError):
+            if self._store is not None and self._rank == 0:
+                self._store.set(self._key, "1")
+
+
+_SYNC_POLL_S: float = 0.05
+
+
+def _close_until_preempted(
+    close: Callable[[], object],
+    preempted: Callable[[], bool],
+    timeout_s: float,
+) -> bool:
+    """Runs `close` on a daemon thread until it finishes, or at most `timeout_s` after
+    `preempted()` becomes true. Re-raises `close`'s error."""
+    err: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            close()
+        except BaseException as exc:  # noqa: B036 -- raised on the caller's thread
+            err.append(exc)
+
+    thread = threading.Thread(target=target, name="final_sync_watch", daemon=True)
+    thread.start()
+    while thread.is_alive():
+        if preempted():
+            thread.join(max(timeout_s, 0.0))
+            if thread.is_alive():
+                return False
+            break
+        thread.join(_SYNC_POLL_S)
+    if err:
+        raise err[0]
+    return True
+
+
+@contextmanager
+def _run_mirror(
+    sync: AbstractContextManager[None],
+    preempted: Callable[[], bool],
+    timeout_s: float,
+    on_timeout: Callable[[], None],
+    *,
+    on_sync_start: Callable[[], None] = lambda: None,
+) -> Iterator[None]:
+    """Bound the final sync on preemption even if a later resource failed to close or preemption
+    arrives during a normal final sync."""
+    with ExitStack() as mirror:
+        mirror.enter_context(sync)
+        body_exc: tuple[
+            type[BaseException] | None, BaseException | None, TracebackType | None
+        ] = (None, None, None)
+        try:
+            yield
+        except BaseException:
+            body_exc = sys.exc_info()
+            raise
+        finally:
+            on_sync_start()
+            # The error ending the run, if any: a failed sync must not replace it.
+            close = partial(mirror.pop_all().__exit__, *body_exc)
+            if preempted():
+                done, _ = call_bounded(close, timeout_s, name="final_sync")
+            else:
+                done = _close_until_preempted(close, preempted, timeout_s)
+            if not done:
+                on_timeout()
+                logger.warning(
+                    "the final sync took over %.0fs: exiting for the requeue",
+                    timeout_s,
+                )
 
 
 @contextmanager

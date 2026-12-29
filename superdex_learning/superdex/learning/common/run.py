@@ -779,6 +779,8 @@ class Runner:
         self.last_grid: Grid | None = None
         self.preempted: bool = False
         """Whether any rank requested preemption during the most recent `run()`."""
+        self.stop_requested: bool = False
+        """`preempted`, but still set once the run fails: its scheduler's grace runs out anyway."""
         self.close_timeout_s = close_timeout_s
         self._closed = False
         self.timings = shared()
@@ -1389,12 +1391,12 @@ class Runner:
             if error is not None:
                 raise error from cause
             raise
+        if any(vote[1] for vote in ranks):  # Even if a rank failed too.
+            self.preempted = self.stop_requested = True
         if error is not None:
             raise error
         if failed := [rank for rank, vote in enumerate(ranks) if vote[0]]:
             raise RuntimeError(f"{label} failed on rank(s) {failed}")
-        if any(vote[1] for vote in ranks):
-            self.preempted = True
 
     def _snapshot(self, iteration: int, *, stopping: bool = False) -> int:
         """Has a `PendingUpdates` algorithm apply its updates in flight; returns `iteration`. A
@@ -1635,6 +1637,7 @@ class Runner:
             )
         early = False
         self.preempted, self.stop_reason = False, StopReason.NONE
+        self.stop_requested = False
         self._logged = []
         self._logging_failure = None
         log: RunLog | None = None
@@ -1722,6 +1725,7 @@ class Runner:
                     watchdog.beat(f"iteration {it}'s gather across ranks")
                     ranks = gather(local, self.world_size)
                     stopped = any(r[5] for r in ranks)
+                    self.stop_requested = self.stop_requested or stopped
                     row = _row(it, [r[:5] for r in ranks], total_steps, metrics)
                     row["suppressed_logs"] = int(sum(r[7] for r in ranks))
                     row["rank_busy_cpus"] = [r[9] for r in ranks]

@@ -75,13 +75,19 @@ class DiagnosticsTest(unittest.TestCase):
 
         self.assertIn("[rank 5/8] collect done", out.getvalue())
 
-    def test_sigterm_flushes_the_logs_at_once(self) -> None:
-        preemption = trainer.Preemption()
-        with mock.patch.object(trainer, "flush_logs") as flush:
-            preemption._handle(signal.SIGTERM, None)
+    def test_sigterm_requests_stop_without_logging_or_flushing(self) -> None:
+        with (
+            trainer.Preemption() as preemption,
+            self.assertNoLogs(trainer.logger, logging.DEBUG),
+            mock.patch.object(sys, "stdout") as stdout,
+            mock.patch.object(sys, "stderr") as stderr,
+        ):
+            self.assertFalse(preemption.requested)
+            signal.raise_signal(signal.SIGTERM)
+            self.assertTrue(preemption.requested)
 
-        flush.assert_called_once()
-        self.assertTrue(preemption.requested)
+        self.assertEqual(stdout.mock_calls, [])
+        self.assertEqual(stderr.mock_calls, [])
 
 
 class StragglerTest(unittest.TestCase):

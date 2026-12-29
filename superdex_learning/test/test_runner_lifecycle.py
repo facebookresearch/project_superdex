@@ -312,7 +312,7 @@ def _run_rank(  # noqa: C901
 
             if mode == "stop_drain_slow":
                 _drain_slowly(alg, store, rank)
-            cfg = RunConfig(eval_every=1 if mode == "eval_preempt" else 0)
+            cfg = RunConfig(eval_every=1 if mode.startswith("eval_") else 0)
             runner = Runner("t", cfg, collector, alg, 2, 2, out, rank, 2)
 
             runner.background_logging = mode in (
@@ -324,6 +324,9 @@ def _run_rank(  # noqa: C901
                 runner._write_rank_log = mock.Mock(side_effect=OSError("rank log full"))
             if rank == 1 and mode in ("both_fail", "standalone_learn"):
                 runner.episodes.add = mock.Mock(side_effect=OSError("episode log full"))
+
+            if rank == 0 and mode == "eval_preempt_log_fails":
+                runner._rank_log = mock.Mock(side_effect=OSError("rank log full"))
 
             def evaluate() -> dict[str, float]:
                 stop.requested = rank == 1
@@ -352,7 +355,8 @@ def _run_rank(  # noqa: C901
                 os.path.join(out, "model_0.pt")
             ):
                 alg.events.append(("published", 0))
-        results.put((rank, (outcome, runner.stop_reason.name, alg.events)))
+        state = runner.stop_reason.name, alg.events, runner.stop_requested
+        results.put((rank, (outcome, *state)))
     finally:
         dist.destroy_process_group()
 
@@ -417,6 +421,15 @@ class TwoRankAgreementTest(unittest.TestCase):
         for rank in (0, 1):
             self.assertEqual(out[rank][:2], (True, StopReason.PREEMPTED.name))
             self.assertIn(("vote_after_drains", 1), out[rank][2])
+
+    def test_a_stop_that_meets_a_failure_still_reaches_every_rank(self) -> None:
+        # Rank 0's final sync must fit the grace period even though the run failed.
+        out = self.run_ranks("eval_preempt_log_fails")
+        self.assertEqual(out[0][0], "OSError: rank log full")
+        self.assertIn("failed on rank(s) [0]", out[1][0])
+        for rank in (0, 1):
+            self.assertEqual(out[rank][1], StopReason.FAILED.name)
+            self.assertTrue(out[rank][3])
 
     def test_a_ranks_half_loaded_update_stops_every_ranks_checkpoint(self) -> None:
         out = self.run_ranks("stop_load_fails")
