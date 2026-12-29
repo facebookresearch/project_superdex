@@ -39,25 +39,64 @@ using BatchElementMatrix = NdArray<
     BatchReal<kBatchSize>,
     ElementT::kNumDofs * kNumFields * ElementT::kNumDofs * kNumFields>;
 
+namespace details {
+
+/// @brief Gather @p kNumValues consecutive values per lane, starting at values[offsetOf(b)] for
+/// lane b. Padding lanes repeat the last one.
+template <int kBatchSize, int kNumValues, class OffsetFn>
+MOCHI_FORCE_INLINE void
+GatherConsecutive(real const* values, OffsetFn const& offsetOf, BatchReal<kBatchSize>* out) {
+  static_assert(kNumValues >= 2, "The values are loaded in pairs.");
+  using V = BatchReal<kBatchSize>;
+  using I = Simd<std::conditional_t<sizeof(real) == sizeof(int), int, int64_t>, V::kSize>;
+
+  // The lanes and pairs are expanded at compile time: some compilers (e.g. MSVC) don't unroll loops
+  // over them.
+  // TODO: Consider one vector load per lane, transposed in registers. Needs a LoadTransposed
+  // variant that takes one offset per lane. See D122821232.
+  [&]<size_t... kLanes, size_t... kPairs>(
+      std::index_sequence<kLanes...>, std::index_sequence<kPairs...>) MOCHI_FORCE_INLINE_LAMBDA {
+    I const offsets{offsetOf(Min(static_cast<int>(kLanes), kBatchSize - 1))...};
+    (LoadIndexedPairs(values + 2 * kPairs, offsets, out[2 * kPairs], out[2 * kPairs + 1]), ...);
+
+    if constexpr (kNumValues % 2 != 0) {
+      V loadedAbove MOCHI_NO_INIT;
+      LoadIndexedPairs(values + kNumValues - 2, offsets, loadedAbove, out[kNumValues - 1]);
+    }
+  }(std::make_index_sequence<V::kSize>{}, std::make_index_sequence<kNumValues / 2>{});
+}
+
+} // namespace details
+
 /// @brief Gather one 3-vector per lane. Padding lanes repeat the last one.
 template <int kBatchSize>
 [[nodiscard]] MOCHI_FORCE_INLINE BatchReal3<kBatchSize> GatherReal3(
     Span<Real3 const> values,
     NdArray<int, kBatchSize> const& indices) {
-  using V = BatchReal<kBatchSize>;
-  using I = Simd<std::conditional_t<sizeof(real) == sizeof(int), int, int64_t>, V::kSize>;
   MOCHI_ASSERT_VERBOSE(Min(indices) >= 0 && Max(indices) < isize(values), "Index out of range.");
-  auto const gather =
-      [&]<size_t... kLanes>(std::index_sequence<kLanes...>) MOCHI_FORCE_INLINE_LAMBDA {
-        // Load the components (x, y) and (y, z) of each lane together.
-        real const* const components = Flatten(values).data();
-        I const offsets{(3 * indices[Min(static_cast<int>(kLanes), kBatchSize - 1)])...};
-        BatchReal3<kBatchSize> out MOCHI_NO_INIT;
-        LoadIndexedPairs(components, offsets, out[0], out[1]);
-        LoadIndexedPairs(components + 1, offsets, out[1], out[2]);
-        return out;
-      };
-  return gather(std::make_index_sequence<V::kSize>{});
+  BatchReal3<kBatchSize> out MOCHI_NO_INIT;
+  details::GatherConsecutive<kBatchSize, 3>(
+      Flatten(values).data(),
+      [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return 3 * indices[b]; },
+      out.data());
+  return out;
+}
+
+/// @brief Gather the basis gradients of one element per lane at quadrature point @p q, node by
+/// node. Padding lanes repeat the last one.
+template <int kBatchSize, class ElementT>
+MOCHI_FORCE_INLINE void GatherBasisGradients(
+    Span<ElementT const> elements,
+    NdArray<int, kBatchSize> const& elementIndices,
+    int q,
+    BatchElementVector<kBatchSize, ElementT>& outBasisGradients) {
+  static_assert(
+      sizeof(ElementT) % sizeof(real) == 0, "Elements must be a whole number of values apart.");
+  constexpr int kStride = sizeof(ElementT) / sizeof(real);
+  details::GatherConsecutive<kBatchSize, ElementT::kNumDofs * ElementT::kSpaceDim>(
+      &elements[0].dBasisEvaluated[q][0][0],
+      [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return kStride * elementIndices[b]; },
+      outBasisGradients.data());
 }
 
 // Compute per-element extra weights.
@@ -116,9 +155,9 @@ MOCHI_FORCE_INLINE void GatherBatchElementVector(
     NdArray<int, kBatchSize> const& globalElemIndices,
     Span<real const> globalVec,
     NdArray<BatchReal<kBatchSize>, kOutDofs>& outBatchElemVec) {
-  using V = BatchReal<kBatchSize>;
   static_assert(ElementT::kSpaceDim == 3, "GatherBatchElementVector requires kSpaceDim == 3");
-  static_assert(kNumFields <= 4, "GatherBatchElementVector requires kNumFields <= 4");
+  static_assert(
+      kNumFields >= 2 && kNumFields <= 4, "GatherBatchElementVector requires 2 to 4 fields");
   constexpr int kNumNodes = ElementT::kNumDofs;
   constexpr int kNumEleDofs = kNumNodes * kNumFields;
   static_assert(kStride >= kNumEleDofs, "Stride must be >= element DoF count.");
@@ -133,26 +172,21 @@ MOCHI_FORCE_INLINE void GatherBatchElementVector(
       MOCHI_ASSERT_VERBOSE(
           elemDofs[d] == elemDofs[d - d % kNumFields] + d % kNumFields,
           "Per-node DoFs must be contiguous in the global vector.");
+      MOCHI_ASSERT_VERBOSE(
+          elemDofs[d] >= 0 && elemDofs[d] < isize(globalVec), "DoF index out of range.");
     }
   }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
   // Per-node DoFs are contiguous in the global vector, so each node needs one index load per lane.
-  // The lanes are expanded at compile time: some compilers (e.g. MSVC) otherwise do not unroll a
-  // loop over them and keep the node pointers in memory.
-  // TODO: Consider loading each lane's node values with one vector load and transpose them in
-  // registers. Needs a LoadTransposed variant that takes one pointer per lane. See D122821232.
-  auto const gatherNode =
-      [&]<size_t... kLanes>(int nodeDof, std::index_sequence<kLanes...>) MOCHI_FORCE_INLINE_LAMBDA {
-        int const elemDof[] = {
-            globalElemIndices[Min(static_cast<int>(kLanes), kBatchSize - 1)] * kStride...};
-        real const* const nodeValues[] = {&globalVec[indicesFlat[elemDof[kLanes] + nodeDof]]...};
-        for (int f = 0; f < kNumFields; ++f) {
-          outBatchElemVec[nodeDof + f] = V{nodeValues[kLanes][f]...};
-        }
-      };
   for (int nI = 0; nI < kNumNodes; ++nI) {
-    gatherNode(nI * kNumFields, std::make_index_sequence<V::kSize>{});
+    int const nodeDof = nI * kNumFields;
+    details::GatherConsecutive<kBatchSize, kNumFields>(
+        globalVec.data(),
+        [&](int b) MOCHI_FORCE_INLINE_LAMBDA {
+          return indicesFlat[globalElemIndices[b] * kStride + nodeDof];
+        },
+        &outBatchElemVec[nodeDof]);
   }
 }
 

@@ -93,24 +93,11 @@ bool StressWork(
 
   auto const extraWeight = ComputeExtraWeights(elementIndices, perElementExtraWeight);
 
-  // Staging buffer for packing element geometry data.
-  alignas(alignof(V)) real staging[V::kSize]{};
-
   for (int q = 0; q < kNumQuads; ++q) {
     // Pack basis derivatives and quad weights.
-    NdArray<V, kNumNodes * kSpaceDim> dbasis MOCHI_NO_INIT;
-    V quadWeight MOCHI_NO_INIT;
-
-    for (int d = 0; d < kNumNodes * kSpaceDim; ++d) {
-      for (int b = 0; b < kBatchSize; ++b) {
-        staging[b] = elements[elementIndices[b]].dBasisEvaluated[q][d / kSpaceDim][d % kSpaceDim];
-      }
-      dbasis[d] = Load<V>(staging);
-    }
-    for (int b = 0; b < kBatchSize; ++b) {
-      staging[b] = elements[elementIndices[b]].quadWeights[q] * extraWeight[b];
-    }
-    quadWeight = Load<V>(staging);
+    BatchElementVector<kBatchSize, ElementT> dbasis MOCHI_NO_INIT;
+    GatherBasisGradients<kBatchSize>(elements, elementIndices, q, dbasis);
+    V const quadWeight = PackQuadWeight(elementIndices, elements, extraWeight, q);
 
     // Deformation gradient.
     // F[r][c] = δ_rc + Σ_f disp[f*3+r] * dbasis[f*3+c]
