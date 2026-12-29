@@ -45,20 +45,24 @@ from .test_trainer import asset, flags, LAB, StubAlgorithm
 
 
 class ClosingAlgorithm(StubAlgorithm):
-    def __init__(self, spec: EnvSpec) -> None:
+    def __init__(self, spec: EnvSpec, *, close_error: Exception | None = None) -> None:
         super().__init__(spec)
         self.reasons: list[StopReason] = []
+        self._close_error = close_error
 
     def close_training(self, *, reason: StopReason, deadline: float) -> None:
         self.reasons.append(reason)
+        if self._close_error is not None:
+            raise self._close_error
 
 
 class ClosingTraining(trainer.Training):
-    def __init__(self) -> None:
+    def __init__(self, *, close_error: Exception | None = None) -> None:
         self.created: list[ClosingAlgorithm] = []
+        self._close_error = close_error
 
     def make_algorithm(self, *args: Any, **kwargs: Any) -> ClosingAlgorithm:
-        self.created.append(ClosingAlgorithm(args[2]))
+        self.created.append(ClosingAlgorithm(args[2], close_error=self._close_error))
         return self.created[-1]
 
 
@@ -103,6 +107,45 @@ class TrainerLifecycleTest(unittest.TestCase):
                 [StopReason.NONE],
             ],
         )
+
+    def test_runner_init_gather_failure_closes_algorithm_and_keeps_error(self) -> None:
+        args = flags(self.log_dir, 1)
+        primary = RuntimeError("initial gather failed")
+        with (
+            mock.patch.object(run_module, "gather", side_effect=primary),
+            self.assertRaises(RuntimeError) as caught,
+        ):
+            trainer.main(args, self.training)
+        self.assertIs(caught.exception, primary)
+        self.assertEqual(len(self.training.created), 1)
+        self.assertEqual(self.training.created[0].reasons, [StopReason.FAILED])
+
+        timed_out_close = ClosingTraining(close_error=TimeoutError("close timed out"))
+        with (
+            mock.patch.object(run_module, "gather", side_effect=primary),
+            mock.patch.object(dist, "is_initialized", return_value=True),
+            mock.patch.object(dist, "destroy_process_group") as destroy_pg,
+            self.assertLogs(trainer.logger, "ERROR") as logs,
+            self.assertRaises(RuntimeError) as caught2,
+        ):
+            trainer.main(flags(str(self.root / "run2"), 1), timed_out_close)
+        self.assertIs(caught2.exception, primary)
+        self.assertEqual(timed_out_close.created[0].reasons, [StopReason.FAILED])
+        self.assertTrue(
+            any("closing the algorithm failed too" in m for m in logs.output)
+        )
+        destroy_pg.assert_not_called()
+
+    def test_runner_close_timeout_skips_destroy_process_group(self) -> None:
+        timed_out_close = ClosingTraining(close_error=TimeoutError("close timed out"))
+        with (
+            mock.patch.object(dist, "is_initialized", return_value=True),
+            mock.patch.object(dist, "destroy_process_group") as destroy_pg,
+            self.assertRaisesRegex(TimeoutError, "close timed out"),
+        ):
+            trainer.main(flags(self.log_dir, 1), timed_out_close)
+        self.assertEqual(timed_out_close.created[0].reasons, [StopReason.NONE])
+        destroy_pg.assert_not_called()
 
     def test_preemption_bounds_the_final_mirror_and_exits_for_requeue(self) -> None:
         release, finished = threading.Event(), threading.Event()

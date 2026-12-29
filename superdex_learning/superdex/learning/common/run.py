@@ -514,6 +514,27 @@ class CloseableAlgorithm(Protocol):
     def close_training(self, *, reason: StopReason, deadline: float) -> None: ...
 
 
+def close_algorithm(
+    algorithm: Algorithm,
+    reason: StopReason = StopReason.NONE,
+    timeout_s: float = 30.0,
+) -> None:
+    """Closes a `CloseableAlgorithm` within `timeout_s`; raises TimeoutError if it hangs."""
+    if not isinstance(algorithm, CloseableAlgorithm):
+        return
+    deadline = time.monotonic() + timeout_s
+    device = torch.cuda.current_device() if torch.cuda.is_initialized() else None
+
+    def close() -> None:
+        if device is not None:
+            torch.cuda.set_device(device)
+        algorithm.close_training(reason=reason, deadline=deadline)
+
+    done, _ = call_bounded(close, timeout_s, name="close_training")
+    if not done:
+        raise TimeoutError(f"close_training did not finish in {timeout_s:.1f}s")
+
+
 @runtime_checkable
 class PendingUpdates(Protocol):
     """Apply pending updates before evaluation, checkpoint or policy export."""
@@ -728,6 +749,7 @@ class Runner:
     """Why the most recent `run()` ended."""
     close_timeout_s: float = 30.0
     _closed: bool = False
+    close_timed_out: bool = False
 
     def __init__(
         self,
@@ -814,6 +836,7 @@ class Runner:
         """`preempted`, but still set once the run fails: its scheduler's grace runs out anyway."""
         self.close_timeout_s = close_timeout_s
         self._closed = False
+        self.close_timed_out = False
         self.timings = shared()
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
         self._logged: list[Future[None]] = []
@@ -1482,23 +1505,12 @@ class Runner:
         if self._closed:
             return
         self._closed = True
-        alg = self.algorithm
-        if not isinstance(alg, CloseableAlgorithm):
-            return
         why = self.stop_reason if reason is None else reason
-        deadline = time.monotonic() + self.close_timeout_s
-        device = torch.cuda.current_device() if torch.cuda.is_initialized() else None
-
-        def close() -> None:
-            if device is not None:
-                torch.cuda.set_device(device)
-            alg.close_training(reason=why, deadline=deadline)
-
-        done, _ = call_bounded(close, self.close_timeout_s, name="close_training")
-        if not done:
-            raise TimeoutError(
-                f"close_training did not finish in {self.close_timeout_s:.1f}s"
-            )
+        try:
+            close_algorithm(self.algorithm, reason=why, timeout_s=self.close_timeout_s)
+        except TimeoutError:
+            self.close_timed_out = True
+            raise
 
     def _checkpoint(
         self,

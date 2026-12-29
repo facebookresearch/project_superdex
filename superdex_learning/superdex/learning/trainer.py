@@ -137,6 +137,7 @@ from superdex.learning.common.log import Sink
 from superdex.learning.common.run import (
     Algorithm,
     CheckpointIoHook,
+    close_algorithm,
     EnvSpec,
     EVENT_TIMEOUT_S,
     rank_log,
@@ -1029,6 +1030,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             timedelta(seconds=args.dist_timeout_s) if args.dist_timeout_s else None
         )
         group = training.init_process_group(args, device, rank, world_size, timeout)
+    close_timed_out = False
     try:
         # After every check of the arguments; every rank writes its policy there.
         os.makedirs(args.log_dir, exist_ok=True)
@@ -1107,23 +1109,35 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 setup,
                 collectors,
             )
-            runner = Runner(
-                lab_name(lab),
-                run_cfg,
-                collector,
-                algorithm,
-                args.num_envs,
-                steps,
-                args.log_dir,
-                rank,
-                world_size,
-                budget,
-                setup.recipe,
-                args.overlap_update,
-                args.collector_event_timeout_s,
-                args.hang_dump_s,
-                eval_envs=setup.eval_envs,
-            )
+            try:
+                runner = Runner(
+                    lab_name(lab),
+                    run_cfg,
+                    collector,
+                    algorithm,
+                    args.num_envs,
+                    steps,
+                    args.log_dir,
+                    rank,
+                    world_size,
+                    budget,
+                    setup.recipe,
+                    args.overlap_update,
+                    args.collector_event_timeout_s,
+                    args.hang_dump_s,
+                    eval_envs=setup.eval_envs,
+                )
+            except BaseException:
+                try:
+                    close_algorithm(
+                        algorithm,
+                        reason=StopReason.FAILED,
+                        timeout_s=Runner.close_timeout_s,
+                    )
+                except Exception as close_err:
+                    close_timed_out = isinstance(close_err, TimeoutError)
+                    logger.exception("closing the algorithm failed too")
+                raise
             # The algorithm closes on every exit, a run's own at its end (Runner.run).
             failing = False
             rank_zero_first: _RankZeroFirst | None = None
@@ -1267,9 +1281,12 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                     rank_zero_first.release()
                 raise
             finally:
-                runner.close(StopReason.FAILED if failing else None)
+                try:
+                    runner.close(StopReason.FAILED if failing else None)
+                finally:
+                    close_timed_out = close_timed_out or runner.close_timed_out
     finally:
-        if dist.is_initialized():
+        if dist.is_initialized() and not close_timed_out:
             dist.destroy_process_group()
 
 
