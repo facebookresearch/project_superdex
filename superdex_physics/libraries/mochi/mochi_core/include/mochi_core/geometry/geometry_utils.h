@@ -122,25 +122,19 @@ TransformShape(TransformRT const& transform, Plane const& p) {
 // Takes a TRANSPOSED matrix
 [[nodiscard]] MOCHI_FORCE_INLINE Aabb
 TransformShape_Transposed(VMatrix4x4r const& transformT, Aabb const& aabb) {
-  Vec4r diag = aabb.VGetMax() - aabb.VGetMin();
-  Vec4r x = transformT[0] * Shuffle<0, 0, 0, 0>(diag);
-  Vec4r y = transformT[1] * Shuffle<1, 1, 1, 1>(diag);
-  Vec4r z = transformT[2] * Shuffle<2, 2, 2, 2>(diag);
-  Vec4r p = DotVecMat4x4(aabb.VGetMin(), transformT);
-  Vec4r verts[8];
-  verts[0] = p;
-  verts[1] = p + x;
-  verts[2] = p + y;
-  verts[3] = p + z;
-  verts[4] = verts[1] + y; // p + x + y
-  verts[5] = verts[2] + z; // p + y + z
-  verts[6] = verts[3] + x; // p + z + x
-  verts[7] = verts[4] + z; // p + x + y + z
-  // clang-format off
-  Vec4r min = Min(verts[0], Min(verts[1], Min(verts[2], Min(verts[3], Min(verts[4], Min(verts[5], Min(verts[6], verts[7])))))));
-  Vec4r max = Max(verts[0], Max(verts[1], Max(verts[2], Max(verts[3], Max(verts[4], Max(verts[5], Max(verts[6], verts[7])))))));
-  // clang-format on
-  return {min, max};
+  Vec4r const min = aabb.VGetMin();
+  Vec4r const max = aabb.VGetMax();
+
+  // For each output coordinate, add up the smaller (or larger) contribution of each input axis.
+  Vec4r const x0 = Broadcast<0>(min) * transformT[0];
+  Vec4r const x1 = Broadcast<0>(max) * transformT[0];
+  Vec4r const y0 = Broadcast<1>(min) * transformT[1];
+  Vec4r const y1 = Broadcast<1>(max) * transformT[1];
+  Vec4r const z0 = Broadcast<2>(min) * transformT[2];
+  Vec4r const z1 = Broadcast<2>(max) * transformT[2];
+  return {
+      Min(x0, x1) + Min(y0, y1) + Min(z0, z1) + transformT[3],
+      Max(x0, x1) + Max(y0, y1) + Max(z0, z1) + transformT[3]};
 }
 
 // NOTE: The volume of an Aabb may increase when rotated.
@@ -862,16 +856,12 @@ template <int kBatchSize>
 }
 
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(Plane const& p, Obb const& oobb) {
-  auto corners = oobb.VGetCorners();
-  auto normalAndD = p.VGetPacked();
-  auto distance = Broadcast<3>(normalAndD);
-  for (int i = 0; i < 8; ++i) {
-    Vec4r cornerDist = VDot<3>(corners[i], normalAndD);
-    if (AllTrue<3>(cornerDist <= distance)) {
-      return true;
-    }
-  }
-  return false;
+  Vec4r const normalAndDist = p.VGetPacked(); // (normalX, normalY, normalZ, dist)
+  Vec4r const normalInObb = DotVecMat3x3(normalAndDist, oobb.VGetRotation());
+  // Heights along the normal of the plane
+  real const centerHeight = Dot<3>(normalAndDist, oobb.VGetCenter());
+  real const lowestCornerHeight = centerHeight - Dot<3>(Abs(normalInObb), oobb.VGetHalfExtents());
+  return lowestCornerHeight <= Get<3>(normalAndDist);
 }
 
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(Obb const& oobb, Plane const& p) {

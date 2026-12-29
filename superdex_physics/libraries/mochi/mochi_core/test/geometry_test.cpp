@@ -482,6 +482,12 @@ TEST(Aabb, TransformShape) {
   bounds2 = TransformShape(TransformRT(rotZ, Real3{}), bounds);
   EXPECT_NEAR_EQ(Aabb(Real3(-0.2_r, -1_r, -3_r), Real3(2_r, 0.1_r, 0.3_r)), bounds2);
 
+  // 45 degree rotation, where the x and y of the output depend on both input axes
+  real const c = 1_r / Sqrt(2_r);
+  bounds2 = TransformShape(TransformRT(Quaternion::RotationZ(0.25_r * kPI), Real3{}), bounds);
+  EXPECT_NEAR_EQ(
+      Aabb(Real3(-1.2_r * c, -3_r * c, -3_r), Real3(2.1_r * c, 0.3_r * c, 0.3_r)), bounds2);
+
   // Rotation + translation
   auto rotXTrans = TransformRT(rotX, Real3{100_r, 200_r, 300_r});
   bounds2 = TransformShape(rotXTrans, bounds);
@@ -1297,6 +1303,23 @@ TEST(Plane, HasOverlap_Aabb) {
   EXPECT_TRUE(HasOverlap(Plane(Real3(0_r, 1_r, 0_r), 0.00001_r), aabb)); // AABB below plane
   EXPECT_TRUE(HasOverlap(Plane(Real3(1_r, 0_r, 0_r), 1_r), aabb)); // plane at edge of flat AABB
                                                                // clang-format on
+}
+
+TEST(Plane, HasOverlap_Obb) {
+  Quaternion const rot = Quaternion::RotationX(0.5_r * kPI) * Quaternion::RotationZ(0.25_r * kPI);
+  Obb const oobb(TransformRT{rot, Real3{10_r, 20_r, 30_r}}, Real3{1_r, 2_r, 3_r});
+
+  // Along each axis, the lowest and highest corners of the box are at min and max.
+  real const diagonal = 3_r / Sqrt(2_r);
+  Real3 const min{10_r - diagonal, 17_r, 30_r - diagonal};
+  Real3 const max{10_r + diagonal, 23_r, 30_r + diagonal};
+  for (int i = 0; i < 3; ++i) {
+    Real3 const axis = BasisVector<real, 3>(i);
+    EXPECT_TRUE(HasOverlap(Plane(axis, min[i] + 0.01_r), oobb));
+    EXPECT_FALSE(HasOverlap(Plane(axis, min[i] - 0.01_r), oobb));
+    EXPECT_TRUE(HasOverlap(Plane(-axis, -max[i] + 0.01_r), oobb));
+    EXPECT_FALSE(HasOverlap(Plane(-axis, -max[i] - 0.01_r), oobb));
+  }
 }
 
 TEST(Plane, ExpandShape) {
