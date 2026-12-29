@@ -609,6 +609,19 @@ template <int kBatchSize, int kDim>
       centerNodes);
 }
 
+/// @brief Computes the bending and the twist of the reference state of a rod stencil: the
+/// components of its integrated curvature binormal in the material axes, and 2 tan(φ/2) for the
+/// twist angle φ. All are dimensionless, and zero without a full 3-node stencil.
+///
+/// @param[in] meshNodes, l2gFlat  As in @ref RodBendTwistStress.
+/// @param[in] referenceAxes  Reference per-edge material frame axes.
+/// @param[in] elementIndex  Index of the stencil.
+[[nodiscard]] Real3 ComputeRodReferenceBendTwist(
+    Span<Real3 const> meshNodes,
+    Span<Real3 const> referenceAxes,
+    int elementIndex,
+    Span<int const> l2gFlat);
+
 /// @brief Bend/twist strain densities of a batch of rod stencils (see @ref BatchPlasticity).
 template <int kBatchSize>
 struct RodBendTwistStrains {
@@ -627,13 +640,13 @@ struct RodBendTwistStrains {
 /// @brief Computes the bend/twist strain densities of a batch of rod stencils, from the current
 /// positions and frame axes, as @ref RodBendTwistStress evaluates them.
 ///
-/// @param[in] meshNodes, frameAxes, referenceAxes, disp, elementIndices, l2gFlat As in
+/// @param[in] meshNodes, frameAxes, referenceBendTwist, disp, elementIndices, l2gFlat As in
 ///   @ref RodBendTwistStress.
 template <int kBatchSize>
 [[nodiscard]] RodBendTwistStrains<kBatchSize> ComputeRodBendTwistStrains(
     Span<Real3 const> meshNodes,
     Span<Real3 const> frameAxes,
-    Span<Real3 const> referenceAxes,
+    Span<Real3 const> referenceBendTwist,
     BatchRodVector<kBatchSize> const& disp,
     NdArray<int, kBatchSize> const& elementIndices,
     Span<int const> l2gFlat);
@@ -643,14 +656,14 @@ template <int kBatchSize>
 /// non-null plasticity to the one that a step ending there reaches (see
 /// @ref ReturnPlasticState). Lanes without a full 3-node stencil keep their state.
 ///
-/// @param[in] meshNodes, frameAxes, referenceAxes, disp, elementIndices, l2gFlat,
+/// @param[in] meshNodes, frameAxes, referenceBendTwist, disp, elementIndices, l2gFlat,
 ///   flexuralStiffness, torsionalStiffness As in @ref RodBendTwistStress.
 /// @param[in,out] bendingPlasticity, torsionPlasticity Plasticity to advance, or null.
 template <int kBatchSize>
 void ReturnRodPlasticity(
     Span<Real3 const> meshNodes,
     Span<Real3 const> frameAxes,
-    Span<Real3 const> referenceAxes,
+    Span<Real3 const> referenceBendTwist,
     BatchRodVector<kBatchSize> const& disp,
     NdArray<int, kBatchSize> const& elementIndices,
     Span<int const> l2gFlat,
@@ -673,7 +686,7 @@ void ReturnRodPlasticity(
 /// @tparam kBatchSize Batch size.
 /// @param[in] meshNodes  Reference node positions [m].
 /// @param[in] frameAxes  Current per-edge material frame axes (axis of edge e stored at node e).
-/// @param[in] referenceAxes  Reference per-edge material frame axes.
+/// @param[in] referenceBendTwist  Result of @ref ComputeRodReferenceBendTwist for each stencil.
 /// @param[in] disp  Batched stencil displacement vector.
 /// @param[in] elementIndices  Stencil indices for each batch lane.
 /// @param[in] l2gFlat  Flattened local-to-global map; node indices and the boundary mask are read
@@ -694,12 +707,15 @@ void ReturnRodPlasticity(
 /// @param[in] bendingPlasticity, torsionPlasticity  If non-null, the mode is plastic, with the
 ///   incremental potential of a step from its committed plastic state (see
 ///   @ref BatchPlasticity).
+/// @param[out] outBendTwist  Current bending and twist, valid only for full 3-node stencils.
+///   If requested, @p referenceBendTwist may be empty and the other outputs and both plasticity
+///   pointers must be null.
 /// @return true if outputs were written.
 template <int kBatchSize>
 bool RodBendTwistStress(
     Span<Real3 const> meshNodes,
     Span<Real3 const> frameAxes,
-    Span<Real3 const> referenceAxes,
+    Span<Real3 const> referenceBendTwist,
     BatchRodVector<kBatchSize> const& disp,
     NdArray<int, kBatchSize> const& elementIndices,
     Span<int const> l2gFlat,
@@ -712,6 +728,7 @@ bool RodBendTwistStress(
     NdArray<BatchReal<kBatchSize>, kNumRodStencilDofs> const* stageStartDisp = nullptr,
     Span<Real3 const> stageStartFrameAxes = {},
     BatchRodBendingPlasticity<kBatchSize> const* bendingPlasticity = nullptr,
-    BatchRodTorsionPlasticity<kBatchSize> const* torsionPlasticity = nullptr);
+    BatchRodTorsionPlasticity<kBatchSize> const* torsionPlasticity = nullptr,
+    BatchReal3<kBatchSize>* outBendTwist = nullptr);
 
 } // namespace mochi::fem

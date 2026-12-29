@@ -90,6 +90,7 @@ void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CNodalMasses>(reg);
   ecs::RegisterComponent<CElementRotationalInertias>(reg);
   ecs::RegisterComponent<CReferenceElementFrameAxes>(reg);
+  ecs::RegisterComponent<CRodReferenceBendTwist>(reg);
   ecs::RegisterComponent<CReferenceNodeCurvatureBinormal>(reg);
   ecs::RegisterComponent<CRodMaterialParams>(reg);
   ecs::RegisterComponent<CRodPlasticState>(reg);
@@ -1364,6 +1365,14 @@ void mochi::InitRodActor(
   l2g->InitializeStencilIndices(stencilGraph);
   l2g->InitializePaddedIndices(fem::kNumRodStencilNodes * kNumDofsPerNode);
 
+  auto& referenceBendTwist = reg.emplace<CRodReferenceBendTwist>(e).values;
+  referenceBendTwist.reserve(numNodes);
+  for (int i = 0; i < numNodes; ++i) {
+    referenceBendTwist.push_back(
+        fem::ComputeRodReferenceBendTwist(
+            mesh.nodes, MakeConstSpan(elementFrameAxes), i, l2g->GetPaddedGlobalIndices()));
+  }
+
   // Nodal based structure for FEM assembly. Uses padded stencil connectivity so every element
   // exposes fem::kNumRodStencilNodes nodes to the FEM assembler, while sparse indices are computed
   // from the original (unpadded) N-to-N graph to preserve the correct DResidual sparsity pattern.
@@ -1601,7 +1610,7 @@ void AdvanceRodPlasticity(
     ecs::Included<TagRodActor>,
     CLocal2GlobalMap const& l2g,
     CPolylineMesh const& mesh,
-    CReferenceElementFrameAxes const& referenceAxes,
+    CRodReferenceBendTwist const& referenceBendTwist,
     CRodMaterialParams const& materialParams,
     CRodPose<TimeStep::Current> const& currPose,
     CRodPlasticState& inOutPlasticState) {
@@ -1638,7 +1647,7 @@ void AdvanceRodPlasticity(
     fem::ReturnRodPlasticity<kBatchSize>(
         mesh.nodes,
         MakeConstSpan(currPose.value.frameAxes),
-        referenceAxes.axes,
+        MakeConstSpan(referenceBendTwist.values),
         disp,
         elemIndices,
         indicesFlat,
@@ -1673,7 +1682,7 @@ void AdvanceRodPlasticity(
     Span<real const> nodalMasses,
     Span<real const> elementRotationalInertias,
     Span<Real3 const> frameAxes,
-    Span<Real3 const> referenceAxes,
+    Span<Real3 const> referenceBendTwist,
     RodMaterialParams const& materialParams,
     Real3 gravity,
     Span<real const> stageStartDispl,
@@ -1807,7 +1816,7 @@ void AdvanceRodPlasticity(
       out |= fem::RodBendTwistStress<kBatchSize>(
           meshNodes,
           frameAxes,
-          referenceAxes,
+          referenceBendTwist,
           displ,
           elemIndices,
           indicesFlat,
@@ -1837,7 +1846,7 @@ void AssembleBody(
     CLocal2GlobalMap const& l2g,
     CPolylineMesh const& polylineMesh,
     CRodPose<TimeStep::Current> const& currPose,
-    CReferenceElementFrameAxes const& referenceAxes,
+    CRodReferenceBendTwist const& referenceBendTwist,
     CNodalMasses const& nodalMasses,
     CElementRotationalInertias const& elementRotationalInertias,
     CRootTransform const& rootTransform,
@@ -1882,7 +1891,7 @@ void AssembleBody(
         MakeConstSpan(nodalMasses.values),
         MakeConstSpan(elementRotationalInertias.values),
         MakeConstSpan(currPose.value.frameAxes),
-        referenceAxes.axes,
+        MakeConstSpan(referenceBendTwist.values),
         materialParams,
         gravity,
         stageStartPose.value.displacements,

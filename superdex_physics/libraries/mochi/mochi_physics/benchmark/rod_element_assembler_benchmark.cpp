@@ -139,8 +139,8 @@ static void RodElementAssemblerBenchmark(
   predVelo.SetRandom(222, -0.01_r, 0.01_r);
 
   // Frame axes: for a straight rod along the x-axis, all element frame axes are (0, 1, 0)
-  DynamicArray<Real3> referenceAxes(numElements, Real3{0_r, 1_r, 0_r});
   DynamicArray<Real3> currentAxes(numElements, Real3{0_r, 1_r, 0_r});
+  DynamicArray<Real3> referenceBendTwist(numNodes, Real3{}); // The rod is straight.
 
   // Material parameters (arbitrary but reasonable values)
   constexpr real kAxialStiffness = 1e3_r;
@@ -176,7 +176,7 @@ static void RodElementAssemblerBenchmark(
         MakeConstSpan(nodalMasses),
         MakeConstSpan(elementRotationalInertias),
         MakeConstSpan(currentAxes),
-        MakeConstSpan(referenceAxes),
+        MakeConstSpan(referenceBendTwist),
         materialParams,
         kGravity,
         predDisp.GetConstSpan(),

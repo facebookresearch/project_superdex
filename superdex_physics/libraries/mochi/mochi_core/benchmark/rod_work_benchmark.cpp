@@ -48,7 +48,7 @@ struct RodWorkBenchmarkData {
   DynamicArray<Real3> meshNodes;
   DynamicArray<real> nodalMasses;
   DynamicArray<Real3> frameAxes;
-  DynamicArray<Real3> referenceAxes;
+  DynamicArray<Real3> referenceBendTwist;
   DynamicArray<int> l2gFlat;
   static constexpr real kAxialStiffness = 1e4_r;
   // The default RodMaterialParams::axialCollapseBarrierScale times kAxialStiffness.
@@ -71,7 +71,7 @@ struct RodWorkBenchmarkData {
     meshNodes.resize(numNodes);
     nodalMasses.resize(numNodes);
     frameAxes.resize(numNodes - 1);
-    referenceAxes.resize(numNodes - 1);
+    referenceBendTwist.resize(numStencils, Real3{}); // The rod is straight.
     l2gFlat.resize(numStencils * kDofs);
 
     for (int i = 0; i < numNodes; ++i) {
@@ -80,7 +80,6 @@ struct RodWorkBenchmarkData {
     }
     for (int i = 0; i < numNodes - 1; ++i) {
       frameAxes[i] = Real3{0_r, 1_r, 0_r};
-      referenceAxes[i] = Real3{0_r, 1_r, 0_r};
     }
 
     // Build padded L2G: interior stencils have 3 distinct nodes; boundary stencils are padded.
@@ -193,7 +192,7 @@ static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode, bool p
     RodBendTwistStress<kBatchSize>(
         MakeConstSpan(data.meshNodes),
         MakeConstSpan(data.frameAxes),
-        MakeConstSpan(data.referenceAxes),
+        MakeConstSpan(data.referenceBendTwist),
         batchedDisp,
         data.elementIndices,
         MakeConstSpan(data.l2gFlat),

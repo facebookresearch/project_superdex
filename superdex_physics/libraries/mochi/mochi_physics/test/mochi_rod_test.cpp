@@ -3075,6 +3075,29 @@ TEST_F(MochiClosedLoopRodActorTest, CreateAndStep) {
   }
 }
 
+// The actor stores the bending and twist of its rest shape. With wrong ones, this irregular rod
+// would move.
+TEST_F(MochiClosedLoopRodActorTest, StaysInRestShape) {
+  DynamicArray<Real3> const nodes = {
+      {0_r, 0_r, 0_r}, {1_r, 0_r, 0_r}, {2_r, 1_r, 0_r}, {2_r, 2_r, 1_r}, {0_r, 2_r, 1_r}};
+  for (bool const isClosedLoop : {false, true}) {
+    auto const shape = CreatePolylineShape(
+        _scene->GetContext(), nodes, /*elementFrameAxes*/ {}, isClosedLoop, test::ExpectOK{});
+    // Make the residual from a misindexed reference exceed the solver tolerance.
+    Actor* const rod = _scene->CreateRodActor(
+        {.shape = shape,
+         .material = {.torsionalStiffness = 1_r, .flexuralStiffness = {1_r, 1_r}},
+         .hasGravity = false},
+        test::ExpectOK{});
+    ASSERT_NE(rod, nullptr);
+    _scene->Step(0.1_r);
+    for (real const u : test::GetDofValues(*rod)) {
+      EXPECT_NEAR(0_r, u, 1e-6_r);
+    }
+    _scene->DestroyActor(rod);
+  }
+}
+
 TEST_F(MochiClosedLoopRodActorTest, MassDistribution) {
   // Create a closed-loop rod actor (circular ring) and verify total mass and nodal mass
   // distribution
@@ -4509,7 +4532,7 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
       auto const s = fem::ComputeRodBendTwistStrains<1>(
           mesh.nodes,
           MakeConstSpan(pose.frameAxes),
-          ecs::Get<CReferenceElementFrameAxes const>(reg, e).axes,
+          MakeConstSpan(ecs::Get<CRodReferenceBendTwist const>(reg, e).values),
           GatherStencilDisplacements(actor, i),
           elementIndices,
           l2g);
@@ -4550,7 +4573,7 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
         ecs::Included<TagRodActor>{},
         ecs::Get<CLocal2GlobalMap const>(reg, e),
         ecs::Get<CPolylineMesh const>(reg, e),
-        ecs::Get<CReferenceElementFrameAxes const>(reg, e),
+        ecs::Get<CRodReferenceBendTwist const>(reg, e),
         ecs::Get<CRodMaterialParams const>(reg, e),
         pose,
         out);
@@ -5083,7 +5106,7 @@ TEST_F(MochiRodPlasticityScene, AdvanceMatchesPerStencilReturn) {
       fem::ReturnRodPlasticity<1>(
           nodes,
           MakeConstSpan(pose0.frameAxes),
-          ecs::Get<CReferenceElementFrameAxes const>(reg, e).axes,
+          MakeConstSpan(ecs::Get<CRodReferenceBendTwist const>(reg, e).values),
           GatherStencilDisplacements(rod, i),
           elementIndices,
           l2g,

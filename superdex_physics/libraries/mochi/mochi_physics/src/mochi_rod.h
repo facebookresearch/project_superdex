@@ -141,6 +141,12 @@ struct CReferenceElementFrameAxes : public NoCopy {
   Span<Real3 const> axes;
 };
 
+// Reference bending and twist of the stencil that starts at each node of the rod actor (see
+// fem::ComputeRodReferenceBendTwist).
+struct CRodReferenceBendTwist : public NoCopy {
+  DynamicArray<Real3> values;
+};
+
 // Per-node reference curvature binormal [1/m]. Computed at initialization from the rest
 // configuration. For open polylines, endpoint entries are zero (no curvature defined at boundary
 // nodes). For closed-loop polylines, every entry is computed via wraparound neighbors.
@@ -271,7 +277,7 @@ namespace rod {
     Span<real const> nodalMasses,
     Span<real const> elementRotationalInertias,
     Span<Real3 const> frameAxes,
-    Span<Real3 const> referenceAxes,
+    Span<Real3 const> referenceBendTwist,
     RodMaterialParams const& materialParams,
     Real3 gravity,
     Span<real const> stageStartDispl,
@@ -289,7 +295,7 @@ void AssembleBody(
     CLocal2GlobalMap const& l2g,
     CPolylineMesh const& polylineMesh,
     CRodPose<TimeStep::Current> const& currPose,
-    CReferenceElementFrameAxes const& referenceAxes,
+    CRodReferenceBendTwist const& referenceBendTwist,
     CNodalMasses const& nodalMasses,
     CElementRotationalInertias const& elementRotationalInertias,
     CRootTransform const& rootTransform,
@@ -310,7 +316,7 @@ void AdvanceRodPlasticity(
     ecs::Included<TagRodActor>,
     CLocal2GlobalMap const& l2g,
     CPolylineMesh const& mesh,
-    CReferenceElementFrameAxes const& referenceAxes,
+    CRodReferenceBendTwist const& referenceBendTwist,
     CRodMaterialParams const& materialParams,
     CRodPose<TimeStep::Current> const& currPose,
     CRodPlasticState& inOutPlasticState);

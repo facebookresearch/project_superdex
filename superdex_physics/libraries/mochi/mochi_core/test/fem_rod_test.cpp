@@ -893,16 +893,31 @@ RunRodAxialStress(BatchLayout<kBS> const& layout, OutputConfig cfg, bool project
       });
 }
 
+// Reference bending and twist of the stencils of @p layout.
+template <int kBS>
+[[nodiscard]] static NdArray<Real3, kBS> GetReferenceBendTwist(BatchLayout<kBS> const& layout) {
+  NdArray<Real3, kBS> out;
+  for (int const element : layout.elementIndices) {
+    out[element] = ComputeRodReferenceBendTwist(
+        MakeConstSpan(layout.meshNodes),
+        MakeConstSpan(layout.referenceAxes),
+        element,
+        MakeConstSpan(layout.l2gFlat));
+  }
+  return out;
+}
+
 template <int kBS>
 [[nodiscard]] static NdArray<RodResult, kBS> RunRodBendTwistStress(
     BatchLayout<kBS> const& layout,
     OutputConfig cfg) {
+  auto const referenceBendTwist = GetReferenceBendTwist<kBS>(layout);
   return RunBatched<kBS>(
       cfg, [&](BatchDouble<kBS>* e, BatchRodVector<kBS>* r, BatchRodMatrix<kBS>* d) {
         bool const wrote = RodBendTwistStress<kBS>(
             MakeConstSpan(layout.meshNodes),
             MakeConstSpan(layout.frameAxes),
-            MakeConstSpan(layout.referenceAxes),
+            MakeConstSpan(referenceBendTwist),
             layout.disp,
             layout.elementIndices,
             MakeConstSpan(layout.l2gFlat),
@@ -1680,6 +1695,29 @@ TEST(Rod, RestState) {
   });
 }
 
+// Damping must not change the forces when the rod hasn't moved since the start of the stage.
+// The deformed edges (2, 0, 0) and (0, 4, 0) give exact lengths, curvatures and twist.
+// A large damping factor magnifies any rounding difference between the two strains.
+TEST(Rod, NoDampingWithoutMotion) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils{};
+    for (int b = 0; b < kBS; ++b) {
+      real const y = StaticCast<real>(b + 1);
+      stencils[b].X = {Real3{-1_r, 0_r, 0_r}, Real3{}, Real3{2_r, y, 0_r}};
+      stencils[b].disp = {-1_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, -2_r, 4_r - y, 0_r, 0_r};
+      stencils[b].a = stencils[b].A = {Real3{0_r, 0_r, 1_r}, Real3{0_r, 0_r, 1_r}};
+    }
+    auto layout = BuildIndependent<kBS>(stencils);
+    OutputConfig const residual{.energy = false, .residual = true, .dresidual = false};
+    auto const undamped = RunRodBendTwistStress(layout, residual);
+    AttachStageStart<kBS>(layout, stencils, 1_r / std::numeric_limits<real>::epsilon());
+    auto const damped = RunRodBendTwistStress(layout, residual);
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_EQ(undamped[b].residual, damped[b].residual);
+    }
+  });
+}
+
 // Tangent symmetry plus v^T K v >= 0 for the unit vectors and a handful of random ones.
 static void ExpectSymmetricPsd(RodResult const& actual, unsigned int seed) {
   int constexpr kN = kNumRodStencilDofs;
@@ -2374,10 +2412,11 @@ static void MaybeAttachStageStart(
 
 template <int kBS>
 static RodBendTwistStrains<kBS> ComputeLayoutStrains(BatchLayout<kBS> const& layout) {
+  auto const referenceBendTwist = GetReferenceBendTwist<kBS>(layout);
   return ComputeRodBendTwistStrains<kBS>(
       MakeConstSpan(layout.meshNodes),
       MakeConstSpan(layout.frameAxes),
-      MakeConstSpan(layout.referenceAxes),
+      MakeConstSpan(referenceBendTwist),
       layout.disp,
       layout.elementIndices,
       MakeConstSpan(layout.l2gFlat));
@@ -2388,10 +2427,11 @@ static void ReturnLayoutPlasticity(
     BatchLayout<kBS> const& layout,
     BatchRodBendingPlasticity<kBS>* bending,
     BatchRodTorsionPlasticity<kBS>* torsion) {
+  auto const referenceBendTwist = GetReferenceBendTwist<kBS>(layout);
   ReturnRodPlasticity<kBS>(
       MakeConstSpan(layout.meshNodes),
       MakeConstSpan(layout.frameAxes),
-      MakeConstSpan(layout.referenceAxes),
+      MakeConstSpan(referenceBendTwist),
       layout.disp,
       layout.elementIndices,
       MakeConstSpan(layout.l2gFlat),
