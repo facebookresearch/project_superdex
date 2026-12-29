@@ -477,6 +477,18 @@ class KeepsReplay(Protocol):
 
 
 @runtime_checkable
+class SupportsActorOnlyInit(Protocol):
+    def load_actor_weights(self, state: dict[str, Any]) -> None: ...
+
+
+@runtime_checkable
+class ChecksObsNormalization(Protocol):
+    def check_obs_normalization(
+        self, state: Mapping[str, Any], source: str, *, actor_only: bool = False
+    ) -> None: ...
+
+
+@runtime_checkable
 class CollectiveCheckpointing(Protocol):
     """An algorithm whose ``state_dict()`` runs collectives across all ranks."""
 
@@ -1580,14 +1592,26 @@ class Runner:
         torch.save(state, f"{path}.tmp")
         os.replace(f"{path}.tmp", path)
 
-    def _validate_policy_contract(self, infos: Mapping[str, Any]) -> None:
+    def _validate_policy_contract(
+        self, saved: Mapping[str, Any], infos: Mapping[str, Any]
+    ) -> None:
         if "policy_contract" not in infos:
             return
         if (raw := infos["policy_contract"]) is None:
             raise ValueError("checkpoint policy_contract is explicitly null")
         saved_contract = PolicyContract.from_dict(raw)
-        if isinstance(self.algorithm, ProvidesPolicyContract):
-            saved_contract.validate_compatible(self.algorithm.policy_contract())
+        if not isinstance(self.algorithm, ProvidesPolicyContract):
+            return
+        current = self.algorithm.policy_contract()
+        try:
+            saved_contract.validate_compatible(current)
+        except ValueError:
+            if (
+                isinstance(self.algorithm, ChecksObsNormalization)
+                and saved_contract.obs_normalization != current.obs_normalization
+            ):
+                self.algorithm.check_obs_normalization(saved, "the resumed checkpoint")
+            raise
 
     def load_saved(
         self,
@@ -1599,7 +1623,7 @@ class Runner:
         """Restore the checkpoint and return its iteration. Evaluation restores the algorithm
         and environment state, but does not restore training streams, replay or recipe state."""
         infos = saved.get("infos") or {}
-        self._validate_policy_contract(infos)
+        self._validate_policy_contract(saved, infos)
         if not eval_only and (
             int(infos.get("logical_training_streams", 0))
             != self.cfg.logical_training_streams

@@ -18,9 +18,12 @@ import copy
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+import numpy as np
 import superdex.lab as sdl
 import torch
 from superdex.learning.common.policy_contract import (
@@ -28,7 +31,16 @@ from superdex.learning.common.policy_contract import (
     PolicyContract,
 )
 from superdex.learning.common.records import Window
-from superdex.learning.common.run import EnvSpec, Policy, RunConfig, Runner
+from superdex.learning.common.run import (
+    ChecksObsNormalization,
+    EnvSpec,
+    ImageSpec,
+    Policy,
+    RunConfig,
+    Runner,
+)
+from superdex.learning.ppo.ppo import default_config, Ppo
+from torch import nn
 
 from .test_trainer import asset
 
@@ -121,3 +133,123 @@ class RunnerCheckpointTransactionTest(unittest.TestCase):
             alg = _ReplayAlg(spec)
             self.assertEqual(runner(alg).load_saved(saved, tmp), 3)
             self.assertEqual(alg.replay_rows, src_alg.replay_rows)
+
+    def test_ppo_actor_only_loads_actor_and_shared_encoder_leaving_critic_fresh(
+        self,
+    ) -> None:
+        spec = EnvSpec([("obs", 4)], [("act", 2)], [])
+        cfg = default_config()
+        cfg["actor"]["hidden_dims"] = cfg["critic"]["hidden_dims"] = [8]
+        cfg["actor"]["obs_normalization"] = True
+        cfg["critic"]["obs_normalization"] = False
+
+        torch.manual_seed(10)
+        teacher = Ppo(spec, cfg, np.ones(2), num_envs=2)
+        teacher.alg._raw_actor.shared_enc = teacher.alg._raw_critic.shared_enc = (
+            nn.Linear(4, 4)
+        )
+        teacher_state = teacher.state_dict()
+
+        # Give the student its own critic norm and fresh weights.
+        student_cfg = copy.deepcopy(cfg)
+        student_cfg["critic"]["obs_normalization"] = True
+        torch.manual_seed(99)
+        student = Ppo(spec, student_cfg, np.ones(2), num_envs=2)
+        critic = student.alg._raw_critic
+        critic_head_before = copy.deepcopy(critic.state_dict())
+        student.alg._raw_actor.shared_enc = critic.shared_enc = nn.Linear(4, 4)
+
+        student.load_actor_weights(
+            {"actor_state_dict": teacher_state["actor_state_dict"]}
+        )
+
+        torch.testing.assert_close(
+            student.alg._raw_actor.state_dict(), teacher_state["actor_state_dict"]
+        )
+        self.assertIs(student.alg._raw_actor.shared_enc, critic.shared_enc)
+        after = critic.state_dict()
+        torch.testing.assert_close(
+            {key: after[key] for key in critic_head_before},
+            critic_head_before,
+            rtol=0,
+            atol=0,
+        )
+
+        # Check the built contract fields and frame history.
+        self.assertIsInstance(teacher, ChecksObsNormalization)
+        contract = teacher.policy_contract()
+        self.assertEqual(contract.obs_keys, ("obs",))
+        self.assertEqual(contract.obs_widths, (4,))
+        self.assertEqual(contract.action_dim, 2)
+        self.assertEqual(contract.obs_normalization, "actor:empirical,critic:none")
+        # PPO reads no recorded feature, so recording one more keeps old checkpoints valid.
+        recorded = Ppo(replace(spec, record=[("diag", 3)]), cfg, np.ones(2), num_envs=2)
+        contract.validate_compatible(recorded.policy_contract())
+        hist_spec = EnvSpec(
+            [("obs", 4)], [("act", 2)], [], images=[ImageSpec("cam", "c0", 16, 16, 4)]
+        )
+        hist_ppo = Ppo(hist_spec, cfg, np.ones(2), num_envs=2)
+        hist_contract = hist_ppo.policy_contract()
+        self.assertEqual(
+            (hist_contract.window_size, hist_contract.temporal_horizon), (4, 4)
+        )
+
+    @staticmethod
+    def _fill_module(module: nn.Module, param_val: float, buf_val: float) -> None:
+        with torch.no_grad():
+            for p in module.parameters():
+                p.fill_(param_val)
+            for b in module.buffers():
+                if b.is_floating_point():
+                    b.fill_(buf_val)
+
+    def test_ppo_load_weights_rolls_back_on_failure(self) -> None:
+        spec = EnvSpec([("obs", 4)], [("act", 2)], [])
+        cfg = default_config()
+        cfg["actor"]["hidden_dims"] = cfg["critic"]["hidden_dims"] = [8]
+        cfg["actor"]["obs_normalization"] = cfg["critic"]["obs_normalization"] = True
+
+        torch.manual_seed(10)
+        teacher = Ppo(spec, cfg, np.ones(2), num_envs=2)
+        self._fill_module(teacher.alg._raw_actor, 0.25, 1.5)
+        self._fill_module(teacher.alg._raw_critic, 0.75, 2.5)
+        teacher_state = teacher.state_dict()
+
+        torch.manual_seed(99)
+        student = Ppo(spec, cfg, np.ones(2), num_envs=2)
+        self._fill_module(student.alg._raw_actor, -0.4, -1.2)
+        self._fill_module(student.alg._raw_critic, -0.8, -2.2)
+        actor_before = copy.deepcopy(student.alg._raw_actor.state_dict())
+        critic_before = copy.deepcopy(student.alg._raw_critic.state_dict())
+
+        bad_critic = dict(teacher_state["critic_state_dict"])
+        bad_critic[next(reversed(bad_critic))] = torch.zeros(999)
+        with self.assertRaises(RuntimeError):
+            student.load_weights({**teacher_state, "critic_state_dict": bad_critic})
+        torch.testing.assert_close(
+            student.alg._raw_actor.state_dict(), actor_before, atol=0, rtol=0
+        )
+        torch.testing.assert_close(
+            student.alg._raw_critic.state_dict(), critic_before, atol=0, rtol=0
+        )
+
+        # Actor-only failure (shape error or mid-load mutation) rolls back actor.
+        bad_actor = dict(teacher_state["actor_state_dict"])
+        bad_actor[next(reversed(bad_actor))] = torch.zeros(999)
+        with self.assertRaises(RuntimeError):
+            student.load_actor_weights({"actor_state_dict": bad_actor})
+        torch.testing.assert_close(
+            student.alg._raw_actor.state_dict(), actor_before, atol=0, rtol=0
+        )
+
+        def _fail_mid_load(*_a: Any, **_kw: Any) -> bool:
+            with torch.no_grad():
+                next(student.alg._raw_actor.parameters()).add_(10.0)
+            raise RuntimeError("simulated mid-load failure")
+
+        with mock.patch.object(student.alg, "load", side_effect=_fail_mid_load):
+            with self.assertRaisesRegex(RuntimeError, "simulated mid-load failure"):
+                student.load_actor_weights(teacher_state)
+        torch.testing.assert_close(
+            student.alg._raw_actor.state_dict(), actor_before, atol=0, rtol=0
+        )

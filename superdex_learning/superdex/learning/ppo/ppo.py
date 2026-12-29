@@ -48,20 +48,31 @@ fused kernel; false keeps RSL-RL's default Adam.
 from __future__ import annotations
 
 import copy
+import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from enum import StrEnum
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 import torch
+import torch.distributed as dist
 from rsl_rl.storage import RolloutStorage
 from rsl_rl.utils import resolve_callable
 from superdex.lab import DRIVER_POLICY, DRIVER_REPLAY, MlpPolicy, TIME_LIMIT
 from superdex.lab.rollout.grid import Grid
 from superdex.learning.common.allreduce import RadixAllReduce
-from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
+from superdex.learning.common.distributed import (
+    collective_device,
+    RowWeightedPPO,
+    update_normalization,
+)
+from superdex.learning.common.policy_contract import (
+    policy_contract_from_env_spec,
+    PolicyContract,
+)
 from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
@@ -70,6 +81,10 @@ from superdex.learning.ppo.export import actor_policy, actor_std, export_actor
 from superdex.learning.ppo.std_schedule import StdSchedule
 from superdex.learning.ppo.warm_start import check, hooked_update, start, WarmStart
 from tensordict import TensorDict
+from torch import nn
+from torch.distributed.tensor import DTensor
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 class TimeoutBootstrap(StrEnum):
@@ -154,7 +169,7 @@ class ObsNormalizationMismatchError(ValueError):
 
 
 def check_obs_normalization(
-    state: dict[str, Any], normalized: dict[str, bool], source: str
+    state: Mapping[str, Any], normalized: dict[str, bool], source: str
 ) -> None:
     """Raises ObsNormalizationMismatchError when a model's normalizer in checkpoint `state` does
     not match `normalized`, the run's ``<model>.obs_normalization``."""
@@ -169,6 +184,61 @@ def check_obs_normalization(
                 f" set {name}.obs_normalization {want} in the --learn file, or pass"
                 f" --set {name}.obs_normalization={want}"
             )
+
+
+@runtime_checkable
+class _ReplicaRefreshingSharding(Protocol):
+    def refresh_replicas(self, *, force: bool = False) -> None: ...
+
+
+def _snapshot_local_shards(module: nn.Module) -> dict[str, torch.Tensor]:
+    return {
+        k: (v.to_local() if isinstance(v, DTensor) else v).detach().to("cpu", copy=True)
+        for k, v in module.state_dict().items()
+    }
+
+
+def _restore_local_shards(module: nn.Module, snap: Mapping[str, torch.Tensor]) -> None:
+    with torch.no_grad():
+        for k, v in module.state_dict().items():
+            dst = v.to_local() if isinstance(v, DTensor) else v
+            dst.copy_(snap[k])
+
+
+def _all_ranks_ok(
+    ok: bool,
+    group: dist.ProcessGroup | None,
+    device: torch.device | str,
+) -> bool:
+    if group is None or not dist.is_available() or not dist.is_initialized():
+        return ok
+    flag = torch.tensor(
+        1 if ok else 0,
+        dtype=torch.int64,
+        device=collective_device(group, device),
+    )
+    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)
+    return bool(flag.item())
+
+
+def _rollback_local_shards(
+    snapshots: Sequence[tuple[nn.Module, Mapping[str, torch.Tensor]]],
+    refresher: _ReplicaRefreshingSharding | None,
+    group: dist.ProcessGroup | None,
+    device: torch.device | str,
+) -> None:
+    restore_ok = True
+    try:
+        for module, snap in snapshots:
+            _restore_local_shards(module, snap)
+    except Exception:
+        restore_ok = False
+        logger.exception("failed to restore local shards during rollback")
+    if _all_ranks_ok(restore_ok, group, device) and refresher is not None:
+        try:
+            refresher.refresh_replicas(force=True)
+        except Exception:
+            logger.exception("failed to refresh replicas during rollback")
 
 
 class Ppo:
@@ -547,9 +617,8 @@ class Ppo:
         check_obs_normalization(state, self.normalized, "the resumed checkpoint")
         self.alg.load(state, None, strict=True)
         sharding = self.alg.sharding
-        refresh = getattr(sharding, "refresh_replicas", None)
-        if callable(refresh):
-            refresh(force=True)
+        if isinstance(sharding, _ReplicaRefreshingSharding):
+            sharding.refresh_replicas(force=True)
         if record is None or self.warm_start is None or self.warm_start.every_resume:
             return
         self.start_iteration = int(record["started_at"])
@@ -565,14 +634,101 @@ class Ppo:
             for p in self.anchor.parameters():
                 p.requires_grad_(False)
 
+    def policy_contract(self) -> PolicyContract:
+        actor = "empirical" if self.normalized["actor"] else "none"
+        critic = "empirical" if self.normalized["critic"] else "none"
+        transforms = tuple(f"scale:{float(s):.12g}" for s in self.scale.tolist())
+        horizon = max((int(img.history) for img in self.spec.images), default=1)
+        return policy_contract_from_env_spec(
+            replace(self.spec, record=[]),
+            window_size=horizon,
+            obs_normalization=actor
+            if actor == critic
+            else f"actor:{actor},critic:{critic}",
+            action_transforms=transforms,
+            temporal_horizon=horizon,
+        )
+
+    def check_obs_normalization(
+        self, state: Mapping[str, Any], source: str, *, actor_only: bool = False
+    ) -> None:
+        norm = {"actor": self.normalized["actor"]} if actor_only else self.normalized
+        check_obs_normalization(state, norm, source)
+
+    def _sync_group(self) -> dist.ProcessGroup | None:
+        sharding = self.alg.sharding
+        if sharding is not None and sharding.collective_group is not None:
+            return sharding.collective_group
+        if self.world_size > 1 and dist.is_initialized():
+            return dist.group.WORLD
+        return None
+
+    def _snapshot_targets(
+        self,
+        targets: Sequence[nn.Module],
+        group: dist.ProcessGroup | None,
+    ) -> list[tuple[nn.Module, dict[str, torch.Tensor]]]:
+        snapshots: list[tuple[nn.Module, dict[str, torch.Tensor]]] = []
+        error: Exception | None = None
+        try:
+            snapshots = [(m, _snapshot_local_shards(m)) for m in targets]
+        except Exception as exc:
+            error = exc
+        if not _all_ranks_ok(error is None, group, self.device):
+            if error is not None:
+                raise error
+            raise RuntimeError("peer rank failed during checkpoint snapshot")
+        return snapshots
+
+    def _load_with_rollback(self, state: dict[str, Any], *, actor_only: bool) -> None:
+        targets = (
+            (self.alg._raw_actor,)
+            if actor_only
+            else (self.alg._raw_actor, self.alg._raw_critic)
+        )
+        group = self._sync_group()
+        sharding = self.alg.sharding
+        refresher = (
+            sharding if isinstance(sharding, _ReplicaRefreshingSharding) else None
+        )
+        snapshots = self._snapshot_targets(targets, group)
+        error: Exception | None = None
+        try:
+            # A sharding strategy's extra modules, not snapshotted, keep this run's weights.
+            selected = {"actor": True, "critic": not actor_only, "extra": False}
+            self.alg.load(state, selected, strict=True)
+        except Exception as exc:
+            error = exc
+        if _all_ranks_ok(error is None, group, self.device):
+            if refresher is None:
+                return
+            try:
+                refresher.refresh_replicas(force=True)
+            except Exception as exc:
+                error = exc
+            if _all_ranks_ok(error is None, group, self.device):
+                return
+        _rollback_local_shards(snapshots, refresher, group, self.device)
+        if error is not None:
+            raise error
+        raise RuntimeError("peer rank failed during checkpoint load")
+
     def load_weights(self, state: dict[str, Any]) -> None:
         """A checkpoint's actor and critic, their normalizers included, with this run's optimizer:
         a fresh run from trained networks (the trainer's --init_weights)."""
-        check_obs_normalization(state, self.normalized, "the --init_weights checkpoint")
-        self.alg.load(dict(state), {"actor": True, "critic": True}, strict=True)
-        refresh = getattr(self.alg.sharding, "refresh_replicas", None)
-        if callable(refresh):
-            refresh(force=True)
+        self.check_obs_normalization(state, "the --init_weights checkpoint")
+        self._load_with_rollback(dict(state), actor_only=False)
+
+    def load_actor_weights(self, state: dict[str, Any]) -> None:
+        """Initialize the actor and its shared encoder without loading the critic head."""
+        if "actor_state_dict" not in state:
+            raise ValueError("actor_only checkpoint is missing 'actor_state_dict'")
+        self.check_obs_normalization(
+            state, "the --init_actor_only checkpoint", actor_only=True
+        )
+        self._load_with_rollback(
+            {"actor_state_dict": state["actor_state_dict"]}, actor_only=True
+        )
 
 
 def collector_policy(
