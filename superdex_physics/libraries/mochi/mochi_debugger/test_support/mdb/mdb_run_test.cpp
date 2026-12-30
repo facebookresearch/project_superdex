@@ -81,6 +81,29 @@ static ChildProcessOptions MdbOptions(
   return options;
 }
 
+#if MOCHI_PLATFORM_LINUX
+// The test runner can list shared-library directories relative to its own working directory.
+static void UseAbsoluteLibraryPath(ChildProcessOptions& options) {
+  char const* value = std::getenv("LD_LIBRARY_PATH");
+  if (value == nullptr) {
+    return;
+  }
+  std::string absolute;
+  std::string_view entries = value;
+  while (true) {
+    auto const end = entries.find(':');
+    std::filesystem::path const entry{std::string{entries.substr(0, end)}};
+    absolute += std::filesystem::absolute(entry.empty() ? "." : entry).string();
+    if (end == std::string_view::npos) {
+      break;
+    }
+    absolute += ':';
+    entries.remove_prefix(end + 1);
+  }
+  options.environment["LD_LIBRARY_PATH"] = std::move(absolute);
+}
+#endif
+
 #if MOCHI_ENABLE_TCP_TESTS
 static bool TargetRunning(int pid) {
 #if MOCHI_PLATFORM_WINDOWS
@@ -248,6 +271,9 @@ TEST_IF(MOCHI_DBG_ALLOW_AUTO_START, MdbRun, BuckPathWarmupAndTargetDiagnostics) 
   // A failed warmup exercises the launcher's PATH lookup without starting discovery.
   auto options = MdbOptions({"--agent", "buck", "run", "--chdir", ".", "fail-build"}, output);
   options.workingDirectory = work;
+#if MOCHI_PLATFORM_LINUX
+  UseAbsoluteLibraryPath(options);
+#endif
   auto const path = dir.Path().u8string();
   auto& searchPath = options.environment["PATH"];
 #if MOCHI_PLATFORM_WINDOWS

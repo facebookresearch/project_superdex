@@ -84,6 +84,16 @@ static std::filesystem::path HelperPath() {
 #endif
 }
 
+// Makes the helper runnable from `destination`.
+static void PlaceHelper(std::filesystem::path const& destination) {
+#if MOCHI_PLATFORM_WINDOWS
+  std::filesystem::copy_file(HelperPath(), destination);
+#else
+  // Keep the original binary's location for relative shared-library lookup.
+  std::filesystem::create_symlink(std::filesystem::absolute(HelperPath()), destination);
+#endif
+}
+
 static ChildProcessOptions MakeRunOptions(std::string mode, DynamicArray<std::string> args = {}) {
   ChildProcessOptions options;
   options.executable = HelperPath();
@@ -375,7 +385,7 @@ TEST(ChildProcess, ArgumentBytesReachNativeChild) {
   auto dir = CreateTempDirectory("process_test", test::ExpectOK{});
   auto helper = dir.Path() / std::filesystem::path{u8"helper with spaces \u00e9"};
   helper += HelperPath().extension();
-  std::filesystem::copy_file(HelperPath(), helper);
+  PlaceHelper(helper);
   auto options = MakeRunOptions("args", arguments);
   options.executable = helper;
   auto const lines = RunCaptured(std::move(options));
@@ -540,7 +550,7 @@ TEST(ChildProcess, PathDoesNotLocateExecutable) {
   auto dir = CreateTempDirectory("process_test", test::ExpectOK{});
   auto tool = dir.Path() / "path-test";
   tool += HelperPath().extension();
-  std::filesystem::copy_file(HelperPath(), tool);
+  PlaceHelper(tool);
   auto options = MakeRunOptions("exit", {"7"});
   options.executable = tool.filename();
   auto const path = dir.Path().u8string();
