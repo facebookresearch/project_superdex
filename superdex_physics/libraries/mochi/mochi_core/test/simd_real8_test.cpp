@@ -21,6 +21,7 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 using namespace mochi;
 using namespace mochi::simd_test;
@@ -1123,6 +1124,27 @@ TEST(Vec8r, SimdMask) {
   EXPECT_VEC8R(0_r, 0_r, 0_r, 0_r, 5_r, 6_r, 7_r, 8_r, v & SimdMask<Vec8r>(f, f, f, f, t, t, t, t));
   EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, v & SimdMask<Vec8r>(t, t, t, t, t, t, t, t));
   // clang-format on
+}
+
+template <int kPattern>
+static void CheckShuffle() {
+  constexpr int x = kPattern % 4;
+  constexpr int y = kPattern / 4 % 4;
+  constexpr int z = kPattern / 16 % 4;
+  constexpr int w = kPattern / 64;
+  auto const a = Vec8r{1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
+  auto const b = 10_r * a;
+
+  auto const one = Vec8r{a[x], a[y], a[z], a[w], a[4 + x], a[4 + y], a[4 + z], a[4 + w]};
+  auto const two = Vec8r{a[x], a[y], b[z], b[w], a[4 + x], a[4 + y], b[4 + z], b[4 + w]};
+  EXPECT_EQ(one, (Shuffle<x, y, z, w>(a)));
+  EXPECT_EQ(two, (Shuffle<x, y, z, w>(a, b)));
+}
+
+TEST(Vec8r, Shuffle) {
+  []<int... kPatterns>(std::integer_sequence<int, kPatterns...>) {
+    (CheckShuffle<kPatterns>(), ...);
+  }(std::make_integer_sequence<int, 256>{});
 }
 
 TEST(Vec8r, SimdZero) {

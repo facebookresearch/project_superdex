@@ -298,6 +298,26 @@ class Simd<float, 8> {
     return _mm256_blendv_ps(b.raw, a.raw, mask.raw); // AVX
   }
 
+  // Shuffle each half in the same way.
+  template <int x, int y, int z, int w>
+  [[nodiscard]] static MOCHI_FORCE_INLINE Simd Shuffle(Simd v) {
+    static_assert(
+        x >= 0 && x < 4 && y >= 0 && y < 4 && z >= 0 && z < 4 && w >= 0 && w < 4, "Invalid index");
+    if constexpr (x == 0 && y == 1 && z == 2 && w == 3) {
+      return v;
+    } else {
+      return _mm256_shuffle_ps(v.raw, v.raw, x | (y << 2) | (z << 4) | (w << 6)); // AVX
+    }
+  }
+
+  // Shuffle each pair of halves in the same way.
+  template <int x, int y, int z, int w>
+  [[nodiscard]] static MOCHI_FORCE_INLINE Simd Shuffle(Simd a, Simd b) {
+    static_assert(
+        x >= 0 && x < 4 && y >= 0 && y < 4 && z >= 0 && z < 4 && w >= 0 && w < 4, "Invalid index");
+    return _mm256_shuffle_ps(a.raw, b.raw, x | (y << 2) | (z << 4) | (w << 6)); // AVX
+  }
+
   [[nodiscard]] static MOCHI_FORCE_INLINE Simd Sqrt(Simd v) {
     return _mm256_sqrt_ps(v.raw); // AVX
   }

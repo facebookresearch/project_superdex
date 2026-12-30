@@ -278,8 +278,8 @@ using Vec16r = Simd<real, 16>;
                  Set | x     |       | x     | x     | x     |       | x     | x     |       | x     |       | x      |        | x      |        |
             Sequence |       | x     |       |       | x     | x     |       |       |       | x     | x     |        |        | x      |        |
           ShiftRight |       | x     |       |       | x     | x     |       |       |       | x     | x     |        |        | x      |        |
-     Shuffle (1 arg) | x     | x     | x     | x     | x     | x     |       |       |       |       |       |        |        |        |        |
-     Shuffle (2 arg) |       |       | x     | x     | x     | x     |       |       |       |       |       |        |        |        |        |
+     Shuffle (1 arg) | x     | x     | x     | x     | x     | x     | x     | x     |       |       |       |        |        |        |        |
+     Shuffle (2 arg) |       |       | x     | x     | x     | x     | x     | x     |       |       |       |        |        |        |        |
                 Sign | x     |       | x     | x     |       |       | x     | x     |       |       |       | x      |        |        |        |
           SignedSqrt | x     |       | x     | x     |       |       | x     | x     |       |       |       | x      |        |        |        |
      SimdBasisVector |       |       | x     | x     |       |       |       |       |       |       |       |        |        |        |        |
@@ -483,12 +483,15 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> ShiftRight(Simd<T, N> a);
 // Shuffle elements in a vector. Returns: {a[i0], a[i1], ... }
 template <int x = 0, int y = 1, class T>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 2> Shuffle(Simd<T, 2> a);
-template <int x = 0, int y = 1, int z = 2, int w = 3, class T>
-MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 4> Shuffle(Simd<T, 4> a);
+// With 8 lanes, shuffles each half in the same way: {a[x], a[y], a[z], a[w], a[4 + x], ... }
+template <int x = 0, int y = 1, int z = 2, int w = 3, class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Shuffle(Simd<T, N> a);
 
 // Shuffle elements between two vectors. Returns: { a[x], a[y], b[z], b[w] }
-template <int x, int y, int z, int w, class T>
-MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 4> Shuffle(Simd<T, 4> a, Simd<T, 4> b);
+// With 8 lanes, shuffles each pair of halves in the same way: {a[x], a[y], b[z], b[w], a[4 + x],
+// ... }
+template <int x, int y, int z, int w, class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Shuffle(Simd<T, N> a, Simd<T, N> b);
 
 // Blend returns { (x ? b[0] : a[0]), (y ? b[1] : a[1]) }
 template <int x, int y, class T, int N>

@@ -333,14 +333,28 @@ class Simd<T, N, std::enable_if_t<(details::kCompositeFirstSize<T, N> > 0), Simd
 
   template <int x = 0, int y = 1, int z = 2, int w = 3>
   [[nodiscard]] static MOCHI_ANY MOCHI_FORCE_INLINE Simd Shuffle(Simd a, Simd b) {
-    static_assert(kSize == 4, "Unsupported size");
-    return {Get<x>(a), Get<y>(a), Get<z>(b), Get<w>(b)}; // Not optimized
+    static_assert(kSize == 4 || kSize == 8, "Unsupported size");
+    if constexpr (kSize == 4) {
+      return {Get<x>(a), Get<y>(a), Get<z>(b), Get<w>(b)}; // Not optimized
+    } else {
+      using HalfT = Simd<T, 4>;
+      return {
+          HalfT::template Shuffle<x, y, z, w>(GetHalf<0>(a), GetHalf<0>(b)),
+          HalfT::template Shuffle<x, y, z, w>(GetHalf<1>(a), GetHalf<1>(b))};
+    }
   }
 
   template <int x = 0, int y = 1, int z = 2, int w = 3>
   [[nodiscard]] static MOCHI_ANY MOCHI_FORCE_INLINE Simd Shuffle(Simd a) {
-    static_assert(kSize == 4, "Unsupported size");
-    return Shuffle<x, y, z, w>(a, a);
+    static_assert(kSize == 4 || kSize == 8, "Unsupported size");
+    if constexpr (kSize == 4) {
+      return Shuffle<x, y, z, w>(a, a);
+    } else {
+      using HalfT = Simd<T, 4>;
+      return {
+          HalfT::template Shuffle<x, y, z, w>(GetHalf<0>(a)),
+          HalfT::template Shuffle<x, y, z, w>(GetHalf<1>(a))};
+    }
   }
 
   template <int SZ = kSize>

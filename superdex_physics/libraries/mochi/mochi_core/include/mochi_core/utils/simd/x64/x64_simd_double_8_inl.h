@@ -313,6 +313,36 @@ class Simd<double, 8> {
     return _mm512_mask_blend_pd(ToMask(mask), b.raw, a.raw); // AVX512F
   }
 
+  // Shuffle each half in the same way.
+  template <int x, int y, int z, int w>
+  [[nodiscard]] static MOCHI_FORCE_INLINE Simd Shuffle(Simd v) {
+    static_assert(
+        x >= 0 && x < 4 && y >= 0 && y < 4 && z >= 0 && z < 4 && w >= 0 && w < 4, "Invalid index");
+    if constexpr (x == 0 && y == 1 && z == 2 && w == 3) {
+      return v;
+    } else if constexpr (x < 2 && y < 2 && z >= 2 && w >= 2) {
+      // Faster than permutex, but it can't move elements between 128-bit lanes.
+      constexpr int kIndices = x | (y << 1) | ((z - 2) << 2) | ((w - 2) << 3);
+      return _mm512_permute_pd(v.raw, kIndices | (kIndices << 4)); // AVX512F
+    } else {
+      return _mm512_permutex_pd(v.raw, x | (y << 2) | (z << 4) | (w << 6)); // AVX512F
+    }
+  }
+
+  // Shuffle each pair of halves in the same way.
+  template <int x, int y, int z, int w>
+  [[nodiscard]] static MOCHI_FORCE_INLINE Simd Shuffle(Simd a, Simd b) {
+    static_assert(
+        x >= 0 && x < 4 && y >= 0 && y < 4 && z >= 0 && z < 4 && w >= 0 && w < 4, "Invalid index");
+    if constexpr (x < 2 && y < 2 && z >= 2 && w >= 2) {
+      return Shuffle<x, y, z, w>(Simd{_mm512_mask_blend_pd(0b11001100, a.raw, b.raw)}); // AVX512F
+    } else {
+      __m512i const indices =
+          _mm512_setr_epi64(x, y, 8 + z, 8 + w, 4 + x, 4 + y, 12 + z, 12 + w); // AVX512F
+      return _mm512_permutex2var_pd(a.raw, indices, b.raw); // AVX512F
+    }
+  }
+
   [[nodiscard]] static MOCHI_FORCE_INLINE Simd Sqrt(Simd v) {
     return _mm512_sqrt_pd(v.raw); // AVX512F
   }

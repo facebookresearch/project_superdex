@@ -295,14 +295,14 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 2> Shuffle(Simd<T, 2> a) {
   return Simd<T, 2>::template Shuffle<x, y>(a);
 }
 
-template <int x, int y, int z, int w, class T>
-MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 4> Shuffle(Simd<T, 4> a) {
-  return Simd<T, 4>::template Shuffle<x, y, z, w>(a);
+template <int x, int y, int z, int w, class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Shuffle(Simd<T, N> a) {
+  return Simd<T, N>::template Shuffle<x, y, z, w>(a);
 }
 
-template <int x, int y, int z, int w, class T>
-MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, 4> Shuffle(Simd<T, 4> a, Simd<T, 4> b) {
-  return Simd<T, 4>::template Shuffle<x, y, z, w>(a, b);
+template <int x, int y, int z, int w, class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Shuffle(Simd<T, N> a, Simd<T, N> b) {
+  return Simd<T, N>::template Shuffle<x, y, z, w>(a, b);
 }
 
 template <int x, int y, class T, int N>

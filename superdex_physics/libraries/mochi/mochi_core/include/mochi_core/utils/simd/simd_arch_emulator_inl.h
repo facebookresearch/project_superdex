@@ -270,8 +270,25 @@ class Simd<T, N> {
   }
 
   template <int x = 0, int y = 1, int z = 2, int w = 3>
+  [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE static constexpr Simd Shuffle(Simd a, Simd b)
+    requires(N == 8)
+  {
+    static_assert(
+        x >= 0 && x < 4 && y >= 0 && y < 4 && z >= 0 && z < 4 && w >= 0 && w < 4, "Invalid index");
+    return Simd{
+        a.raw[x],
+        a.raw[y],
+        b.raw[z],
+        b.raw[w],
+        a.raw[4 + x],
+        a.raw[4 + y],
+        b.raw[4 + z],
+        b.raw[4 + w]};
+  }
+
+  template <int x = 0, int y = 1, int z = 2, int w = 3>
   [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE static constexpr Simd Shuffle(Simd v)
-    requires(N == 4)
+    requires(N == 4 || N == 8)
   {
     return Shuffle<x, y, z, w>(v, v);
   }
