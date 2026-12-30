@@ -194,6 +194,15 @@ class RunConfig:
         if not 0 <= self.logical_training_streams < (1 << 31):
             raise ValueError("logical_training_streams must be a nonnegative int32")
 
+    def evaluation_due(self, iteration: int, *, last: bool) -> bool:
+        """Whether to score the policy after this update.
+
+        Overrides must make the same choice on all ranks. Keep `eval_every` in
+        sync with whether post-update evaluation can run: the trainer uses it
+        and `initial_eval` to plan resources before the run.
+        """
+        return self.eval_every > 0 and (last or (iteration + 1) % self.eval_every == 0)
+
 
 def evaluation_plan(
     collector: sdl.Collector,
@@ -1816,9 +1825,8 @@ class Runner:
                         )
                     row["rank_wait_s"] = [r[8] for r in ranks]
                     total_steps = row["total_env_steps"]
-                    every = self.cfg.eval_every
                     last = it == iterations[-1]
-                    eval_due = every and not stopped and (last or (it + 1) % every == 0)
+                    eval_due = not stopped and self.cfg.evaluation_due(it, last=last)
                     save_due = (
                         stopped or it % save_interval == 0 or (last and save_final)
                     )

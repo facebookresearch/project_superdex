@@ -161,6 +161,46 @@ class RunnerLifecycleTest(unittest.TestCase):
         )
         self.assertIn("model_2.pt", os.listdir(self.dir))
 
+    def _check_evaluations(self, cfg: RunConfig, expected: list[int]) -> None:
+        snapshots = []
+
+        def evaluate() -> dict[str, float]:
+            snapshots.append(self.alg.events[-1])
+            return {}
+
+        self.runner.cfg = cfg
+        with mock.patch.object(self.runner, "evaluate", side_effect=evaluate):
+            self.runner.run(range(4), save_interval=10)
+        self.assertEqual(snapshots, [("snapshot", it) for it in expected])
+        self.assertEqual(
+            [it for event, it in self.alg.events if event == "state_dict"], [0, 3]
+        )
+
+    def test_default_evaluation_includes_the_last_update(self) -> None:
+        self._check_evaluations(RunConfig(eval_every=3), [2, 3])
+
+    def test_saving_alone_does_not_evaluate(self) -> None:
+        self._check_evaluations(RunConfig(), [])
+
+    def test_override_selects_snapshots_without_changing_saves(self) -> None:
+        seen: list[tuple[int, bool]] = []
+
+        class OnlySecondUpdate(RunConfig):
+            def evaluation_due(self, iteration: int, *, last: bool) -> bool:
+                seen.append((iteration, last))
+                return iteration == 1
+
+        self._check_evaluations(
+            OnlySecondUpdate(initial_eval=True, eval_every=3), [-1, 1]
+        )
+        self.assertEqual(seen, [(0, False), (1, False), (2, False), (3, True)])
+
+    def test_stopping_skips_evaluation_due_check(self) -> None:
+        with mock.patch.object(self.runner.cfg, "evaluation_due") as due:
+            self.runner.run(range(4, 6), 10, SimpleNamespace(requested=True))
+        due.assert_not_called()
+        self.assertIn("model_4.pt", os.listdir(self.dir))
+
     def test_stop_during_initial_eval_saves_iteration_zero(self) -> None:
         stop = _Stop()
 
