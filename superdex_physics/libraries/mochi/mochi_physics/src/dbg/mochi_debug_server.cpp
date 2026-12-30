@@ -39,6 +39,7 @@
 #include <atomic>
 #include <chrono>
 #include <cinttypes>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -70,6 +71,7 @@ class DebugServerImpl : public DebugServerInternal {
 
   // DebugServerInternal API
   void StartInProc() override;
+  void StartOwned(uint16_t preferredPort) override;
   void SetLabelOverride(std::string_view label) override;
   void OnAddScene(Scene* scene) override;
   void OnRemoveScene(Scene* scene) override;
@@ -108,11 +110,16 @@ class DebugServerImpl : public DebugServerInternal {
     bool hasRegistered = false;
     bool hasStarted = false;
     bool isInProcSocket = false;
+    bool exitOnDisconnect = false;
     bool pauseNewScenes = true;
   };
 
  private:
-  void StartImpl(uint16_t preferredPort, bool inProc, bool allowRemoteConnection);
+  void StartImpl(
+      uint16_t preferredPort,
+      bool inProc,
+      bool allowRemoteConnection,
+      bool exitOnDisconnect = false);
   void OnClientEvent(net::ClientId client, net::ClientEvent event);
   void OnClientConnect(net::ClientId client);
   void OnClientDisconnect(net::ClientId client);
@@ -258,7 +265,11 @@ DebugServerImpl::~DebugServerImpl() {
   Stop();
 }
 
-void DebugServerImpl::StartImpl(uint16_t preferredPort, bool inProc, bool allowRemoteConnection) {
+void DebugServerImpl::StartImpl(
+    uint16_t preferredPort,
+    bool inProc,
+    bool allowRemoteConnection,
+    bool exitOnDisconnect) {
   _state.Mutate([&](auto& state) {
     // Register message types before we start hosting for the first time.
     if (!state.hasRegistered) {
@@ -300,6 +311,7 @@ void DebugServerImpl::StartImpl(uint16_t preferredPort, bool inProc, bool allowR
 
     state.hasStarted = true;
     state.isInProcSocket = inProc;
+    state.exitOnDisconnect = exitOnDisconnect;
   });
 }
 
@@ -309,6 +321,11 @@ void DebugServerImpl::Start(uint16_t preferredPort, bool allowRemoteConnection) 
 
 void DebugServerImpl::StartInProc() {
   StartImpl(/*preferredPort*/ 0, /*inProc*/ true, /*allowRemoteConnection*/ false);
+}
+
+void DebugServerImpl::StartOwned(uint16_t preferredPort) {
+  StartImpl(
+      preferredPort, /*inProc=*/false, /*allowRemoteConnection=*/false, /*exitOnDisconnect=*/true);
 }
 
 void DebugServerImpl::SetConsoleRoot_ForTestingOnly(
@@ -436,13 +453,11 @@ void DebugServerImpl::OnClientConnect(net::ClientId client) {
     if (!state.hasStarted) {
       return;
     }
-    // The server accepts one client at a time, but the transport frees a client's slot before it
-    // delivers that client's disconnect, so the next client's connect can arrive first. The
-    // previous client is already gone by then.
+    // The transport admits only one client and frees its slot before delivering the disconnect.
+    // A pending disconnect still ends an owned host, even if this callback arrives first.
     if (state.client != 0) {
       ReleaseClient(state);
     }
-    state.client = client;
     protocol::CoordinateSpaceMessage coordinateSpace;
     coordinateSpace.space = state.coordinateSpace;
     _server.SendTo(client, coordinateSpace);
@@ -461,7 +476,11 @@ void DebugServerImpl::OnClientConnect(net::ClientId client) {
     protocol::WelcomeMessage welcome;
     FillSceneList(state, welcome.scenes);
     FillDbgDrawFeatures(welcome.debugDraw);
-    _server.SendTo(client, welcome);
+    if (!_server.SendTo(client, welcome)) {
+      ReleaseClient(state);
+      return;
+    }
+    state.client = client;
     _logClient.store(client);
   });
 }
@@ -506,6 +525,11 @@ void DebugServerImpl::OnClientDisconnect(net::ClientId client) {
 }
 
 void DebugServerImpl::ReleaseClient(State& state) {
+  // Stop() clears hasStarted before releasing the client. Only losing a welcomed debugger
+  // while serving ends the host. Its shutdown callbacks could try to join this server thread.
+  if (state.client != 0 && state.hasStarted && state.exitOnDisconnect) {
+    std::_Exit(EXIT_SUCCESS);
+  }
   state.client = 0;
   _logClient.store(0);
 

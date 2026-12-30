@@ -46,6 +46,9 @@ class DebugServerInternal : public DebugServer {
   /** @brief Start accepting in-process connections (for unit tests) */
   virtual void StartInProc() = 0;
 
+  /// Start a loopback server for a debugger-owned process.
+  virtual void StartOwned(uint16_t preferredPort) = 0;
+
   /**
    * @brief Override the human-readable label advertised over UDP discovery.
    *

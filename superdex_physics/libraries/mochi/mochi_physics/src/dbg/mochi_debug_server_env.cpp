@@ -23,11 +23,29 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 #include <thread>
 
 using namespace mochi;
+
+#if MOCHI_DBG_ALLOW_AUTO_START
+static bool IsDebuggerChildProcess() {
+  auto const* value = std::getenv(dbg::kDebugServerIsChildProcessEnvVar.data());
+  return value && std::string_view{value} == "1";
+}
+
+static void ReportAutoStartError(bool owned, std::string const& message) {
+  if (owned) {
+    std::fprintf(stderr, "%s\n", message.c_str());
+    std::fflush(stderr);
+    std::_Exit(EXIT_FAILURE);
+  }
+  MOCHI_LOG_ERROR("%s", message.c_str());
+}
+#endif
 
 dbg::DebugServerEnvConfig dbg::ParseDebugServerEnv(
     DebugServerEnvLookup const& getEnv,
@@ -75,10 +93,12 @@ dbg::DebugServerEnvConfig dbg::ParseDebugServerEnv(
 
 void dbg::AutoStartDebugServerFromEnv([[maybe_unused]] DebugServerInternal& server) {
 #if MOCHI_DBG_ALLOW_AUTO_START
+  bool const owned = IsDebuggerChildProcess();
   Error error;
   DebugServerEnvConfig const env = ParseDebugServerEnv(std::getenv, error);
   if (!error.IsOK()) {
-    MOCHI_LOG_ERROR("Cannot auto-start the Mochi debug server: %s", error.GetDescription());
+    ReportAutoStartError(
+        owned, Format("Cannot auto-start the Mochi debug server: %s", error.GetDescription()));
     return;
   }
   if (!env.start) {
@@ -87,13 +107,19 @@ void dbg::AutoStartDebugServerFromEnv([[maybe_unused]] DebugServerInternal& serv
   if (!env.label.empty()) {
     server.SetLabelOverride(env.label);
   }
-  server.Start(env.port, /*allowRemoteConnection=*/false);
+  if (owned) {
+    server.StartOwned(env.port);
+  } else {
+    server.Start(env.port, /*allowRemoteConnection=*/false);
+  }
   uint16_t const port = server.GetPort();
   if (port == 0) {
     server.Stop();
-    MOCHI_LOG_ERROR(
-        "Failed to auto-start the Mochi debug server on loopback (preferred port %u).",
-        unsigned{env.port});
+    ReportAutoStartError(
+        owned,
+        Format(
+            "Failed to auto-start the Mochi debug server on loopback (preferred port %u).",
+            unsigned{env.port}));
     return;
   }
   MOCHI_LOG("Automatically started Mochi debug server at 127.0.0.1:%u.", unsigned{port});

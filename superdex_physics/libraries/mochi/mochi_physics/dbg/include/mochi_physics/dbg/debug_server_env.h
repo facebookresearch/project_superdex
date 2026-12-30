@@ -22,7 +22,8 @@ namespace mochi::dbg {
 
 // Environment variables that auto-start a loopback debug server during Context initialization.
 // They are ignored unless MOCHI_DBG_ALLOW_AUTO_START is enabled at build time.
-// Invalid settings log an error and skip auto-start. Context initialization continues.
+// Invalid settings log an error and skip auto-start. Context initialization continues except
+// for debugger-owned launches (see kDebugServerIsChildProcessEnvVar).
 // Launchers like `mdb --run` set these variables in the child's environment.
 // Every new Context rereads these settings, including in descendant processes.
 // Preserve them through Buck and other wrappers that launch the intended runtime.
@@ -44,5 +45,9 @@ constexpr std::string_view kDebugServerPortEnvVar = "MOCHI_DBG_PORT";
 /// Use `-1` to wait indefinitely.
 /// Unset or empty means no wait.
 constexpr std::string_view kDebugServerWaitEnvVar = "MOCHI_DBG_WAIT";
+
+/// Set to `1` for a debugger-owned launch. The host exits if auto-start fails or the
+/// debugger disconnects after the server sends its welcome. An explicit Stop() is safe.
+constexpr std::string_view kDebugServerIsChildProcessEnvVar = "MOCHI_DBG_IS_CHILD_PROCESS";
 
 } // namespace mochi::dbg

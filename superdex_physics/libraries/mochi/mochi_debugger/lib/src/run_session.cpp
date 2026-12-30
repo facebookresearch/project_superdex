@@ -95,6 +95,7 @@ RunSession::RunSession(DebugClient& client, Options options)
   }
   target.outputCallback = _options.targetOutput;
   target.environment[std::string{kDebugServerStartEnvVar}] = "1";
+  target.environment[std::string{kDebugServerIsChildProcessEnvVar}] = "1";
   target.environment[std::string{kDebugServerLabelEnvVar}] = _label;
   // Discovery finds the OS-assigned port under the child's unique label.
   target.environment[std::string{kDebugServerPortEnvVar}] = "0";
