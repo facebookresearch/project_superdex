@@ -2896,4 +2896,67 @@ TEST(ComposedLabTest, ValueVerificationHandlesRelativeSceneCwdDecoyAndMissingGol
   EXPECT_TRUE(missingSceneGoldenCal.valueHash.empty());
 }
 
+TEST(ComposedLabTest, ValueVerificationFingerprintsArePortableAcrossRoots) {
+  auto dirA = CreateTempDirectory("value_verification_portable_a", ExpectOK{});
+  auto dirB = CreateTempDirectory("value_verification_portable_b", ExpectOK{});
+  auto const buildTree = [](std::filesystem::path const& root, std::string const& goldenTagsJson) {
+    auto const p = [&](char const* name) { return root / name; };
+    WriteText(p("auth.json"), R"({"version":1,"massScale":1.0})");
+    WriteText(p("cam.json"), R"({"width":64,"height":48})");
+    WriteText(
+        p("base_hand.superdex_bot"),
+        R"({"name":"hand","links":[{"name":"base","mass":1.0},{"name":"wrist","parentLink":0,"mass":0.5,"sensors":[{"name":"wrist_cam","type":"SENSOR_CAMERA","params":"cam.json"}]}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.1}}]})");
+    WriteText(
+        p("child_hand.superdex_bot"),
+        R"({"name":"hand","base":"base_hand.superdex_bot","modifications":[{"Override":{"entries":[{"at":"joints/j1/friction/coulomb","value":0.25}]}}]})");
+    WriteText(
+        p("alt_hand.superdex_bot"),
+        R"({"name":"hand","base":"child_hand.superdex_bot","modifications":[{"Override":{"entries":[{"at":"joints/j1/friction/coulomb","value":0.35}]}}]})");
+    WriteText(
+        p("station.superdex_scene"),
+        std::string(R"({"metadata":{"name":"portable_station"},)") +
+            (goldenTagsJson.empty() ? "" : "\"verification\":[" + goldenTagsJson + "],") +
+            R"("slots":[{"name":"left","controlledBots":["hand"]}],"bots":[{"name":"hand","path":"child_hand.superdex_bot","overrides":[{"replace":"child_hand.superdex_bot","with":"alt_hand.superdex_bot"},{"at":"joints/j1/friction","value":{"coulomb":0.4}}]}]})");
+    WriteText(
+        p("emb.embodiment.superdex_lab"),
+        R"({"scene":"station.superdex_scene","integration":{"physicsHz":200},"embodiment":{"slots":{"left":{"bot":"hand","driver":{"gravity":"robot","totalLimit":[61.0]},"gravityCompensated":false,"endEffectorGravity":true}}}})");
+    WriteText(
+        p("ctrl.control.superdex_lab"),
+        R"({"control":{"controlHz":50,"actions":[{"controller":"left.arm","scale":[1,1,1,1,1,1]}]},"slots":{"left":{"controllers":{"arm":"jsc_v3"},"controllerModelSource":"golden_ir","controllerCalibration":{"mode":"vetted_calibration","authorityArtifact":"auth.json","authorityHash":"h1","authorityVersion":"v1"},"controllerLimits":{"effortLimits":{"j1":10.0}}}}})");
+    WriteText(
+        p("lab.superdex_lab"),
+        R"({"embodimentBase":"emb.embodiment.superdex_lab","controlBase":"ctrl.control.superdex_lab","reset":{"episodeS":1.0},"labOverrides":[{"at":"slots/left/botOverrides","value":[{"at":"joints/j1/friction/coulomb","value":0.6}]}]})");
+    LabConfig cfg;
+    std::string err;
+    EXPECT_TRUE(LoadLabFile(p("lab.superdex_lab").generic_string(), cfg, err)) << err;
+    return cfg;
+  };
+
+  LabConfig const cfgA = buildTree(dirA.Path(), "");
+  LabVerificationReport const repA = EvaluateLabVerification(cfgA);
+  ASSERT_GT(repA.total, 0);
+
+  std::string tags;
+  for (VerifiedValue const& v : repA.values) {
+    ASSERT_NE(v.rawStatus, "error") << v.path << ": " << v.note;
+    ASSERT_FALSE(v.valueHash.empty()) << v.path;
+    if (!tags.empty()) {
+      tags += ",";
+    }
+    tags += R"({"at":")" + v.path + R"(","status":"golden","hash":")" + v.valueHash +
+        R"(","data":"d/ok.json","report":"r/ok.html"})";
+  }
+  LabConfig const cfgB = buildTree(dirB.Path(), tags);
+  LabVerificationReport const repB = EvaluateLabVerification(cfgB);
+  ASSERT_EQ(repB.values.size(), repA.values.size());
+  for (std::size_t i = 0; i < repA.values.size(); ++i) {
+    EXPECT_EQ(repB.values[i].path, repA.values[i].path);
+    EXPECT_EQ(repB.values[i].valueHash, repA.values[i].valueHash)
+        << "non-portable hash for " << repA.values[i].path;
+    EXPECT_EQ(repB.values[i].status, "golden")
+        << "downgraded after root relocation for " << repB.values[i].path << ": "
+        << repB.values[i].downgradeReason;
+  }
+}
+
 } // namespace

@@ -3356,20 +3356,158 @@ std::string CanonicalJsonText(std::string_view raw) {
   return err.empty() ? v.serialize() : std::string(t);
 }
 
+bool LooksLikeAbsolutePath(std::string_view s) {
+  if (s.empty()) {
+    return false;
+  }
+  if (s.front() == '/') {
+    return true;
+  }
+  return s.size() >= 3 && std::isalpha(static_cast<unsigned char>(s[0])) && s[1] == ':' &&
+      (s[2] == '\\' || s[2] == '/');
+}
+
+using FileHashCache = std::unordered_map<std::string, std::string>;
+
 // Resolves a file path once (preferring already-resolved CWD/absolute paths before joining
 // `baseDir`) and returns `"file:xxh3_64:..."` of its content bytes, or empty if unreadable.
-std::string HashExistingFile(std::string_view rawPath, fs::path const& baseDir) {
-  if (rawPath.empty())
+std::string HashExistingFile(
+    std::string_view rawPath,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  if (rawPath.empty()) {
     return {};
+  }
   fs::path p{std::string(rawPath)};
   std::error_code ec;
-  if (!fs::is_regular_file(p, ec) && p.is_relative() && !baseDir.empty())
+  if (!fs::is_regular_file(p, ec) && p.is_relative() && !baseDir.empty()) {
     p = (baseDir / p).lexically_normal();
-  if (!fs::is_regular_file(p, ec))
+  }
+  if (!fs::is_regular_file(p, ec)) {
     return {};
-  if (std::ifstream in(p, std::ios::binary); in)
-    return "file:" + HashBytes(std::string(std::istreambuf_iterator<char>(in), {}));
-  return {};
+  }
+  std::string const key = p.lexically_normal().generic_string();
+  if (cache != nullptr) {
+    if (auto const it = cache->find(key); it != cache->end()) {
+      return it->second;
+    }
+  }
+  std::string digest;
+  if (std::ifstream in(p, std::ios::binary); in) {
+    digest = "file:" + HashBytes(std::string(std::istreambuf_iterator<char>(in), {}));
+  }
+  if (cache != nullptr) {
+    cache->emplace(key, digest);
+  }
+  return digest;
+}
+
+std::string ShortDisplayPath(std::string_view p);
+
+std::string NormalizePathForHash(
+    std::string_view raw,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  if (raw.empty()) {
+    return {};
+  }
+  fs::path const p = fs::path(std::string(raw)).lexically_normal();
+  if (!LooksLikeAbsolutePath(raw)) {
+    return p.generic_string();
+  }
+  std::string generic = p.generic_string();
+  if (std::string shortened = ShortDisplayPath(generic); shortened != generic) {
+    return shortened;
+  }
+  if (!baseDir.empty()) {
+    std::error_code ec;
+    fs::path const rel = fs::relative(p, baseDir, ec);
+    if (!ec && IsStrictlyContainedRelativePath(rel)) {
+      return rel.generic_string();
+    }
+    fs::path const parent = baseDir.parent_path();
+    if (!parent.empty() && parent != parent.root_path() && fs::exists(p, ec)) {
+      fs::path const parentRel = fs::relative(p, parent, ec);
+      if (!ec && IsStrictlyContainedRelativePath(parentRel)) {
+        return (".." / parentRel).generic_string();
+      }
+    }
+  }
+  if (std::string h = HashExistingFile(raw, {}, cache); !h.empty()) {
+    return h;
+  }
+  return generic;
+}
+
+void NormalizeJsonPaths(
+    picojson::value& v,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  if (v.is<picojson::object>()) {
+    for (auto& [k, child] : v.get<picojson::object>()) {
+      if (k == "at") {
+        continue;
+      }
+      NormalizeJsonPaths(child, baseDir, cache);
+    }
+  } else if (v.is<picojson::array>()) {
+    for (picojson::value& child : v.get<picojson::array>()) {
+      NormalizeJsonPaths(child, baseDir, cache);
+    }
+  } else if (v.is<std::string>()) {
+    std::string const& s = v.get<std::string>();
+    if (LooksLikeAbsolutePath(s)) {
+      v = picojson::value{NormalizePathForHash(s, baseDir, cache)};
+    } else if (!s.empty() && (s.front() == '{' || s.front() == '[')) {
+      picojson::value nested;
+      std::string err;
+      picojson::parse(nested, s.begin(), s.end(), &err);
+      if (err.empty()) {
+        NormalizeJsonPaths(nested, baseDir, cache);
+        v = picojson::value{nested.serialize()};
+      }
+    }
+  }
+}
+
+std::string PortableJsonString(
+    std::string_view rawJson,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  picojson::value v;
+  std::string err;
+  picojson::parse(v, rawJson.begin(), rawJson.end(), &err);
+  if (!err.empty()) {
+    return std::string(rawJson);
+  }
+  NormalizeJsonPaths(v, baseDir, cache);
+  return v.serialize();
+}
+
+robotics::BotOverrideEntry PortableOverrideEntry(
+    robotics::BotOverrideEntry const& ov,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  robotics::BotOverrideEntry norm = ov;
+  if (!norm.replace.empty()) {
+    norm.replace = mochi::DynamicString(NormalizePathForHash(norm.replace, baseDir, cache));
+  }
+  if (!norm.with.empty()) {
+    norm.with = mochi::DynamicString(NormalizePathForHash(norm.with, baseDir, cache));
+  }
+  return norm;
+}
+
+std::string PortableOverridesJson(
+    mochi::DynamicArray<robotics::BotOverrideEntry> const& overrides,
+    fs::path const& baseDir,
+    FileHashCache* cache = nullptr) {
+  mochi::DynamicArray<robotics::BotOverrideEntry> norm;
+  norm.reserve(overrides.size());
+  for (robotics::BotOverrideEntry const& ov : overrides) {
+    norm.push_back(PortableOverrideEntry(ov, baseDir, cache));
+  }
+  return PortableJsonString(SReflect::ToJsonString(norm), baseDir, cache);
 }
 
 std::string HashBotFileTransitiveImpl(
@@ -3441,18 +3579,25 @@ struct ResolvedBotOverrideInfo {
   std::vector<std::string> appliedPaths;
 };
 
-std::string
-HashJsonKeys(picojson::object const& obj, std::string_view keyCsv, std::string_view extra = {}) {
+std::string HashJsonKeys(
+    picojson::object const& obj,
+    std::string_view keyCsv,
+    std::string_view extra = {},
+    fs::path const& baseDir = {},
+    FileHashCache* cache = nullptr) {
   std::string buf(extra);
   for (size_t pos = 0; pos <= keyCsv.size();) {
     size_t const comma = keyCsv.find(',', pos);
     std::string const k(keyCsv.substr(pos, comma - pos));
     buf.push_back('\x1f');
-    if (auto const it = obj.find(k); it != obj.end())
-      buf += it->second.is<std::string>() ? CanonicalJsonText(it->second.get<std::string>())
-                                          : it->second.serialize();
-    if (comma == std::string_view::npos)
+    if (auto const it = obj.find(k); it != obj.end()) {
+      picojson::value val = it->second;
+      NormalizeJsonPaths(val, baseDir, cache);
+      buf += val.is<std::string>() ? CanonicalJsonText(val.get<std::string>()) : val.serialize();
+    }
+    if (comma == std::string_view::npos) {
       break;
+    }
     pos = comma + 1;
   }
   return HashBytes(buf);
@@ -3477,6 +3622,7 @@ void ResolveSlotBotOverrides(
     LabConfig const& config,
     robotics::BotScenePrefab const& scene,
     fs::path const& sceneDir,
+    FileHashCache& fileHashCache,
     std::unordered_map<std::string, ResolvedBotOverrideInfo>& out,
     std::vector<std::pair<std::string, std::string>>& errors) {
   std::string_view const decl =
@@ -3525,7 +3671,9 @@ void ResolveSlotBotOverrides(
       continue;
     }
     if (!ovRes.appliedPaths.empty()) {
-      ResolvedBotOverrideInfo info{HashBytes(SReflect::ToJsonString(composed)), {}};
+      ResolvedBotOverrideInfo info{
+          HashBytes(PortableJsonString(SReflect::ToJsonString(composed), sceneDir, &fileHashCache)),
+          {}};
       for (mochi::DynamicString const& ap : ovRes.appliedPaths)
         info.appliedPaths.emplace_back(ap);
       out.emplace(botName, std::move(info));
@@ -3563,14 +3711,16 @@ void DiscoverStationValues(
   auto const hJson = [](auto const& obj) { return HashBytes(SReflect::ToJsonString(obj)); };
 
   using FileHasher = std::string (*)(std::string_view, fs::path const&);
+  FileHashCache fileHashCache;
   auto const requireFile = [&](std::string_view rawPath,
                                fs::path const& baseDir,
                                std::string const& ownerPath,
-                               FileHasher hasher = HashExistingFile) -> std::string {
+                               FileHasher hasher = nullptr) -> std::string {
     if (rawPath.empty()) {
       return {};
     }
-    std::string h = hasher(rawPath, baseDir);
+    std::string h = hasher != nullptr ? hasher(rawPath, baseDir)
+                                      : HashExistingFile(rawPath, baseDir, &fileHashCache);
     if (h.empty()) {
       botOverrideErrors.emplace_back(
           ownerPath, "referenced file not found: '" + std::string(rawPath) + "'");
@@ -3706,12 +3856,14 @@ void DiscoverStationValues(
          !s.actuators.empty() || s.explicitActuators || s.actuatorMode != "builtin" ||
              !ee.empty() || arm == "idc_jsc" || arm == "actuator" || arm.starts_with("actuator:"),
          robotsMissing}};
-    for (SlotGroup const& g : groups)
+    for (SlotGroup const& g : groups) {
       emit(
           p + g.suffix,
           g.file,
-          g.missingRef ? std::string{} : HashJsonKeys(sObj, g.keys, g.extra),
+          g.missingRef ? std::string{}
+                       : HashJsonKeys(sObj, g.keys, g.extra, labDir, &fileHashCache),
           g.active);
+    }
   }
   if (!config.sharedIk.spec.empty()) {
     std::string const specH = requireFile(config.sharedIk.spec, labDir, "control/sharedIk");
@@ -3723,7 +3875,8 @@ void DiscoverStationValues(
     return;
 
   std::unordered_map<std::string, ResolvedBotOverrideInfo> resolvedBotOv;
-  ResolveSlotBotOverrides(config, *scene, sceneDir, resolvedBotOv, botOverrideErrors);
+  ResolveSlotBotOverrides(
+      config, *scene, sceneDir, fileHashCache, resolvedBotOv, botOverrideErrors);
 
   std::string const sf = ShortDisplayPath(config.botScene);
   if (!scene->scene.baseScene.empty()) {
@@ -3738,10 +3891,11 @@ void DiscoverStationValues(
                       gStr = b.hasGravity ? "1" : "0",
                       slotH = rIt != resolvedBotOv.end() ? rIt->second.composedHash : "",
                       pathH = requireFile(b.path, sceneDir, p + "/path", HashBotFileTransitive);
-    std::string const botH = pathH.empty() ? std::string{}
-                                           : HashBytes(
-                                                 pathH + "|" + gStr + "|" + weld + "|" +
-                                                 SReflect::ToJsonString(b.overrides) + "|" + slotH);
+    std::string const botH = pathH.empty()
+        ? std::string{}
+        : HashBytes(
+              pathH + "|" + gStr + "|" + weld + "|" +
+              PortableOverridesJson(b.overrides, sceneDir, &fileHashCache) + "|" + slotH);
     emit(p + "/path", sf, botH);
     emit(p + "/parentFromBot", sf, hJson(b.parentFromBot));
     emit(p + "/hasGravity", sf, HashBytes(gStr), !b.hasGravity);
@@ -3755,10 +3909,14 @@ void DiscoverStationValues(
         std::string const stem = fs::path(std::string(ov.with)).stem().string();
         std::string const rp = p + "/overrides/replace/" + stem;
         std::string const wh = requireFile(ov.with, sceneDir, rp, HashBotFileTransitive);
-        emit(rp, sf, wh.empty() ? std::string{} : HashBytes(std::string(ov.replace) + "->" + wh));
+        std::string const rh = NormalizePathForHash(ov.replace, sceneDir, &fileHashCache);
+        emit(rp, sf, wh.empty() ? std::string{} : HashBytes(rh + "->" + wh));
       } else if (!ov.at.empty()) {
         std::string const ovAt(ov.at);
-        std::string hIn = SReflect::ToJsonString(ov);
+        std::string hIn = PortableJsonString(
+            SReflect::ToJsonString(PortableOverrideEntry(ov, sceneDir, &fileHashCache)),
+            sceneDir,
+            &fileHashCache);
         if (rIt != resolvedBotOv.end())
           for (std::string const& ap : rIt->second.appliedPaths)
             if (ap == ovAt ||
@@ -3795,8 +3953,12 @@ void DiscoverStationValues(
         sf,
         (fileParams && pVal.empty()) ? std::string{} : HashBytes(std::string(s.type) + "|" + pVal));
   }
-  for (robotics::SceneColliderEntry const& c : scene->sceneCollision)
-    emit("sceneCollision/" + std::string(c.name), sf, hJson(c));
+  for (robotics::SceneColliderEntry const& c : scene->sceneCollision) {
+    emit(
+        "sceneCollision/" + std::string(c.name),
+        sf,
+        HashBytes(PortableJsonString(SReflect::ToJsonString(c), sceneDir, &fileHashCache)));
+  }
 }
 
 } // namespace
