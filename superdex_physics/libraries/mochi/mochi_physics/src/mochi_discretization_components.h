@@ -197,10 +197,17 @@ struct CFemSurfaceDiscretization : public CVariant<
                                        CFemSurfaceDiscretizationP1Q12,
                                        CFemSurfaceDiscretizationP1Q16> {
   using CVariant::CVariant;
+
+  // Undeformed size and total area of the surface over which contact is integrated.
+  Real3 referenceSize{};
+  real referenceArea = 0_r;
+
   static CFemSurfaceDiscretization Create(
       ActorBoundaryElementType const& elementType,
       TriangularMesh const& surfaceMesh) {
     CFemSurfaceDiscretization surfaceDiscr = CreateNoInitialize(elementType);
+    surfaceDiscr.referenceSize = surfaceMesh.GetAabb().GetSize();
+    surfaceDiscr.referenceArea = surfaceMesh.GetTotalMeasure();
     surfaceDiscr.Visit([&](auto& discr) {
       using ElementT = typename std::decay_t<decltype(discr)>::ElementT;
       discr.femElements = ElementT::CreateElements(surfaceMesh);

@@ -1895,6 +1895,14 @@ static void ExpectParallelMatchesSerial(
   }
 }
 
+// Almost massless actors isolate contact from inertia. These tests assemble but never solve,
+// so use a loose solver tolerance rather than changing the masses or contact forces.
+static void SetAssemblyOnlyTolerance(Scene* scene) {
+  SolverParams params = scene->GetSolverParams();
+  params.nonLinearSolver.absTol = 1_r;
+  scene->SetSolverParams(params, test::ExpectOK{});
+}
+
 // Base class to implement contact tests between a colliding actor and a collider actor. The tests
 // create a Mochi scene with both actors, compute objective, residual and dresidual at the initial
 // state, and validate the residual and dresidual through finite differences.
@@ -1959,6 +1967,7 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
 
   void SetUp() override { // Called just before each test case
     test::MochiSceneTestBase::SetUp();
+    SetAssemblyOnlyTolerance(_scene);
 
     // Initialize result
     _objective = 0.0;
@@ -3441,6 +3450,8 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
   SkinnedScene AssembleScene(bool isSoftSkinned, bool isBoxStatic) {
     _mochiContext->DestroyScene(_scene);
     _scene = _mochiContext->CreateScene("MochiPhysicsTest");
+    SetAssemblyOnlyTolerance(_scene);
+
     auto& reg = GetRegistry();
     ArticulatedActorParams skeletonParams = MakeThreeBoneSkeletonParams(_mochiContext);
     Actor* articulatedActor = nullptr;
@@ -6481,4 +6492,73 @@ TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
             deformable::kAsyncContactChunksPerTask * deformable::kAsyncContactChunkSize);
         ExpectParallelMatchesSerial(serial, parallel);
       });
+}
+
+using TooStiffContact = MochiSceneTestBase;
+
+// In units of epsilon, the limit is the same in both precisions.
+static constexpr real kEpsilon = std::numeric_limits<real>::epsilon();
+static constexpr real kTooStiffPenalty = 1e3_r / kEpsilon;
+
+TEST_F(TooStiffContact, WarnsOnCreationAndChange) {
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.nonLinearSolver.absTol = 1e-3_r;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+
+  RigidActorParams params;
+  params.shape = CreateUnitCubeTetMeshShape(_mochiContext);
+  params.colliderType = ColliderType::Box;
+  params.contact.penaltyCoefficient = kTooStiffPenalty;
+  params.contact.penaltySmoothingHalfDistance = 1e3_r * kEpsilon;
+  Actor* const actor = _scene->CreateRigidActor(params, ExpectOK{}); // Does not warn
+
+  params.contact.penaltySmoothingHalfDistance = 3e2_r * kEpsilon;
+  {
+    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    actor->SetContactParams(params.contact, ExpectOK{});
+  }
+  {
+    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    _scene->CreateRigidActor(params, ExpectOK{});
+  }
+
+  // The smoothing distance of an actor that isn't a collider doesn't matter, but its penalty does
+  RigidActorParams collidingParams = params;
+  collidingParams.colliderType = ColliderType::None;
+  _scene->CreateRigidActor(collidingParams, ExpectOK{}); // Does not warn
+  collidingParams.contact.penaltyCoefficient = std::numeric_limits<real>::max();
+  {
+    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    _scene->CreateRigidActor(collidingParams, ExpectOK{});
+  }
+
+  // A looser tolerance allows stiffer contact. In Global mode, it's a force: 1 N is still tight.
+  solverParams.nonLinearSolver.absTol = 1_r;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+  _scene->CreateRigidActor(params, ExpectOK{}); // Does not warn
+
+  solverParams.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+  ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+  _scene->CreateRigidActor(params, ExpectOK{});
+}
+
+// The cube's own smoothing distance is large enough for the overridden penalty, but not the
+// ground's.
+TEST_F(TooStiffContact, WarnsOnPairOverride) {
+  RigidActorParams params;
+  params.shape = CreateUnitCubeTetMeshShape(_mochiContext);
+  ActorHandle const cube = _scene->CreateRigidActor(params, ExpectOK{})->GetHandle();
+  params.isStatic = true;
+  params.colliderType = ColliderType::Box;
+  params.contact.penaltySmoothingHalfDistance = 0_r;
+  ActorHandle const ground = _scene->CreateRigidActor(params, ExpectOK{})->GetHandle();
+
+  for (auto const& [a, b] : {std::pair{cube, ground}, std::pair{ground, cube}}) {
+    _scene->SetContactPairParamsOverride(a, b, {.penaltyCoefficient = 1e6_r}, ExpectOK{});
+
+    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    _scene->SetContactPairParamsOverride(
+        a, b, {.penaltyCoefficient = kTooStiffPenalty}, ExpectOK{});
+  }
 }

@@ -1355,6 +1355,12 @@ void SceneImpl::SetContactPairParamsOverride(
   table.Set(entityA, entityB, paramsOverride);
   sleep::WakeUp(_registry, entityA);
   sleep::WakeUp(_registry, entityB);
+
+  // Either actor can be the collider.
+  contact::WarnIfTooStiff(*GetActor(actorA), GetActor(actorB));
+  if (entityA != entityB) {
+    contact::WarnIfTooStiff(*GetActor(actorB), GetActor(actorA));
+  }
 }
 
 void SceneImpl::ClearContactPairParamsOverride(
@@ -1845,7 +1851,7 @@ Actor* SceneImpl::CreateRigidActorImpl(
     sleep::WakeUp(_registry, e);
   }
   _registry.emplace<TagFullyInitialized>(e);
-  ValidateNewActorComposition(e);
+  ValidateNewActor(e);
   return GetActor(newHandle);
 }
 
@@ -1918,7 +1924,7 @@ Actor* SceneImpl::CreateSoftActorImpl(
 
   island::CreateForActor(_registry, e); // Must be in an island to simulate
   _registry.emplace<TagFullyInitialized>(e);
-  ValidateNewActorComposition(e);
+  ValidateNewActor(e);
   ++_numActors;
   return GetActor(newHandle);
 }
@@ -1946,7 +1952,7 @@ Actor* SceneImpl::CreateShellActorImpl(
 
   island::CreateForActor(_registry, e); // Must be in an island to simulate
   _registry.emplace<TagFullyInitialized>(e);
-  ValidateNewActorComposition(e);
+  ValidateNewActor(e);
   ++_numActors;
   return GetActor(newHandle);
 }
@@ -1973,7 +1979,7 @@ Actor* SceneImpl::CreateRodActorImpl(
 
   island::CreateForActor(_registry, e);
   _registry.emplace<TagFullyInitialized>(e);
-  ValidateNewActorComposition(e);
+  ValidateNewActor(e);
   ++_numActors;
   return GetActor(newHandle);
 }
@@ -2588,7 +2594,7 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
 
   ++_numActors;
   _registry.emplace<TagFullyInitialized>(e); // Do this last
-  ValidateNewActorComposition(e);
+  ValidateNewActor(e);
   return GetActor(GetActorHandle(e, GetHandle()));
 }
 
@@ -3551,8 +3557,8 @@ void SceneImpl::RegisterActorQuery(
 }
 
 // Called when a new actor is created. Attempts to catch bugs caused by inconsistently
-// configured ECS components.
-void SceneImpl::ValidateNewActorComposition(ecs::Entity e) const {
+// configured ECS components. Also warns if the actor's contact is too stiff.
+void SceneImpl::ValidateNewActor(ecs::Entity e) const {
 #if MOCHI_ASSERT_ENABLED
   MOCHI_ASSERT(_registry.valid(e));
   MOCHI_ASSERT(ecs::Has<CActorInfo>(_registry, e), "Missing required component");
@@ -3656,6 +3662,8 @@ void SceneImpl::ValidateNewActorComposition(ecs::Entity e) const {
         "Missing required CConvergenceStatus component.");
   }
 #endif // MOCHI_ASSERT_ENABLED
+
+  contact::WarnIfTooStiff(*ecs::Get<CActorInterface const>(_registry, e).ptr);
 }
 
 CallbackHandle SceneImpl::GenerateNewCallbackHandle(CallbackType type) {

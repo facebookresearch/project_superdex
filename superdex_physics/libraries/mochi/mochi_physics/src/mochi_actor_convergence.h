@@ -45,6 +45,9 @@ struct CActorConvergenceWeights : NoCopy {
   bool isValid = false;
 };
 
+// Acceleration that sets the force scale of the scene: gravity, but at least 1 m/s^2.
+[[nodiscard]] real GetReferenceAcceleration(ecs::Registry const& reg);
+
 /**
  * @brief Recomputes convergence weights if the actor is participating in the solver (@ref
  * CActorSnle::useInSolver == true) and the weights are stale (@ref

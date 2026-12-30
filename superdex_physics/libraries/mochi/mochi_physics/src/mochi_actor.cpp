@@ -668,6 +668,7 @@ class ActorInterfaceImpl : public ActorInterface {
     WakeUp();
     *params = newParams;
     WakeUp();
+    contact::WarnIfTooStiff(*this);
   }
 
   ColliderType GetColliderType() const override {

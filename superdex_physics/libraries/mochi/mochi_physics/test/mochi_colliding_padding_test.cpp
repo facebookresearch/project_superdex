@@ -190,6 +190,7 @@ TEST_F(MochiCollidingPadding, NegativeColliderPaddingDoesNotCullRotatedCube) {
     colliderParams.isStatic = isStaticCollider;
     colliderParams.hasGravity = false;
     colliderParams.worldFromLocal.SetTranslation(Real3{-0.5_r, -0.5_r, -0.5_r});
+    colliderParams.contact.penaltyCoefficient = kPenalty;
     colliderParams.contact.penaltySmoothingHalfDistance = 0_r;
     colliderParams.contact.penaltyThresholdDefault = -0.01_r;
     Actor* const collider = _scene->CreateRigidActor(colliderParams, test::ExpectOK{});

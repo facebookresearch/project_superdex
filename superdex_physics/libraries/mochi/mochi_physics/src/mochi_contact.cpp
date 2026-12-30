@@ -16,6 +16,8 @@
 
 #include "mochi_contact.h"
 
+#include "mochi_actor.h"
+#include "mochi_actor_convergence.h"
 #include "mochi_articulated_body.h"
 #include "mochi_blended.h"
 #include "mochi_capture.h"
@@ -56,6 +58,7 @@
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/sparsity_utils.h>
 #include <mochi_core/utils/spmat_utils.h>
+#include <mochi_core/utils/string_utils.h>
 
 #include <algorithm>
 #include <array>
@@ -63,10 +66,12 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
@@ -5842,6 +5847,123 @@ void mochi::contact::FlagPotentialSyncColliders(ecs::Registry& reg) {
         "isPotentialSyncCollider should flag exactly the colliders that sync lists hold.");
   });
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
+}
+
+// Undeformed extent and total area of the selected contact surface. Shapes without a triangle
+// mesh have no surface-area bound on the estimate.
+[[nodiscard]] static std::pair<Real3, real> GetReferenceContactGeometry(
+    ecs::Registry const& reg,
+    ecs::Entity e) {
+  if (auto const* surface = ecs::TryGet<CFemSurfaceDiscretization const>(reg, e)) {
+    return {surface->referenceSize, surface->referenceArea};
+  }
+
+  auto const& shape = ecs::Get<CShape const>(reg, e).shape;
+  if (auto const& mesh = shape->GetSurfaceMesh()) {
+    return {mesh->GetAabb().GetSize(), mesh->GetTotalMeasure()};
+  }
+
+  return {GetAabb(shape->GetBoundingVolume(ErrorAssert{})).GetSize(), kInf};
+}
+
+[[nodiscard]] static bool IsTooStiff(Actor const& actor, Actor const* collider) {
+  auto const [reg, e] = GetActorRegistryAndEntity(&actor, ErrorAssert{});
+  bool const isColliding = ecs::Has<TagUseContact>(*reg, e);
+  bool const hasCollider = (collider ? *collider : actor).GetColliderType() != ColliderType::None;
+  bool const hasContact = collider ? isColliding && hasCollider : isColliding || hasCollider;
+  if (!hasContact || actor.IsStatic()) {
+    return false;
+  }
+
+  auto params = actor.GetContactParams(ErrorAssert{});
+
+  static_assert(
+      static_cast<int>(ActorType::Count) == 6,
+      "Please update the contact area below if new actor types are introduced");
+  auto const [size, surfaceArea] = GetReferenceContactGeometry(*reg, e);
+  // Only the colliding actor integrates over its mesh. A collider alone can present a larger
+  // surface, e.g. a box around a diagonal strip.
+  real const boxArea = Max(size[0] * size[1], size[1] * size[2], size[2] * size[0]);
+  real const area = CollidingIntegralDim(*reg, e) == 1
+      ? Norm(size) * params.collidingPenaltyLengthScale // Rod in contact along its centerline
+      : isColliding ? Min(surfaceArea, boxArea)
+                    : boxArea;
+
+  if (collider) {
+    // Keep the penalty in Pa/m: `area` already includes the length scale of rods, and we don't
+    // integrate over the points of point-cloud colliders. The padding only shifts the threshold,
+    // which is reset below.
+    params = CombineContactParams(
+        params,
+        collider->GetContactParams(ErrorAssert{}),
+        FindContactPairParamsOverride(
+            *reg, e, GetActorRegistryAndEntity(collider, ErrorAssert{}).e),
+        collider->IsStatic(),
+        /*collidingIntegralDim=*/2,
+        /*colliderIntegralDim=*/0,
+        /*colliderPenaltyLengthScale=*/1_r,
+        /*collidingPadding=*/0_r,
+        /*logWarnings=*/false);
+  } else if (!hasCollider) {
+    // Contact uses the smoothing distance of the collider, which is unknown: assume the default.
+    params.penaltySmoothingHalfDistance = ContactParams{}.penaltySmoothingHalfDistance;
+  }
+
+  real const mass = actor.GetMass(ErrorAssert{});
+  if (mass == 0_r || params.penaltyCoefficient == 0_r) {
+    return false;
+  }
+
+  // Estimated relative force tolerance, which treats absTol as a force in Global mode. The floor of
+  // 1000 epsilon is empirical, and accounts for the rounding of other terms.
+  real constexpr kEpsilon = std::numeric_limits<real>::epsilon();
+  real const weight = mass * GetReferenceAcceleration(*reg);
+  auto const& solver = reg->ctx<CSimulationParams const>().nonLinearSolver;
+  static_assert(
+      static_cast<int>(NonLinearSolverConvergenceMode::Count) == 2,
+      "Please update the tolerance below if new convergence modes are introduced");
+  bool const isGlobal = solver.convergenceMode == NonLinearSolverConvergenceMode::Global;
+  real const tolerance = Max(isGlobal ? solver.absTol / weight : solver.absTol, 1000_r * kEpsilon);
+
+  // Rounding error of contact distances, which grows with the actor's size.
+  real const distanceError = 0.5_r * kEpsilon * Max(size);
+
+  // Penetration at which that error changes the contact force by about 1 (no smoothing) to 5 times
+  // the tolerance. Contact is too stiff if it supports the actor's weight at less penetration.
+  real const penetration = distanceError / tolerance;
+  params.penaltyThresholdDefault = 0_r; // Measure penetration from where the force starts
+  using V = BatchReal<1>;
+  V pressure, unused;
+  ComputeBatchContactPenaltyForceNormDForceNorm<1>(
+      pressure,
+      unused,
+      V{-penetration},
+      /*alignmentWeight=*/V{1_r},
+      /*alignmentFactor=*/V{1_r},
+      params,
+      /*config=*/{},
+      /*assemDForceNorm=*/false);
+  return pressure[0] * area > weight;
+}
+
+void mochi::contact::WarnIfTooStiff(Actor const& actor, Actor const* collider) {
+  if (!IsLogChannelEnabled(LogChannel::Warning) || !IsTooStiff(actor, collider)) {
+    return;
+  }
+
+  std::string const contact = collider
+      ? Format("actor '%s' with collider '%s'", actor.GetName(), collider->GetName())
+      : actor.GetColliderType() != ColliderType::None
+      ? Format("actor '%s'", actor.GetName())
+      : Format(
+            "colliding-only actor '%s' with a collider of default penaltySmoothingHalfDistance",
+            actor.GetName());
+  MOCHI_LOG_WARNING(
+      "Contact of %s may be too stiff for %s precision. If the solver fails to converge, consider "
+      "reducing penaltyCoefficient or increasing the collider's penaltySmoothingHalfDistance.%s",
+      contact.c_str(),
+      MOCHI_USE_DOUBLE_PRECISION ? "double" : "single",
+      MOCHI_USE_DOUBLE_PRECISION ? "" : " Switching to double precision may also help.");
 }
 
 namespace {

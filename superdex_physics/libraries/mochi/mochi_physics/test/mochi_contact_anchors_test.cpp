@@ -1283,7 +1283,13 @@ TEST_F(FrictionAnchors, PlacingArticulatedActorDropsAnchorsOfSkin) {
   CreatePlane();
   ecs::Entity const plane = GetEntity(_plane);
   Actor* skinned = test::CreateThreeBoneSkinnedActor(
-      _mochiContext, _scene, 0_r, 0_r, 0_r, ActorBoundaryElementType::Default);
+      _mochiContext,
+      _scene,
+      0_r,
+      0_r,
+      0_r,
+      ActorBoundaryElementType::Default,
+      {.linkDensity = 1e3_r});
   ExpectAnchorComponents(skinned);
   Actor* staticLink = GetLink(skinned, 0);
   ASSERT_TRUE(GetRegistry().all_of<TagStaticActor>(GetEntity(staticLink)));

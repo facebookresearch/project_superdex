@@ -636,6 +636,10 @@ static void GetArticulatedActorResidualWeights(
   }
 }
 
+real GetReferenceAcceleration(ecs::Registry const& reg) {
+  return Max(1_r, Norm<3>(reg.ctx<CSceneGravity const>().accel));
+}
+
 void UpdateActorConvergenceWeights(
     ecs::Registry const& reg,
     ecs::Entity actor,
@@ -653,8 +657,7 @@ void UpdateActorConvergenceWeights(
     return;
   }
 
-  // Use gravity as characteristic acceleration (clamped to ≥1 m/s²).
-  real const aRef = Max(1_r, Norm<3>(reg.ctx<CSceneGravity>().accel));
+  real const aRef = GetReferenceAcceleration(reg);
 
   if (ecs::Has<TagArticulatedActor>(reg, actor)) {
     GetArticulatedActorResidualWeights(reg, actor, aRef, outWeights.values);

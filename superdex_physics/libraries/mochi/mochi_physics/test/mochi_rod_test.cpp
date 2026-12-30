@@ -1657,6 +1657,25 @@ TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesPointCloudCo
       kEndpointSpeed, GetRegistry().get<CConservativeStepBounds const>(entity).maxGeometrySpeed);
 }
 
+TEST_F(MochiRodSurfaceMeshes, StiffnessWarningUsesSelectedContactGeometry) {
+  ShapeHandle const shape = CreateRodShapeWithContactSkin();
+  for (bool const useContactSkin : {false, true}) {
+    // Against 7.35 N of weight, the 0.75 m centerline with a 1 cm width gives 5.625 N.
+    // The skin gives 5 N: its two triangles cover only half their 20 x 10 cm box.
+    auto params = GetRodActorParams(shape, useContactSkin);
+    params.colliderType = ColliderType::PointCloud;
+    params.contact.collidingPenaltyLengthScale = 0.01_r;
+    params.contact.penaltySmoothingHalfDistance = 0_r;
+    params.contact.penaltyCoefficient =
+        (useContactSkin ? 5_r : 2_r) / std::numeric_limits<real>::epsilon();
+    Actor* const rod = _scene->CreateRodActor(params, test::ExpectOK{}); // Does not warn
+
+    params.contact.penaltyCoefficient *= 2_r;
+    test::ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    rod->SetContactParams(params.contact, test::ExpectOK{});
+  }
+}
+
 TEST_F(MochiRodSurfaceMeshes, ReferenceConfigQueriesMatchInput) {
   ShapeHandle shape = CreateRodShapeWithVisualMesh();
   Actor* actor = CreateTestRodActor(shape);
@@ -3389,6 +3408,8 @@ class MochiRodDampingTest : public test::MochiSceneTestBase {
     RodActorParams params;
     params.shape = shape;
     params.material = material;
+    // These tests have no colliders. A lower penalty avoids the warning for long or light rods.
+    params.contact.penaltyCoefficient = 1e6_r;
     return _scene->CreateRodActor(params, ErrorAssert{});
   }
 
@@ -4253,6 +4274,7 @@ TEST_F(MochiRodPoseTest, SetRodPoseAcceptsShortElementFarFromOrigin) {
   RodActorParams params;
   params.shape = experimental::CreatePolylineShape(
       _mochiContext, nodes, axes, /*isClosedLoop=*/false, test::ExpectOK{});
+  params.contact.penaltyCoefficient = 1e4_r; // Avoid a stiffness warning for the long first edge.
   Actor* rod = _scene->CreateRodActor(params, test::ExpectOK{});
   auto pose = test::GetRodPose(*rod);
   Unflatten<Real3>(MakeSpan(pose.displacements))[1][0] = -kTurn * kLength;
@@ -4461,6 +4483,8 @@ class MochiRodPlasticityScene : public test::MochiSceneTestBase {
     params.shape = shape;
     params.material = material;
     params.hasGravity = false;
+    // These tests have no colliders. A lower penalty avoids the warning at this solver tolerance.
+    params.contact.penaltyCoefficient = 1e6_r;
     _actor = _scene->CreateRodActor(params, ErrorAssert{});
     return _actor;
   }
@@ -5042,6 +5066,7 @@ TEST_F(MochiRodPlasticityScene, AdvanceMatchesPerStencilReturn) {
         CreatePolylineShape(_scene->GetContext(), nodes, frameAxes, isClosedLoop, ErrorAssert{});
     params.material = Material(kBendingYieldEnergy, 0.2_r, kTorsionYieldEnergy, 0.3_r);
     params.hasGravity = false;
+    params.contact.penaltyCoefficient = 1e6_r;
     Actor* rod = _scene->CreateRodActor(params, ErrorAssert{});
     // Bend and twist the rod nonuniformly.
     auto pose = test::GetRodPose(*rod);

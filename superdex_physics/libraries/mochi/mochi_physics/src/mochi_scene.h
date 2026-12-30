@@ -226,7 +226,7 @@ class SceneImpl final : public Scene {
       QueryHandle preallocatedHandle,
       bool computeImmediately,
       Error& error);
-  void ValidateNewActorComposition(ecs::Entity e) const;
+  void ValidateNewActor(ecs::Entity e) const;
   Actor* CreateShellActorImpl(
       ShellActorParams const& params,
       std::shared_ptr<TriangularMeshShape const> shapePtr,

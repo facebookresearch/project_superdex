@@ -718,10 +718,17 @@ TEST(TunerScene, RobotsFollowTheirControllerInputs) {
 }
 
 TEST_IF(MOCHI_INTERNAL, TunerScene, DrawsARodsContactSkin) {
-  std::unique_ptr<TunerScene> scene = LoadScene(
-      mochi::test::GetAssetPath(
-          "prefabs/internal/autonomous_craftsman/fixtures/bundling_fixtures/bundling_rods/"
-          "cable_10mm/cable_10mm.superdex_prefab"));
+  std::unique_ptr<TunerScene> scene;
+  {
+#if !MOCHI_USE_DOUBLE_PRECISION
+    // Loading this cable triggers the contact stiffness warning in single precision.
+    auto const quiet = mochi::test::SuppressLogWarning();
+#endif // !MOCHI_USE_DOUBLE_PRECISION
+    scene = LoadScene(
+        mochi::test::GetAssetPath(
+            "prefabs/internal/autonomous_craftsman/fixtures/bundling_fixtures/bundling_rods/"
+            "cable_10mm/cable_10mm.superdex_prefab"));
+  }
   ASSERT_NE(scene, nullptr);
   ASSERT_EQ(scene->GetDeformables().size(), 1u);
   TunerDeformable const& cable = scene->GetDeformables()[0];

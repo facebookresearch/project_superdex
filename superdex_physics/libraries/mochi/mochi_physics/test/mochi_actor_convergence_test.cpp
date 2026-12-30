@@ -72,15 +72,15 @@ class ActorConvergenceWeightsTest : public test::MochiSceneTestBase {
   //   absTol = lo  →  |r0|_W >  lo  →  solver requires at least one iteration.
   void TestWeightedNormBound(std::function<Actor*()> setup, real hi, real lo) {
     ResetScene();
-    auto* actor = setup();
     SetConvergenceTestParams(hi);
+    auto* actor = setup();
     _scene->Step(kDt);
     EXPECT_EQ(0, _scene->GetSolverStats().maxNonLinearIters);
     EXPECT_EQ(ConvergenceStatus::Converged, actor->GetConvergenceStatus());
 
     ResetScene();
-    actor = setup();
     SetConvergenceTestParams(lo);
+    actor = setup();
     _scene->Step(kDt);
     EXPECT_GT(_scene->GetSolverStats().maxNonLinearIters, 0);
     EXPECT_EQ(ConvergenceStatus::Converged, actor->GetConvergenceStatus());

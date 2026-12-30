@@ -881,9 +881,10 @@ GetCollidingPadding(ContactAssemblyReg const& reg, ecs::Entity colliding, ecs::E
  * For point-cloud colliders, this is the contact radius.
  * @param collidingPadding Colliding padding [m] added to the collider's penalty threshold, as
  * returned by @ref GetCollidingPadding.
+ * @param logWarnings Whether to warn about incompatible friction coefficients.
  * @return Combined contact parameters for the pair.
  */
-inline ContactParams CombineContactParams(
+[[nodiscard]] inline ContactParams CombineContactParams(
     ContactParams const& collidingParams,
     ContactParams const& colliderParams,
     ContactPairParamsOverride const* paramsOverride,
@@ -891,7 +892,8 @@ inline ContactParams CombineContactParams(
     int collidingIntegralDim,
     int colliderIntegralDim,
     real colliderPenaltyLengthScale,
-    real collidingPadding) {
+    real collidingPadding,
+    bool logWarnings = true) {
   ContactParams pairParams =
       CombineDissipationCoefficients(collidingParams, colliderParams, paramsOverride);
   // Penalty coefficient, friction falloff velocity and friction presliding displacement: Use the
@@ -916,7 +918,7 @@ inline ContactParams CombineContactParams(
 
   bool const hasFrictionOverride = paramsOverride != nullptr &&
       (paramsOverride->coulombFrictionCoefficient || paramsOverride->viscousFrictionCoefficient);
-  if (!hasFrictionOverride &&
+  if (logWarnings && !hasFrictionOverride &&
       Max(collidingParams.coulombFrictionCoefficient, collidingParams.viscousFrictionCoefficient) >
           0_r &&
       Max(colliderParams.coulombFrictionCoefficient, colliderParams.viscousFrictionCoefficient) >
@@ -1404,6 +1406,15 @@ void UpdateConservativePotentialColliders(ecs::Registry& reg);
 // Returns the axis on which the centers of the finite boxes vary most, along which
 // UpdateConservativePotentialColliders sweeps, or 0 (x) if no box is finite.
 [[nodiscard]] size_t SelectSweepAxis(Span<Aabb const> bounds);
+
+// Warns if contact is so stiff that rounding of the contact distance may keep the solver from
+// converging. With a collider, this checks the actor's contact with it, using the pair's
+// parameters. Without one, it checks the actor's own contact parameters, but assumes the default
+// smoothing distance if the actor isn't a collider, because contact uses the collider's.
+// TODO: Static actors aren't checked, except fixed articulated links at creation. Soft actors
+// nested in a skeleton and blended skins aren't checked at creation, because they get their contact
+// after ValidateNewActor, which runs the check.
+void WarnIfTooStiff(Actor const& actor, Actor const* collider = nullptr);
 
 void InitializeOnce(ecs::Registry& reg);
 

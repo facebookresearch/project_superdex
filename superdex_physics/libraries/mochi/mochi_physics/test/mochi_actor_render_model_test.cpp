@@ -67,7 +67,8 @@ TEST_F(ActorRenderModelTest, ActorWithoutARenderModelErrors) {
 }
 
 TEST_F(ActorRenderModelTest, EachArticulatedLinkKeepsItsRenderModel) {
-  ArticulatedActorParams params = MakeThreeBoneSkeletonParams(_mochiContext);
+  ArticulatedActorParams params =
+      MakeThreeBoneSkeletonParams(_mochiContext, {.linkDensity = 1e3_r});
   RenderModelParams const model = MakeRenderModel("models/forearm.glb");
   params.links[1].renderModel = model;
 

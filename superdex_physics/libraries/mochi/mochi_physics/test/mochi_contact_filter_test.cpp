@@ -511,7 +511,7 @@ static void ExpectSkinContactWithLinksIsOptIn(Scene* scene, Actor* articulated) 
 
 TEST_F(MochiContactFilter, SkinContactWithLinksIsOptIn) {
   Actor* articulated = test::CreateThreeBoneSkinnedActor(
-      _mochiContext, _scene, 0_r, 0_r, 0_r, ActorBoundaryElementType::P1Q1);
+      _mochiContext, _scene, 0_r, 0_r, 0_r, ActorBoundaryElementType::P1Q1, {.linkDensity = 1e3_r});
   ExpectSkinContactWithLinksIsOptIn(_scene, articulated);
 }
 
