@@ -18,14 +18,19 @@ import os
 import tempfile
 import unittest
 from collections.abc import Iterator
+from typing import Any
 from unittest import mock
 
+import torch
 from superdex.learning.common import checkpoints
 from superdex.learning.common.checkpoints import (
     fetch,
+    is_partial_file,
     latest_checkpoint,
     LocalSyncer,
     LOG,
+    REPLAY,
+    replay_files,
     restore,
     synced,
     trim_log,
@@ -40,8 +45,15 @@ def touch(path: str, text: str = "") -> str:
 
 
 def checkpoint(directory: str, iteration: int) -> None:
-    for suffix in ("json", "superdex_policy", "pt"):
+    for suffix in ("json", "superdex_policy"):
         touch(os.path.join(directory, f"model_{iteration}.{suffix}"), str(iteration))
+    save(directory, iteration)
+
+
+def save(directory: str, iteration: int, locator: dict[str, Any] | None = None) -> None:
+    infos = {} if locator is None else {"replay_locator": locator}
+    path = os.path.join(directory, f"model_{iteration}.pt")
+    torch.save({"iter": iteration, "infos": infos}, path)
 
 
 class FakeMirror:
@@ -54,13 +66,27 @@ class FakeMirror:
     def _local(self, url: str) -> str:
         return os.path.join(self.root, url.removeprefix("fake://"))
 
-    def restore(self, url: str, log_dir: str) -> str | None:
-        self.calls.append("restore")
-        return restore(self._local(url), log_dir)
+    def restore(
+        self, url: str, log_dir: str, *, fetch_replay: bool = True
+    ) -> str | None:
+        self.calls.append("restore with replay" if fetch_replay else "restore")
+        return restore(self._local(url), log_dir, fetch_replay=fetch_replay)
 
-    def fetch(self, url: str) -> str:
-        self.calls.append("fetch")
-        return fetch(self._local(url))
+    def fetch(
+        self, url: str, *, fetch_replay: bool = False, dest: str | None = None
+    ) -> str:
+        self.calls.append("fetch with replay" if fetch_replay else "fetch")
+        local = self._local(url)
+        if dest is None:
+            return fetch(local, fetch_replay=fetch_replay)
+        if os.path.isdir(local):
+            ckpt = restore(local, dest, fetch_replay=fetch_replay)
+            if ckpt is None:
+                raise FileNotFoundError(f"no checkpoint in {url}")
+            return ckpt
+        out = os.path.join(dest, os.path.basename(local))
+        checkpoints.copy_file(local, out)
+        return out
 
     @contextlib.contextmanager
     def synced(self, log_dir: str, url: str, interval_s: float) -> Iterator[None]:
@@ -103,6 +129,59 @@ class CheckpointsTest(unittest.TestCase):
         )
         self.assertIsNone(restore(os.path.join(self.root, "empty"), fresh))
 
+    def test_a_restore_cut_short_leaves_no_checkpoint_for_the_retry(self) -> None:
+        folder = "replay_segments/b"
+        shards = [f"{folder}/{name}" for name in ("a.pt", "b.pt", "manifest.json")]
+        for name in (*shards, REPLAY):
+            touch(os.path.join(self.run_dir, name), name)
+        names = [{"filename": "a.pt"}, {"filename": "b.pt"}]
+        save(self.run_dir, 10, {"rel_path": folder, "shards": names})
+        # Pure replay_files validation never creates directories on disk.
+        probe = os.path.join(self.root, "pure_probe")
+        os.mkdir(probe)
+        self.assertEqual(
+            replay_files(os.path.join(self.run_dir, "model_10.pt"), probe), shards
+        )
+        self.assertEqual(os.listdir(probe), [])
+
+        others = [*shards, "model_10.json", "model_10.superdex_policy", REPLAY, LOG]
+        real_copy = checkpoints.copy_file
+        for failing in (*others, "model_10.pt"):
+            fresh = os.path.join(self.root, "cut_" + failing.replace("/", "_"))
+            whole = os.path.join(fresh, "model_10.pt")
+
+            def cut_short(
+                source: str, destination: str, failing: str = failing
+            ) -> None:
+                if source == os.path.join(self.run_dir, failing):
+                    raise OSError("disk full")
+                real_copy(source, destination)
+
+            with self.subTest(failing):
+                with (
+                    mock.patch.object(checkpoints, "copy_file", cut_short),
+                    self.assertRaisesRegex(OSError, "disk full"),
+                ):
+                    restore(self.run_dir, fresh)
+                self.assertIsNone(latest_checkpoint(fresh))
+                self.assertEqual(restore(self.run_dir, fresh), whole)
+                for name in (*others, "model_10.pt"):
+                    with (
+                        open(os.path.join(self.run_dir, name), "rb") as source,
+                        open(os.path.join(fresh, name), "rb") as copy,
+                    ):
+                        self.assertEqual(copy.read(), source.read(), name)
+
+        os.remove(os.path.join(self.run_dir, shards[1]))
+        fresh = os.path.join(self.root, "lost_shard")
+        with self.assertRaisesRegex(FileNotFoundError, "b.pt"):
+            restore(self.run_dir, fresh)
+        self.assertIsNone(latest_checkpoint(fresh))
+        # An evaluation reads no replay.
+        fresh = os.path.join(self.root, "evaluation")
+        self.assertIsNotNone(restore(self.run_dir, fresh, fetch_replay=False))
+        self.assertFalse({REPLAY, "replay_segments"} & {*os.listdir(fresh)})
+
     def test_fetch_takes_a_file_or_a_run_directorys_latest(self) -> None:
         pt = os.path.join(self.run_dir, "model_2.pt")
         self.assertEqual(fetch(pt), pt)
@@ -123,17 +202,25 @@ class CheckpointsTest(unittest.TestCase):
         with synced(fresh, "fake://copy", 60.0, mirrors):
             touch(os.path.join(fresh, "model_11.pt"))
         self.assertTrue(os.path.isfile(os.path.join(self.root, "copy", "model_11.pt")))
-        self.assertEqual(mirror.calls, ["restore", "fetch", "synced"])
+        self.assertEqual(mirror.calls, ["restore with replay", "fetch", "synced"])
         # Without the plug-in, the URL is a local path.
         with self.assertRaises(FileNotFoundError):
             fetch("fake://run")
 
     def test_a_local_mirror_copies_on_exit_and_skips_partial_files(self) -> None:
+        touch(os.path.join(self.run_dir, "seg.pt.part.123.456"))
+        touch(os.path.join(self.run_dir, "seg.pt.part.123.456.bak"))
+        self.assertTrue(is_partial_file("seg.pt.part.123.456"))
+        self.assertFalse(is_partial_file("seg.pt"))
         mirror = os.path.join(self.root, "mirror")
         with synced(self.run_dir, mirror, 60.0):
             pass
-        self.assertIn("model_10.pt", os.listdir(mirror))
-        self.assertNotIn("model_11.pt.tmp", os.listdir(mirror))
+        entries = os.listdir(mirror)
+        self.assertIn("model_10.pt", entries)
+        self.assertFalse(
+            {"model_11.pt.tmp", "seg.pt.part.123.456", "seg.pt.part.123.456.bak"}
+            & {*entries}
+        )
 
     def test_sync_copies_companions_and_replay_before_markers_in_iteration_order(
         self,
@@ -209,3 +296,78 @@ class CheckpointsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(mirror, "model_10.pt")))
         syncer.sync()
         self.assertTrue(os.path.isfile(os.path.join(mirror, "model_10.pt")))
+
+    def test_copy_file_unlinks_part_on_copy_or_replace_failure(self) -> None:
+        src = touch(os.path.join(self.root, "src.bin"), "payload")
+        dst = os.path.join(self.root, "out", "dst.bin")
+        part = dst + ".part"
+
+        def fail_mid_copy(_src: str, target: str) -> None:
+            touch(target, "partial")
+            raise OSError("disk full")
+
+        with (
+            mock.patch.object(checkpoints.shutil, "copy2", side_effect=fail_mid_copy),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            checkpoints.copy_file(src, dst)
+        self.assertFalse(os.path.lexists(part))
+
+        with (
+            mock.patch.object(
+                checkpoints.os, "replace", side_effect=OSError("rename failed")
+            ),
+            self.assertRaisesRegex(OSError, "rename failed"),
+        ):
+            checkpoints.copy_file(src, dst)
+        self.assertFalse(os.path.lexists(part))
+
+    def test_replay_files_and_restore_reject_source_shard_and_manifest_symlinks(
+        self,
+    ) -> None:
+        secret = touch(os.path.join(self.root, "secret.txt"), "secret")
+        for kind in ("shard", "manifest"):
+            with self.subTest(kind=kind):
+                mirror = os.path.join(self.root, f"mirror_link_{kind}")
+                dest = os.path.join(self.root, f"dest_link_{kind}")
+                os.makedirs(os.path.join(mirror, "shards"), exist_ok=True)
+                shard_path = os.path.join(mirror, "shards", "seg_0.pt")
+                manifest_path = os.path.join(mirror, "shards", "manifest.json")
+                if kind == "shard":
+                    os.symlink(secret, shard_path)
+                    touch(manifest_path, "{}")
+                else:
+                    touch(shard_path, "data")
+                    os.symlink(secret, manifest_path)
+                ckpt = os.path.join(mirror, "model_0.pt")
+                torch.save(
+                    {
+                        "iter": 0,
+                        "infos": {
+                            "replay_locator": {
+                                "rel_path": "shards",
+                                "shards": [{"filename": "seg_0.pt"}],
+                            }
+                        },
+                    },
+                    ckpt,
+                )
+                with self.assertRaisesRegex(ValueError, "unsafe replay locator"):
+                    replay_files(ckpt, dest)
+                with self.assertRaisesRegex(ValueError, "unsafe replay locator"):
+                    restore(mirror, dest)
+        dir_link = os.path.join(self.root, "link_dir")
+        os.symlink(self.run_dir, dir_link)
+        self.assertTrue(
+            checkpoints.has_symlink(self.root, os.path.join(dir_link, "model_2.pt"))
+        )
+        self.assertFalse(
+            checkpoints.has_symlink(self.root, os.path.join(self.run_dir, "model_2.pt"))
+        )
+
+    def test_companion_iteration(self) -> None:
+        self.assertEqual(checkpoints.companion_iteration("model_12.json"), 12)
+        self.assertEqual(checkpoints.companion_iteration("model_12.camera.pt"), 12)
+        self.assertIsNone(checkpoints.companion_iteration("model_12.pt"))
+        self.assertIsNone(checkpoints.companion_iteration("model_12."))
+        self.assertIsNone(checkpoints.companion_iteration("log.jsonl"))

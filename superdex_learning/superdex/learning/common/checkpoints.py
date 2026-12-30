@@ -33,6 +33,7 @@ import json
 import logging
 import os
 import pathlib
+import posixpath
 import re
 import shutil
 import threading
@@ -41,23 +42,36 @@ from contextlib import AbstractContextManager
 from types import TracebackType
 from typing import Protocol
 
+import torch
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 CHECKPOINT_RE: re.Pattern[str] = re.compile(r"model_(\d+)\.pt")
 LOG = "log.jsonl"
 REPLAY = "replay.pt"
-_PARTIAL_SUFFIXES = (".tmp", ".part")
+REPLAY_MANIFEST = "manifest.json"
+_PARTIAL_RE: re.Pattern[str] = re.compile(r"\.(tmp|part(\.\d+\.\d+(\.bak)?)?)$")
+"""Files still being written, which syncers skip until they are renamed into place."""
+
+
+def is_partial_file(name: str) -> bool:
+    """Whether `name` is an in-progress atomic write skipped by syncers."""
+    return _PARTIAL_RE.search(name) is not None
 
 
 class Mirror(Protocol):
     """Run directories in storage other than the file system, by URL (see `restore`, `fetch` and
     `synced`)."""
 
-    def restore(self, url: str, log_dir: str) -> str | None:
+    def restore(
+        self, url: str, log_dir: str, *, fetch_replay: bool = True
+    ) -> str | None:
         """`restore` for a mirror at `url`."""
         ...
 
-    def fetch(self, url: str) -> str:
+    def fetch(
+        self, url: str, *, fetch_replay: bool = False, dest: str | None = None
+    ) -> str:
         """`fetch` for a checkpoint or a run directory at `url`."""
         ...
 
@@ -101,6 +115,98 @@ def checkpoint_files(iteration: int) -> tuple[str, ...]:
     )
 
 
+class SymlinkPathError(ValueError):
+    """Raised when a replay locator resolves through a symlink."""
+
+
+def has_symlink(root: str | os.PathLike[str], path: str | os.PathLike[str]) -> bool:
+    """Whether any component from `root` (exclusive) through `path` (inclusive) is a symlink."""
+    root_path = pathlib.Path(root)
+    target = pathlib.Path(path)
+    rel = (
+        target.relative_to(root_path)
+        if target.is_absolute() or target.is_relative_to(root_path)
+        else target
+    )
+    cur = root_path
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return True
+    return False
+
+
+def _is_safe_name(part: str) -> bool:
+    return (
+        part not in ("", ".", "..")
+        and "/" not in part
+        and "\\" not in part
+        and "\x00" not in part
+    )
+
+
+def companion_iteration(name: str) -> int | None:
+    """Iteration of a ``model_<iteration>.<suffix>`` companion file (excluding ``.pt``), or None."""
+    stem, dot, suffix = name.partition(".")
+    if not dot or not suffix or suffix == "pt" or "\n" in suffix:
+        return None
+    match = CHECKPOINT_RE.fullmatch(f"{stem}.pt")
+    return int(match.group(1)) if match is not None else None
+
+
+def _is_checkpoint_prefix(name: str) -> bool:
+    stem, dot, _ = name.partition(".")
+    return bool(dot and CHECKPOINT_RE.fullmatch(f"{stem}.pt"))
+
+
+def replay_locator_files(locator: object, *roots: str) -> tuple[str, list[str]]:
+    """Validates `locator` (``{"rel_path": folder, "shards": [{"filename": name}]}``) against
+    `roots` with no directory creation; returns ``(folder, names)`` including ``manifest.json``
+    when non-empty, or ``("", [])`` when absent or external."""
+    match locator:
+        case None:
+            return "", []
+        case {"rel_path": str(folder), "shards": list() as shards} if all(
+            isinstance(s, dict) and isinstance(s.get("filename"), str) for s in shards
+        ):
+            names = [s["filename"] for s in shards]
+        case {"root_uri": str(), **rest} if "rel_path" not in rest:
+            return "", []  # The replay is kept outside the run.
+        case bad:
+            raise ValueError(f"malformed replay locator: {bad!r:.200}")
+    names += [REPLAY_MANIFEST] if names else []
+    parts = folder.split("/")
+    ok = len({*names}) == len(names) and all(map(_is_safe_name, [*parts, *names]))
+    ok = ok and not any(map(is_partial_file, names))
+    if ok:
+        top = parts[0]
+        ok = top not in {REPLAY, LOG} and not _is_checkpoint_prefix(top)
+        if ok and any(
+            has_symlink(base, posixpath.join(folder, name))
+            for base in {os.path.realpath(root) for root in roots}
+            for name in (names or [""])
+        ):
+            raise SymlinkPathError(f"unsafe replay locator: {folder!r}, {names}")
+    if not ok:
+        raise ValueError(f"unsafe replay locator: {folder!r}, {names}")
+    return folder, names
+
+
+def replay_files(checkpoint: str | os.PathLike[str], log_dir: str) -> list[str]:
+    """The replay files that `checkpoint`'s locator (``{"rel_path": folder, "shards":
+    [{"filename": name}]}``) names, relative to `log_dir`. Pure validation with no directory
+    creation; symlinks under the run or destination directory are rejected. An empty replay
+    returns no files, not even a manifest."""
+    saved = torch.load(checkpoint, map_location="cpu", weights_only=True, mmap=True)
+    locator = (saved.get("infos") or {}).get("replay_locator")
+    if locator is None:
+        locator = saved.get("replay_locator")
+    folder, names = replay_locator_files(
+        locator, log_dir, os.path.dirname(os.path.abspath(checkpoint))
+    )
+    return [posixpath.join(folder, name) for name in names]
+
+
 def trim_log(log_dir: str, iteration: int) -> None:
     """Drops the rows of ``log.jsonl`` after `iteration`, which a resume from it repeats."""
     path = os.path.join(log_dir, LOG)
@@ -127,30 +233,48 @@ def resume_count(log_dir: str) -> int:
 
 
 def restore(
-    mirror: str, log_dir: str, mirrors: Mapping[str, Mirror] | None = None
+    mirror: str,
+    log_dir: str,
+    mirrors: Mapping[str, Mirror] | None = None,
+    *,
+    fetch_replay: bool = True,
 ) -> str | None:
-    """Copies the latest checkpoint of `mirror` (a local directory, or a URL of `mirrors`), the
-    replay and ``log.jsonl`` into `log_dir`; returns the local checkpoint, or None when it has
-    none."""
+    """Copies the latest checkpoint of `mirror` (a local directory, or a URL of `mirrors`),
+    ``log.jsonl`` and, if `fetch_replay`, the replay into `log_dir`, the ``.pt`` last; returns the
+    local checkpoint, or None when it has none."""
     os.makedirs(log_dir, exist_ok=True)
     remote = _remote(mirror, mirrors)
     if remote is not None:
-        return remote.restore(mirror, log_dir)
+        return remote.restore(mirror, log_dir, fetch_replay=fetch_replay)
     iteration = latest_iteration(os.listdir(mirror)) if os.path.isdir(mirror) else None
     if iteration is None:
         return None
-    for name in (*checkpoint_files(iteration), REPLAY, LOG):
-        if os.path.exists(os.path.join(mirror, name)):
-            copy_file(os.path.join(mirror, name), os.path.join(log_dir, name))
+    *companions, marker = checkpoint_files(iteration)
+    shards: list[str] = []
+    if fetch_replay:
+        companions.append(REPLAY)
+        shards = replay_files(os.path.join(mirror, marker), log_dir)
+    found = [n for n in (*companions, LOG) if os.path.exists(os.path.join(mirror, n))]
+    # The marker goes last: a retry takes a directory that has one as whole.
+    for name in (*shards, *found, marker):
+        copy_file(os.path.join(mirror, name), os.path.join(log_dir, name))
     return os.path.join(log_dir, f"model_{iteration}.pt")
 
 
-def fetch(source: str, mirrors: Mapping[str, Mirror] | None = None) -> str:
+def fetch(
+    source: str,
+    mirrors: Mapping[str, Mirror] | None = None,
+    *,
+    fetch_replay: bool = False,
+    dest: str | None = None,
+) -> str:
     """The checkpoint `source` names, local: a ``.pt`` file, or a run directory's latest; one at a
-    URL of `mirrors` is copied first. Raises FileNotFoundError when there is none."""
+    URL of `mirrors` is copied first (into `dest` when given), with its replay if `fetch_replay`.
+    `dest` applies only to remote mirror downloads; local paths are returned in place. Raises
+    FileNotFoundError when there is none."""
     remote = _remote(source, mirrors)
     if remote is not None:
-        return remote.fetch(source)
+        return remote.fetch(source, fetch_replay=fetch_replay, dest=dest)
     if os.path.isdir(source):
         checkpoint = latest_checkpoint(source)
     else:
@@ -163,8 +287,14 @@ def fetch(source: str, mirrors: Mapping[str, Mirror] | None = None) -> str:
 def copy_file(source: str, destination: str) -> None:
     """Copies a file so that readers of `destination` see the old or the new file, whole."""
     os.makedirs(os.path.dirname(destination), exist_ok=True)
-    shutil.copy2(source, destination + ".part")
-    os.replace(destination + ".part", destination)
+    part = destination + ".part"
+    try:
+        shutil.copy2(source, part)
+        os.replace(part, destination)
+    except BaseException:
+        if os.path.lexists(part):
+            os.unlink(part)
+        raise
 
 
 class LocalSyncer:
@@ -205,7 +335,7 @@ class LocalSyncer:
         others: list[tuple[pathlib.Path, pathlib.Path]] = []
         markers: list[tuple[int, pathlib.Path, pathlib.Path]] = []
         for path in sorted(self._local_dir.rglob("*")):
-            if not path.is_file() or path.name.endswith(_PARTIAL_SUFFIXES):
+            if not path.is_file() or is_partial_file(path.name):
                 continue
             rel = path.relative_to(self._local_dir)
             m = CHECKPOINT_RE.fullmatch(rel.name) if len(rel.parts) == 1 else None
