@@ -863,7 +863,7 @@ TEST(ComputePolylineSkinning, ExactTieFallsBackToEqualWeights) {
   DynamicArray<Real3> const points = {
       Real3{0.5_r, 0.5_r, 0.5_r}, Real3{0.5_r, -0.3_r, 0_r}, Real3{1.3_r, 0.5_r, 0_r}};
 
-  CapturedWarnings const warnings;
+  CapturedWarnings warnings;
   MeshData const mesh = SkinPoints(nodes, /*isClosedLoop=*/false, points);
   EXPECT_EQ(warnings.Count(), 1);
   EXPECT_TRUE(warnings.Contains("1 skinned nodes bind to the maximum"));
@@ -882,7 +882,7 @@ TEST(ComputePolylineSkinning, NearTieOnCircularArcAxisIsValid) {
       Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0.3_r}, Real3{0_r, 0_r, -0.5_r}};
 
   // Rounding also decides how many points bind to the maximum number of elements, and so warn.
-  CapturedWarnings const warnings;
+  CapturedWarnings warnings;
   SkinPoints(nodes, /*isClosedLoop=*/false, points);
 }
 
@@ -893,7 +893,7 @@ TEST(ComputePolylineSkinning, NearCenterOfTightBendWidensThenCapsBlend) {
   DynamicArray<Real3> const points = {
       Real3{0.005_r, 0_r, 0_r}, Real3{0_r, 0.005_r, 0_r}, Real3{-0.0035_r, -0.0035_r, 0_r}};
 
-  CapturedWarnings const warnings;
+  CapturedWarnings warnings;
   MeshData const mesh = SkinPoints(nodes, /*isClosedLoop=*/false, points);
   EXPECT_EQ(warnings.Count(), 1);
   EXPECT_TRUE(warnings.Contains("3 skinned nodes bind to the maximum"));
@@ -954,7 +954,7 @@ TEST(ComputePolylineSkinning, CoiledPolylineWarnsOfSelfProximity) {
   DynamicArray<Real3> const betweenTurns = {
       Real3{1_r, 0_r, 0.5_r * kPitch}, Real3{0_r, 1_r, 0.75_r * kPitch}, Real3{-1_r, 0_r, kPitch}};
   {
-    CapturedWarnings const warnings;
+    CapturedWarnings warnings;
     SkinPoints(nodes, /*isClosedLoop=*/false, betweenTurns);
     EXPECT_TRUE(warnings.Contains("3 skinned nodes bind to polyline elements that are not"));
   }
