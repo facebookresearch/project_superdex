@@ -24,6 +24,7 @@
 
 #include <superdex_robotics/control_lowering.h>
 #include <superdex_robotics/core/loader.h>
+#include <superdex_robotics/utils/asset_snapshot.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <mochi_core/test/log_suppression.h>
@@ -2957,6 +2958,166 @@ TEST(ComposedLabTest, ValueVerificationFingerprintsArePortableAcrossRoots) {
         << "downgraded after root relocation for " << repB.values[i].path << ": "
         << repB.values[i].downgradeReason;
   }
+}
+
+TEST(ComposedLabTest, LogVerificationOnceMemoizesByCanonicalConfig) {
+  auto dir = CreateTempDirectory("value_verification_memo", ExpectOK{});
+  auto const p = [&](char const* name) { return dir.Path() / name; };
+
+  std::vector<std::string> allLogs;
+  std::vector<std::string> verifLogs;
+  mochi::LogFn const prev = mochi::GetLogCallback();
+  mochi::SetLogCallback([&](mochi::LogChannel, char const* msg, char const*, int) {
+    if (msg != nullptr) {
+      allLogs.emplace_back(msg);
+      if (std::string_view(msg).find("superdex_lab: station ") != std::string_view::npos) {
+        verifLogs.emplace_back(msg);
+      }
+    }
+  });
+  struct RestoreLog {
+    mochi::LogFn cb;
+    ~RestoreLog() {
+      mochi::SetLogCallback(cb);
+    }
+  } const restore{prev};
+
+  WriteText(
+      p("hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":1.0}],"joints":[{"name":"world","type":"Hard"}]})");
+
+  // 1) Untagged scene runs once silently; deleting the file proves the next call hits the memo.
+  WriteText(
+      p("untagged.superdex_scene"),
+      R"({"metadata":{"name":"untagged_station"},"bots":[{"name":"hand","path":"hand.superdex_bot"}]})");
+  LabConfig untaggedCfg;
+  untaggedCfg.source = p("untagged.superdex_lab").generic_string();
+  untaggedCfg.botScene = p("untagged.superdex_scene").generic_string();
+  LogVerificationOnce(untaggedCfg);
+  EXPECT_TRUE(allLogs.empty());
+  std::error_code ec;
+  std::filesystem::remove(p("untagged.superdex_scene"), ec);
+  LogVerificationOnce(untaggedCfg);
+  EXPECT_TRUE(allLogs.empty());
+
+  // 2) Tagged scene logs once; deleting the file proves the next call hits the memo.
+  WriteText(
+      p("tagged.superdex_scene"),
+      R"({"metadata":{"name":"memo_station"},"verification":[{"at":"bots/hand/path","status":"placeholder","note":"todo"}],"bots":[{"name":"hand","path":"hand.superdex_bot"}]})");
+  LabConfig taggedCfg;
+  taggedCfg.source = p("tagged.superdex_lab").generic_string();
+  taggedCfg.botScene = p("tagged.superdex_scene").generic_string();
+  LogVerificationOnce(taggedCfg);
+  EXPECT_EQ(allLogs.size(), 1u);
+  EXPECT_EQ(verifLogs.size(), 1u);
+  EXPECT_NE(verifLogs.back().find("memo_station"), std::string::npos);
+
+  std::filesystem::remove(p("tagged.superdex_scene"), ec);
+  LogVerificationOnce(taggedCfg);
+  EXPECT_EQ(allLogs.size(), 1u);
+  EXPECT_EQ(verifLogs.size(), 1u);
+
+  // 3) Changing any config field misses the memo and runs again.
+  LabConfig mutatedCfg = taggedCfg;
+  mutatedCfg.controlHz = 50;
+  superdex::robotics::VerificationEntry extraTag;
+  extraTag.at = mochi::DynamicString("bots/hand/parentFromBot");
+  extraTag.status = mochi::DynamicString("placeholder");
+  mutatedCfg.verification.push_back(std::move(extraTag));
+  LogVerificationOnce(mutatedCfg);
+  EXPECT_EQ(verifLogs.size(), 2u);
+  EXPECT_NE(verifLogs.back().find("embodiment/scene"), std::string::npos);
+
+  // 4) Non-reflected slot flags also change the memo key.
+  LabConfig slotFlagCfg;
+  slotFlagCfg.source = p("slot_flag.superdex_lab").generic_string();
+  slotFlagCfg.metadata.name = "slot_flag_station";
+  SlotBot slot;
+  slot.hasExplicitGravityCompensated = false;
+  slot.hasExplicitEndEffectorGravity = false;
+  slotFlagCfg.slots.emplace("left", std::move(slot));
+  superdex::robotics::VerificationEntry driverTag;
+  driverTag.at = mochi::DynamicString("slots/left/driver");
+  driverTag.status = mochi::DynamicString("placeholder");
+  slotFlagCfg.verification.push_back(std::move(driverTag));
+  size_t const verifBeforeSlotFlag = verifLogs.size();
+  LogVerificationOnce(slotFlagCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeSlotFlag);
+
+  slotFlagCfg.slots["left"].hasExplicitGravityCompensated = true;
+  LogVerificationOnce(slotFlagCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeSlotFlag + 1u);
+  EXPECT_NE(verifLogs.back().find("slot_flag_station"), std::string::npos);
+  EXPECT_NE(verifLogs.back().find("slots/left/driver (placeholder)"), std::string::npos);
+
+  // 5) Tags from a top-level base scene run and log once.
+  WriteText(
+      p("base.superdex_scene"),
+      R"({
+        "metadata": {"name": "inherited_station"},
+        "verification": [{"at": "bots/hand/path", "status": "placeholder", "note": "base"}],
+        "bots": [{"name": "hand", "path": "hand.superdex_bot"}]
+      })");
+  WriteText(
+      p("wildcard_child.superdex_scene"),
+      R"({"metadata":{"name":"inherited_station"},"base":"base.superdex_scene"})");
+  LabConfig childCfg;
+  childCfg.source = p("child.superdex_lab").generic_string();
+  childCfg.botScene = p("wildcard_child.superdex_scene").generic_string();
+  size_t const verifBeforeChild = verifLogs.size();
+  LogVerificationOnce(childCfg);
+  LogVerificationOnce(childCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeChild + 1u);
+  EXPECT_NE(verifLogs.back().find("inherited_station"), std::string::npos);
+
+  // 6) Active snapshots skip the config memo so swapping a pin logs 0 -> 1 -> 1.
+  std::filesystem::path const snapRoot = p("snap_root");
+  std::filesystem::create_directories(snapRoot, ec);
+  WriteText(snapRoot / ".superdex_root", "");
+  char const* const kSnapBot =
+      R"({"name":"hand","links":[{"name":"base","mass":1.0}],"joints":[{"name":"world","type":"Hard"}]})";
+  WriteText(snapRoot / "hand.superdex_bot", kSnapBot);
+  WriteText(snapRoot / "hand-v1.superdex_bot", kSnapBot);
+  WriteText(
+      snapRoot / "logical.superdex_scene",
+      R"({"metadata":{"name":"snap_station"},"bots":[{"name":"hand","path":"hand.superdex_bot"}]})");
+  WriteText(
+      snapRoot / "logical-v1.superdex_scene",
+      R"({"metadata":{"name":"snap_station"},"bots":[{"name":"hand","path":"hand.superdex_bot"}]})");
+  WriteText(
+      snapRoot / "logical-v2.superdex_scene",
+      R"({"metadata":{"name":"snap_station"},"verification":[{"at":"bots/hand/path","status":"placeholder","note":"v2"}],"bots":[{"name":"hand","path":"hand.superdex_bot"}]})");
+  superdex::robotics::AssetSnapshot snapA;
+  snapA.scene = mochi::DynamicString("//logical.superdex_scene");
+  snapA.files.push_back(
+      {.file = mochi::DynamicString("//logical.superdex_scene"),
+       .version = mochi::DynamicString("//logical-v1.superdex_scene")});
+  snapA.files.push_back(
+      {.file = mochi::DynamicString("//hand.superdex_bot"),
+       .version = mochi::DynamicString("//hand-v1.superdex_bot")});
+  superdex::robotics::AssetSnapshot snapB = snapA;
+  snapB.files[0].version = mochi::DynamicString("//logical-v2.superdex_scene");
+  struct ClearSnapshot {
+    ~ClearSnapshot() {
+      superdex::robotics::ClearAssetSnapshot();
+    }
+  } const clearSnapshot;
+
+  mochi::DynamicString const snapScene =
+      superdex::robotics::ApplyAssetSnapshot(snapA, snapRoot.generic_string(), ExpectOK{});
+  LabConfig snapCfg;
+  snapCfg.source = p("snap.superdex_lab").generic_string();
+  snapCfg.botScene = std::string(snapScene);
+  size_t const verifBeforeSwap = verifLogs.size();
+  LogVerificationOnce(snapCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeSwap);
+
+  (void)superdex::robotics::ApplyAssetSnapshot(snapB, snapRoot.generic_string(), ExpectOK{});
+  LogVerificationOnce(snapCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeSwap + 1u);
+  EXPECT_NE(verifLogs.back().find("snap_station"), std::string::npos);
+  LogVerificationOnce(snapCfg);
+  EXPECT_EQ(verifLogs.size(), verifBeforeSwap + 1u);
 }
 
 } // namespace

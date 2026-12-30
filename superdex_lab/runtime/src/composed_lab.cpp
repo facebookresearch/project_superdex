@@ -34,6 +34,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/file_utils.h>
+#include <mochi_physics/utils/mochi_path_remap.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 #include <simple_reflection/simple_reflection.h>
 
@@ -3961,6 +3962,41 @@ void DiscoverStationValues(
   }
 }
 
+std::string VerificationConfigMemoKey(LabConfig const& config) {
+  std::string buf = CanonicalJsonText(SReflect::ToJsonString(config)) + "|" + config.source + "|" +
+      config.baseSource + "|" + config.sharedBaseSource + "|" + config.controlBaseSource + "|" +
+      config.embodimentBaseSource + "|" + (config.multiAxis ? "1" : "0");
+  std::map<std::string, SlotBot const*> orderedSlots;
+  for (auto const& [name, slot] : config.slots) {
+    orderedSlots.emplace(name, &slot);
+  }
+  for (auto const& [name, slot] : orderedSlots) {
+    buf += "|" + name + "=" + (slot->hasExplicitGravityCompensated ? "1" : "0") +
+        (slot->hasExplicitEndEffectorGravity ? "1" : "0");
+  }
+  return HashBytes(buf);
+}
+
+// Keeps seen configs and warnings under one lock. Uses std::mutex because this target ships to OSS
+// and cannot depend on xplat/tsa.
+class VerificationLogMemo {
+ public:
+  bool MarkConfigSeen(std::string const& key) {
+    std::scoped_lock const lock{mu_};
+    return seenConfigs_.insert(key).second;
+  }
+
+  bool MarkWarningSeen(std::string const& key) {
+    std::scoped_lock const lock{mu_};
+    return seenWarnings_.insert(key).second;
+  }
+
+ private:
+  std::mutex mu_;
+  std::unordered_set<std::string> seenConfigs_;
+  std::unordered_set<std::string> seenWarnings_;
+};
+
 } // namespace
 
 LabVerificationReport EvaluateLabVerification(LabConfig const& config) {
@@ -4233,17 +4269,13 @@ std::string FormatVerificationTable(LabVerificationReport const& r, std::string_
 }
 
 void LogVerificationOnce(LabConfig const& config) {
-  std::string const w = FormatVerificationWarning(EvaluateLabVerification(config), config.source);
-  if (w.empty()) {
+  static VerificationLogMemo memo;
+  if (!mochi::IsPathRemapActive() && !memo.MarkConfigSeen(VerificationConfigMemoKey(config))) {
     return;
   }
-  static std::mutex mu;
-  static std::unordered_set<std::string> seen;
-  {
-    std::scoped_lock const lock{mu};
-    if (!seen.insert(config.source + "|" + w).second) {
-      return;
-    }
+  std::string const w = FormatVerificationWarning(EvaluateLabVerification(config), config.source);
+  if (w.empty() || !memo.MarkWarningSeen(config.source + "|" + w)) {
+    return;
   }
   MOCHI_LOG("superdex_lab: %s", w.c_str());
 }
