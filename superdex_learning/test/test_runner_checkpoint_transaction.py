@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import tempfile
 import unittest
@@ -29,6 +30,7 @@ import torch
 from superdex.learning.common.policy_contract import (
     policy_contract_from_env_spec,
     PolicyContract,
+    ProvidesPolicyContract,
 )
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
@@ -39,7 +41,8 @@ from superdex.learning.common.run import (
     RunConfig,
     Runner,
 )
-from superdex.learning.ppo.ppo import default_config, Ppo
+from superdex.learning.dagger.dagger_ppo import DaggerPpo, DaggerPpoConfig
+from superdex.learning.ppo.ppo import default_config, ObsNormalizationMismatchError, Ppo
 from torch import nn
 
 from .test_trainer import asset
@@ -253,3 +256,81 @@ class RunnerCheckpointTransactionTest(unittest.TestCase):
         torch.testing.assert_close(
             student.alg._raw_actor.state_dict(), actor_before, atol=0, rtol=0
         )
+
+    def test_dagger_ppo_policy_contract_and_obs_normalization_delegation(self) -> None:
+        cfg = default_config()
+        cfg["actor"]["hidden_dims"] = cfg["critic"]["hidden_dims"] = [8]
+        cfg["actor"]["obs_normalization"] = True
+        cfg["critic"]["obs_normalization"] = False
+        spec = EnvSpec([("qpos", 2), ("qvel", 2)], [("act", 2)], [])
+        reordered = replace(spec, observation=[("qvel", 2), ("qpos", 2)])
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            sdl.Collector(asset(LAB), 2, seed=0) as collector,
+        ):
+            teacher_path = str(Path(tmp) / "teacher.json")
+            Path(teacher_path).write_text(
+                json.dumps({"type": "blockLift", "params": {}}), encoding="utf-8"
+            )
+
+            def make_dagger(
+                s: EnvSpec,
+                agent_cfg: dict[str, Any] = cfg,
+                ppo_class: type[Ppo] = Ppo,
+            ) -> DaggerPpo:
+                return DaggerPpo(
+                    s,
+                    DaggerPpoConfig(teacher_path),
+                    copy.deepcopy(agent_cfg),
+                    np.array([1.0, 2.0]),
+                    num_envs=2,
+                    ppo_class=ppo_class,
+                )
+
+            class _CustomPpo(Ppo):
+                def policy_contract(self) -> PolicyContract:
+                    return replace(super().policy_contract(), action_squash="tanh")
+
+            src = make_dagger(spec)
+            self.assertIsInstance(src, ProvidesPolicyContract)
+            self.assertIsInstance(src, ChecksObsNormalization)
+            self.assertEqual(src.policy_contract(), src.ppo.policy_contract())
+
+            custom = make_dagger(spec, ppo_class=_CustomPpo)
+            self.assertEqual(custom.policy_contract(), custom.ppo.policy_contract())
+            self.assertEqual(custom.policy_contract().action_squash, "tanh")
+
+            ckpt = os.path.join(tmp, "model_2.pt")
+            Runner("dagger", RunConfig(), collector, src, 2, 2, tmp).save(ckpt, 2)
+            saved = torch.load(ckpt, weights_only=True)
+            self.assertEqual(
+                PolicyContract.from_dict(saved["infos"]["policy_contract"]),
+                src.policy_contract(),
+            )
+
+            # Equal-width reordered inputs share tensor shapes and must fail contract check.
+            reordered_alg = make_dagger(reordered)
+            before_reordered = copy.deepcopy(reordered_alg.alg._raw_actor.state_dict())
+            with self.assertRaisesRegex(ValueError, "obs_keys"):
+                Runner(
+                    "dagger", RunConfig(), collector, reordered_alg, 2, 2, tmp
+                ).load_saved(saved, tmp)
+            torch.testing.assert_close(
+                reordered_alg.alg._raw_actor.state_dict(),
+                before_reordered,
+                rtol=0,
+                atol=0,
+            )
+
+            # Check obs norm mismatch via self.ppo.
+            flipped_critic = copy.deepcopy(cfg)
+            flipped_critic["critic"]["obs_normalization"] = True
+            norm_alg = make_dagger(spec, agent_cfg=flipped_critic)
+            norm_alg.check_obs_normalization(saved, "ckpt", actor_only=True)
+            with self.assertRaisesRegex(
+                ObsNormalizationMismatchError, "critic.obs_normalization"
+            ):
+                Runner(
+                    "dagger", RunConfig(), collector, norm_alg, 2, 2, tmp
+                ).load_saved(saved, tmp)

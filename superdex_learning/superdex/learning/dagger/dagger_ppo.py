@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Sequence
 
@@ -53,6 +53,7 @@ from rsl_rl.storage import RolloutStorage
 from superdex.lab import DRIVER_EXPERT, NONFINITE, TIME_LIMIT
 from superdex.lab.artifacts.export_mlp import validate_obs_clip
 from superdex.learning.common.distributed import update_normalization
+from superdex.learning.common.policy_contract import PolicyContract
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy, TeacherSpec
 from superdex.learning.lab_files import find_up
@@ -522,6 +523,14 @@ class DaggerPpo:
             "DaggerPpo/teacher_share": self._teacher_share(w),
             "DaggerPpo/labeled": float(labeled.sum()),
         }
+
+    def policy_contract(self) -> PolicyContract:
+        return self.ppo.policy_contract()
+
+    def check_obs_normalization(
+        self, state: Mapping[str, Any], source: str, *, actor_only: bool = False
+    ) -> None:
+        self.ppo.check_obs_normalization(state, source, actor_only=actor_only)
 
     def state_dict(self) -> dict[str, Any]:
         return self.ppo.state_dict()
