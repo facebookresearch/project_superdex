@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from superdex.lab.rollout.grid import check_int
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -222,6 +223,10 @@ class CurriculumTracker:
     def state_dict(self) -> dict[str, Any]:
         return {
             "common_step_counter": self.common_step_counter,
+            "decisions_all": self.decisions_all,
+            "total_envs": self.total_envs,
+            "decisions_since_base": self._decisions_since_base % self.total_envs,
+            "last_pooled_step": self._last_pooled_step,
             "curriculum": dict(self.curriculum),
         }
 
@@ -232,19 +237,34 @@ class CurriculumTracker:
         push: bool = True,
         total_envs: int | None = None,
     ) -> None:
-        counter = int(state.get("common_step_counter", 0))
-        if counter < 0:
-            raise ValueError(
-                f"common_step_counter must be non-negative, got {counter}."
-            )
-        if total_envs is not None:
-            if total_envs < 1:
-                raise ValueError(f"`total_envs` must be at least 1, got {total_envs}.")
-            self.total_envs = int(total_envs)
+        envs = (
+            self.total_envs
+            if total_envs is None
+            else check_int("total_envs", total_envs, 1)
+        )
+        counter = check_int(
+            "common_step_counter", state.get("common_step_counter", 0), 0
+        )
+        saved_envs = check_int("total_envs", state.get("total_envs", envs), 1)
+        remainder = check_int(
+            "decisions_since_base",
+            state.get("decisions_since_base", 0),
+            0,
+            saved_envs - 1,
+        )
+        decisions = check_int(
+            "decisions_all",
+            state.get("decisions_all", counter * saved_envs + remainder),
+            remainder,
+        )
+        previous = check_int(
+            "last_pooled_step", state.get("last_pooled_step", counter), 0
+        )
+        self.total_envs = envs
         self._base_step_counter = counter
-        self._last_pooled_step = counter
-        self._decisions_since_base = 0
-        self._decisions_all = counter * self.total_envs
+        self._last_pooled_step = previous
+        self._decisions_since_base = remainder if envs == saved_envs else 0
+        self._decisions_all = decisions
         saved = state.get("curriculum", {})
         if isinstance(saved, Mapping):
             self.curriculum.update({str(k): float(v) for k, v in saved.items()})

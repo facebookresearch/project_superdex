@@ -72,7 +72,12 @@ _INT64_MIN: int = -(1 << 63)
 _INT64_MAX: int = (1 << 63) - 1
 
 
-def _check_int(name: str, val: Any, minimum: int | None = None) -> int:
+def check_int(
+    name: str,
+    val: Any,
+    minimum: int | None = None,
+    maximum: int | None = None,
+) -> int:
     if isinstance(val, bool) or not isinstance(val, (int, np.integer)):
         raise TypeError(f"{name} must be int, got {type(val).__name__}")
     out = int(val)
@@ -80,6 +85,8 @@ def _check_int(name: str, val: Any, minimum: int | None = None) -> int:
         raise ValueError(f"{name} value {out} overflows signed int64")
     if minimum is not None and out < minimum:
         raise ValueError(f"{name} must be >= {minimum}, got {out}")
+    if maximum is not None and out > maximum:
+        raise ValueError(f"{name} must be <= {maximum}, got {out}")
     return out
 
 
@@ -524,10 +531,10 @@ class Grid:
         check_stream_routing: bool = True,
     ) -> Grid:
         """Build a validated ``Grid`` from core ``[T, N, ...]`` arrays and a generic ``channels`` map."""
-        first_ep = _check_int("first_episode", first_episode, 0)
-        stride = _check_int("episode_stride", episode_stride, 1)
-        max_st = _check_int("max_steps", max_steps, 0)
-        ver = _check_int("policy_version", policy_version)
+        first_ep = check_int("first_episode", first_episode, 0)
+        stride = check_int("episode_stride", episode_stride, 1)
+        max_st = check_int("max_steps", max_steps, 0)
+        ver = check_int("policy_version", policy_version)
         if isinstance(sim_s, bool) or not isinstance(sim_s, (int, float)):
             raise TypeError("sim_s must be a finite number")
         sim_val = float(sim_s)
@@ -633,8 +640,12 @@ class Grid:
         for p in raw_pieces:
             if not isinstance(p, Piece):
                 raise TypeError(f"piece must be Piece, got {type(p).__name__}")
-            s, start, k = _check_int("piece.stream", p.stream, 0), _check_int("piece.start", p.start, 0), _check_int("piece.steps", p.steps, 1)  # fmt: skip
-            out, ep, t0 = _check_int("piece.outcome", p.outcome), _check_int("piece.episode", p.episode, self.first_episode), _check_int("piece.t0", p.t0, 0)  # fmt: skip
+            s = check_int("piece.stream", p.stream, 0)
+            start = check_int("piece.start", p.start, 0)
+            k = check_int("piece.steps", p.steps, 1)
+            out = check_int("piece.outcome", p.outcome)
+            ep = check_int("piece.episode", p.episode, self.first_episode)
+            t0 = check_int("piece.t0", p.t0, 0)
             idx, rem = divmod(ep - self.first_episode, self.episode_stride)
             if s >= self.envs or out not in OUTCOME_NAMES or rem != 0 or (route and idx % self.envs != s):  # fmt: skip
                 raise ValueError(f"invalid piece stream={s} episode={ep} outcome={out}")

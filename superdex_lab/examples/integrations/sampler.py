@@ -1154,7 +1154,7 @@ class RolloutSampler:
         )
 
     def curriculum_state(self) -> dict[str, Any]:
-        """Return checkpointable ``{common_step_counter, curriculum}`` state matching ``Runner``."""
+        """Return the shared Runner checkpoint state, including partial curriculum steps."""
         return self._curriculum_tracker.state_dict()
 
     def load_curriculum_state(
