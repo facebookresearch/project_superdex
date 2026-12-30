@@ -1363,7 +1363,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                     late = gather([float(sync_late.is_set())], world_size)
                 if stopped or any(row[0] for row in late):
                     raise SystemExit(Preemption.EXIT_STATUS)
-            except Exception:
+            except (Exception, KeyboardInterrupt):
                 failing = True
                 if rank_zero_first is not None:
                     rank_zero_first.release()
@@ -1371,6 +1371,11 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             finally:
                 try:
                     runner.close(StopReason.FAILED if failing else None)
+                except BaseException as error:  # noqa: B036 -- keep the first error
+                    if not failing:
+                        raise
+                    close_timed_out = close_timed_out or isinstance(error, TimeoutError)
+                    logger.exception("closing the run failed too")
                 finally:
                     close_timed_out = close_timed_out or runner.close_timed_out
     finally:
