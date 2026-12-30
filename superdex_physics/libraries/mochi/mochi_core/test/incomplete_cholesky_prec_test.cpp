@@ -19,6 +19,7 @@
 #include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <gtest/gtest.h>
@@ -176,6 +177,9 @@ void CheckNaturalOrderSolve(
   preconditioner(rhs, result);
   auto const tolerance = 1024_r * size * std::numeric_limits<real>::epsilon();
   EXPECT_TRUE(test::NearEqualMatrices(result, expected, tolerance));
+
+  preconditioner(rhs, rhs); // In place
+  EXPECT_TRUE(test::NearEqualMatrices(rhs, expected, tolerance));
 }
 
 template <int kBlockSize>
@@ -257,13 +261,14 @@ TEST(IncompleteCholeskyPrec, NaturalOrderCompletionConstructAndUpdate) {
 template <int kBlockSize>
 using BlockPrec = mochi::krylov::IncompleteCholeskyPrec<BlockSparseMatrix<real, kBlockSize>>;
 
-template <typename MatrixType, int kBlockSize>
+template <typename Input, typename Output = Input, int kBlockSize>
 void CheckMultiRhsMatchesColumnSolves(
     BlockPrec<kBlockSize> const& prec,
     int size,
     int seed,
     real tolerance) {
-  MatrixType x(size, 3), result(size, 3);
+  Input x(size, 3);
+  Output result(size, 3);
   x.SetRandom(seed);
   prec(x, result);
   for (int column = 0; column < x.Cols(); ++column) {
@@ -310,15 +315,6 @@ void CheckBlockPrecDroppedFillAndMultiRhs() {
   CheckMultiRhsMatchesColumnSolves<Matrix<real>>(prec, kSize, 123, tolerance);
   CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, kSize, 124, tolerance);
 
-  // The factor doesn't depend on the values of the strictly lower blocks.
-  for (int i = 0; i < kBlocks; ++i) {
-    auto const indices = physical.Indices(i);
-    auto values = physical.Values(i);
-    for (int p = 0; indices[p] < i; ++p) {
-      values[p].SetZero();
-    }
-  }
-
   for (int i = 0; i < kSize; ++i) {
     dense(i, i) += 0.5_r;
     physical.SetValue(i, i, dense(i, i));
@@ -334,6 +330,62 @@ TEST(IncompleteCholeskyPrec, BlockDroppedFillAndMultiRhs) {
   CheckBlockPrecDroppedFillAndMultiRhs<2>();
   CheckBlockPrecDroppedFillAndMultiRhs<3>();
   CheckBlockPrecDroppedFillAndMultiRhs<4>();
+}
+
+class BlockPrecAccess : public BlockPrec<4> {
+ public:
+  using BlockPrec<4>::IncompleteCholeskyPrec;
+  using BlockPrec<4>::_pentadiagonal;
+};
+
+TEST(IncompleteCholeskyPrec, BlockPentadiagonal) {
+  constexpr int kBlockSize = 4;
+
+  auto rng = RandomGenerator(123);
+  auto const makeMatrix = [&](int numBlocks) {
+    return test::CreateBlockBandedMatrix<real, kBlockSize>(
+        numBlocks, /*bandwidth*/ 2, rng, /*enforceDiagonallyDominant*/ true);
+  };
+
+  // From two on, two or three rows in the middle, and none to three eliminated from each end.
+  for (int numBlocks = 1; numBlocks <= 9; ++numBlocks) {
+    auto dense = makeMatrix(numBlocks);
+    auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
+    // There's no fill, so every fill level gives the exact factorization.
+    BlockPrecAccess prec(sparse, /*fillInLevel*/ numBlocks % 3, /*alphaShift*/ 0_r);
+    BlockPrecAccess completedPrec(sparse, NaturalOrderCompletion{}, /*alphaShift*/ 0_r);
+    BlockPrecAccess const shiftedPrec(sparse, /*fillInLevel*/ 0, /*alphaShift*/ 0.1_r);
+    EXPECT_EQ(numBlocks > 1, prec._pentadiagonal.has_value());
+    EXPECT_EQ(numBlocks > 1, completedPrec._pentadiagonal.has_value());
+    EXPECT_FALSE(shiftedPrec._pentadiagonal.has_value());
+
+    auto const check = [&] {
+      int const size = dense.Rows();
+      CheckNaturalOrderSolve(prec, dense, 123);
+      CheckNaturalOrderSolve(completedPrec, dense, 124);
+
+      auto const tolerance = real(256 * size) * std::numeric_limits<real>::epsilon();
+      CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, size, 126, tolerance);
+      CheckMultiRhsMatchesColumnSolves<RowMatrix<real>, Matrix<real>>(prec, size, 127, tolerance);
+      CheckMultiRhsMatchesColumnSolves<Matrix<real>, RowMatrix<real>>(prec, size, 128, tolerance);
+    };
+    check();
+
+    dense = makeMatrix(numBlocks);
+    sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
+    prec.Update(sparse);
+    completedPrec.Update(sparse);
+    check();
+  }
+
+  // Swapping the first and last rows and columns keeps the number of blocks of every row.
+  auto const swapped = test::ApplySymmetricPermutation<kBlockSize>(
+      makeMatrix(6), DynamicArray<int>{5, 1, 2, 3, 4, 0});
+  BlockPrecAccess const swappedPrec(
+      ToBlockSparseMatrix<kBlockSize>(swapped, /*pruneZeros*/ true),
+      /*fillInLevel*/ 0,
+      /*alphaShift*/ 0_r);
+  EXPECT_FALSE(swappedPrec._pentadiagonal.has_value());
 }
 
 TEST(IncompleteCholeskyPrec, BlockFillAndUpdateAreExact) {

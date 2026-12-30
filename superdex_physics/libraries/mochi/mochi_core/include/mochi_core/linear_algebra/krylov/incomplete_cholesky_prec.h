@@ -18,6 +18,7 @@
 
 #include <mochi_core/linear_algebra/block_sparse_matrix.h>
 #include <mochi_core/linear_algebra/block_view_vector.h>
+#include <mochi_core/linear_algebra/krylov/block_pentadiagonal_cholesky.h>
 #include <mochi_core/linear_algebra/krylov/incomplete_cholesky_prec_completion.h>
 #include <mochi_core/linear_algebra/krylov/preconditioner.h>
 #include <mochi_core/linear_algebra/matrix.h>
@@ -37,12 +38,15 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
 namespace mochi::krylov {
 
 /// @brief Select Cholesky completion without dropped fill in natural elimination order.
+///
+/// @note The rows may be eliminated in another order if that creates no more fill.
 struct NaturalOrderCompletion {};
 
 /// @brief Empty definition of incomplete Cholesky for non-supported input matrix.
@@ -57,9 +61,6 @@ struct IncompleteCholeskyPrec {
 /// @pre The input matrix must be symmetric positive definite (SPD).
 /// @pre The block sparsity is square and structurally symmetric, with strictly increasing column
 /// indices in each block row and a diagonal block in every row.
-///
-/// @note Only the values of the input's diagonal and upper-triangular blocks are used. The values
-/// of its strictly lower-triangular blocks are ignored.
 ///
 /// @warning Factorization breakdown is not reported to the caller. Block pivots must remain finite,
 /// positive definite, and numerically safe to invert.
@@ -150,9 +151,11 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
       template <typename, typename...> typename StorageA>
   void Update(BlockSparseMatrix<ScalarA, kBlockSize, CRIdxA, PtrA, StorageA> const& A);
 
- private:
+ protected:
   static constexpr int kNaturalOrderCompletionLevel = -1;
   static constexpr auto kInvalidPosition = static_cast<NonConstPtr>(-1);
+
+  using Pentadiagonal = details::BlockPentadiagonalCholesky<NonConstScalar>;
 
   struct NaturalOrderData {
     /// Global block positions in the completed factor.
@@ -160,6 +163,10 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
     /// Row-local target offsets for Schur products.
     DynamicArray<NonConstPtr> productTargets;
   };
+
+  /// @brief Set @ref _pentadiagonal if it supports the matrix and there's no shift, and return
+  /// whether it was set.
+  [[nodiscard]] bool TryFactorizePentadiagonal(MatrixType const& A);
 
   void InitializeNaturalOrderData(MatrixType const& A);
 
@@ -180,6 +187,10 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
   /// @warning Assumes that the diagonal and upper blocks of _factorization have already been
   /// initialized with the matrix values.
   void Factorize(NonConstScalar alpha);
+
+  /// @brief Specialized factorization for block pentadiagonal matrices, which have no fill. If
+  /// it's set, the data of the general factorization below is empty.
+  std::optional<Pentadiagonal> _pentadiagonal;
 
   /// @brief In-place block LDLT factorization and numerical workspace.
   /// - The strict lower part stores L; its unit diagonal is implicit.
@@ -438,6 +449,10 @@ IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage
   MOCHI_ASSERT_VERBOSE(A.Rows() == A.Cols(), "Input matrix must be square.");
   MOCHI_ASSERT_VERBOSE(_level >= 0, "Fill-in level must not be negative.");
   MOCHI_ASSERT_VERBOSE(_alphaShift >= Scalar{0}, "Out-of-range shifting factor.");
+  if (TryFactorizePentadiagonal(A)) {
+    return;
+  }
+
   mochi::details::ConvertToFillLevel(_level, A, _factorization);
   InitializeFactorData();
   auto const alpha = _alphaShift > Scalar{0} && A.Rows() > 0 ? _alphaShift * (Trace(A) / A.Rows())
@@ -453,11 +468,14 @@ template <
     template <typename, typename...> typename Storage>
 IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>::
     IncompleteCholeskyPrec(MatrixType const& A, NaturalOrderCompletion, Scalar alphaShift)
-    : _alphaShift(alphaShift),
-      _level(kNaturalOrderCompletionLevel),
-      _naturalOrderData(std::make_shared<NaturalOrderData>()) {
+    : _alphaShift(alphaShift), _level(kNaturalOrderCompletionLevel) {
   MOCHI_ASSERT_VERBOSE(A.Rows() == A.Cols(), "Input matrix must be square.");
   MOCHI_ASSERT_VERBOSE(_alphaShift >= Scalar{0}, "Out-of-range shifting factor.");
+  if (TryFactorizePentadiagonal(A)) {
+    return;
+  }
+
+  _naturalOrderData = std::make_shared<NaturalOrderData>();
   auto factorPattern = details::CompleteCholeskyPatternNaturalOrder(AsGraphView(A));
   DynamicArray<NonConstScalar> factorValues;
   auto const valueCount = static_cast<size_t>(kBlockSize) * kBlockSize * factorPattern.NumTargets();
@@ -494,6 +512,13 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
   static_assert(std::is_same_v<CRIdx const, CRIdxA const>, "Inconsistent integer types");
   static_assert(std::is_same_v<Ptr const, PtrA const>, "Inconsistent integer types");
   MOCHI_ASSERT_VERBOSE(A.Rows() == A.Cols(), "Input matrix must be square.");
+  if constexpr (kBlockSize == Pentadiagonal::kBlockSize) {
+    if (_pentadiagonal) {
+      _pentadiagonal->Factorize(A);
+      return;
+    }
+  }
+
   MOCHI_ASSERT_VERBOSE(A.Rows() == _factorization.Rows(), "Matrix size mismatch.");
   if (_level == 0) {
     auto srcValues = A.Values();
@@ -513,6 +538,23 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
   auto const alpha = _alphaShift > Scalar{0} && A.Rows() > 0 ? _alphaShift * (Trace(A) / A.Rows())
                                                              : NonConstScalar{0};
   Factorize(alpha);
+}
+
+template <
+    typename Scalar,
+    int kBlockSize,
+    typename CRIdx,
+    typename Ptr,
+    template <typename, typename...> typename Storage>
+bool IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>::
+    TryFactorizePentadiagonal(MatrixType const& A) {
+  if constexpr (kBlockSize == Pentadiagonal::kBlockSize) {
+    if (_alphaShift == Scalar{0} && Pentadiagonal::Supports(A)) {
+      _pentadiagonal.emplace(A);
+      return true;
+    }
+  }
+  return false;
 }
 
 template <
@@ -810,7 +852,8 @@ template <typename Input, typename Output>
 void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>::operator()(
     Input const& xin,
     Output&& yout) const {
-  Preconditioner<NonConstScalar>::ValidateInputOutput(_factorization.Rows(), xin, yout);
+  Preconditioner<NonConstScalar>::ValidateInputOutput(
+      _pentadiagonal ? _pentadiagonal->Rows() : _factorization.Rows(), xin, yout);
   MatrixView<
       typename details::MatTraits<Input>::Scalar const,
       details::MatTraits<Input>::kNumRows,
@@ -825,6 +868,13 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       details::MatTraits<Output>::kMajorDir,
       krylov::kDynamic>
       y(yout.data(), yout.Rows(), yout.Cols(), yout.LeadDim());
+  if constexpr (kBlockSize == Pentadiagonal::kBlockSize) {
+    if (_pentadiagonal) {
+      _pentadiagonal->Solve(x, y);
+      return;
+    }
+  }
+
   y = x;
 
   [[maybe_unused]] ColumnVector<NonConstScalar> xTmp;

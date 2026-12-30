@@ -1384,8 +1384,8 @@ void mochi::InitRodActor(
       e,
       BlockSparseMatrix<real, kNumDofsPerNode>(numNodes, nbs.GetNToN()),
       // Use ILU0 actor preconditioner (O(n) and exact for rods).
-      // NOTE: IC0 is also O(n) and exact, but (a) performance is slightly worse for pentadiagonal
-      // systems and (b) it may break down with AssemblyParams::psdDRes = false.
+      // NOTE: IC0 is also O(n) and exact, but it may break down with
+      // AssemblyParams::psdDRes = false.
       PreconditionerType::ILU0);
 
   // For open rods, the last twist DoF is artificial padding for the block structure, so it is
