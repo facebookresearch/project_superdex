@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cinttypes>
 #include <memory>
 #include <string>
@@ -631,6 +632,8 @@ void DebugServerImpl::WithConsoleRoot(
 }
 
 void DebugServerImpl::OnConsoleRequest(net::ClientId client, protocol::CommandRequest request) {
+  request.deadline =
+      std::chrono::steady_clock::now() + std::chrono::duration<double>(request.timeoutSeconds);
   protocol::CommandReply reply(request);
   auto const fail = [&](std::string_view error) {
     reply.error = error;

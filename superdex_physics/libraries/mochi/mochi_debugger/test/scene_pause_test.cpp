@@ -25,7 +25,10 @@
 #include <mochi_physics/src/mochi_scene.h>
 
 #include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
+#include <string_view>
 #include <thread>
 
 using namespace mochi;
@@ -346,36 +349,68 @@ TEST_F(ScenePauseTest, SingleStepPausesScene) {
   scene->Step(kTimeStep);
 }
 
-TEST_F(ScenePauseTest, ConsoleStepAllowsExactlyOneStepThenUnpauseResumes) {
+TEST_F(ScenePauseTest, ConsoleStepWaitsForCompletionAndLeavesScenePaused) {
   Scene* scene = _context->CreateScene("console_scene");
   StartServer();
   ConnectClient();
   auto debugger = GetDebugger(scene);
   ASSERT_NE(nullptr, debugger);
-  std::atomic<bool> ready = false;
+
   std::atomic<int> steps = 0;
+  std::promise<void> finishFirstStep;
+  auto allowFirstStepToFinish = finishFirstStep.get_future();
+  [[maybe_unused]] auto const callback =
+      scene->RegisterPostStepCallback("Record step", [&](StepInfo const& info) {
+        if (info.timeStepSec == 0.0) {
+          return;
+        }
+        int const step = ++steps;
+        if (step == 1) {
+          allowFirstStepToFinish.wait();
+        }
+      });
   std::thread thread{[&] {
     assert_cast<SceneImpl*>(scene)->SetThreadAffinity();
-    ready = true;
-    for (int i = 0; i < 3; ++i) {
-      scene->Step(kTimeStep);
-      ++steps;
-    }
+    scene->Step(kTimeStep);
+    scene->Step(0.0); // Updating queries must not complete the next console step.
+    scene->Step(kTimeStep);
+    scene->Step(kTimeStep);
   }};
   MOCHI_DEFER(DisconnectClient(); thread.join());
-  ASSERT_TRUE(test::WaitUntil([&] { return ready.load(); }));
-  EXPECT_FALSE(test::WaitUntil([&] { return steps > 0; }, kShortTimeout, false));
 
-  _client->QueueCommand("/scenes/console_scene/debug/Step");
-  _client->WaitForQueuedCommands();
-  ASSERT_TRUE(test::WaitUntil([&] { return steps == 1; }));
+  auto firstReply = std::async(std::launch::async, [&] {
+    return _client->ExecuteCommandAndWait("/scenes/console_scene/debug/Step");
+  });
+  EXPECT_TRUE(test::WaitUntil([&] { return steps == 1; }));
+  EXPECT_EQ(std::future_status::timeout, firstReply.wait_for(std::chrono::milliseconds(20)));
+  finishFirstStep.set_value();
+  EXPECT_TRUE(firstReply.get().error.empty());
   EXPECT_TRUE(debugger->IsPaused());
-  EXPECT_FALSE(test::WaitUntil([&] { return steps > 1; }, kShortTimeout, false));
 
-  _client->QueueCommand("/scenes/console_scene/debug/Play");
-  _client->WaitForQueuedCommands();
+  auto const secondReply = _client->ExecuteCommandAndWait("/scenes/console_scene/debug/Step");
+  EXPECT_TRUE(secondReply.error.empty());
+  EXPECT_EQ(2, steps.load());
+  EXPECT_TRUE(debugger->IsPaused());
+
+  auto const play = _client->ExecuteCommandAndWait("/scenes/console_scene/debug/Play");
+  EXPECT_TRUE(play.error.empty()) << play.error;
   EXPECT_TRUE(test::WaitUntil([&] { return steps == 3; }));
   EXPECT_FALSE(debugger->IsPaused());
+}
+
+TEST_F(ScenePauseTest, ConsoleStepInterruptedByPlaybackCommand) {
+  Scene* scene = CreateConnectedSelectedScene();
+  auto pendingReply = std::async(std::launch::async, [&] {
+    return _client->ExecuteCommandAndWait("/scenes/ScenePauseTest/debug/Step");
+  });
+  WaitForServerMode(scene, StepMode::Pause);
+  _client->SetSceneStepMode(StepMode::Pause);
+  ASSERT_TRUE(test::WaitUntil([&] {
+    scene->UpdateDebugger();
+    return pendingReply.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  }));
+  auto const reply = pendingReply.get();
+  EXPECT_NE(std::string_view::npos, std::string_view{reply.error}.find("interrupted"));
 }
 
 TEST_F(ScenePauseTest, UnpauseWhenClientDisconnects) {

@@ -26,6 +26,7 @@
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <simple_reflection/simple_reflection_console.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -502,11 +503,18 @@ struct SceneSettingsReply : SceneReply {
 /// @brief [S<--C] Request console command execution on the server (see SReflect::ConsoleExecute)
 struct CommandRequest : net::RequestMessage {
   using Reply = CommandReply;
+  static constexpr double kDefaultTimeoutSeconds = 3.0;
+  using Deadline =
+      std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<double>>;
 
   DynamicString command; ///< Full console command, including its arguments
   DynamicString workingDirectory = "/"; ///< Absolute working directory
 
+  /// How long the client will wait for a reply, in seconds.
+  double timeoutSeconds = kDefaultTimeoutSeconds;
+
   // Prepared by the server before dispatch to a scene. These fields are not serialized.
+  Deadline deadline;
   DynamicString path;
   DynamicArray<DynamicString> args;
   size_t pathStart = 0;
@@ -516,6 +524,7 @@ struct CommandRequest : net::RequestMessage {
   MOCHI_BASE_CLASS(net::RequestMessage)
   MOCHI_FIELD(command)
   MOCHI_FIELD(workingDirectory)
+  MOCHI_FIELD(timeoutSeconds)
   MOCHI_STRUCT_END()
 };
 

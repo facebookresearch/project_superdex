@@ -190,7 +190,11 @@ class SceneDebuggerImpl final : public SceneDebugger {
   MOCHI_ATTRIBUTE(NoSerialize)
   MOCHI_METHOD("Play()", (+[](SceneDebuggerImpl& self) { self.SetStepMode(StepMode::Play); }))
   MOCHI_METHOD("Pause()", (+[](SceneDebuggerImpl& self) { self.SetStepMode(StepMode::Pause); }))
-  MOCHI_METHOD("Step()", (+[](SceneDebuggerImpl& self) { self.Step(); }))
+  MOCHI_METHOD("Step()", (+[](SceneDebuggerImpl& self) {
+                 MOCHI_ASSERT_VERBOSE(
+                     self._commandScene, "This debugger control requires a scene console command");
+                 self._commandRequestsStep = true;
+               }))
   MOCHI_METHOD("TogglePause()", (+[](SceneDebuggerImpl& self) {
                  self.SetStepMode(self.IsPaused() ? StepMode::Play : StepMode::Pause);
                }))
@@ -214,7 +218,7 @@ class SceneDebuggerImpl final : public SceneDebugger {
   void WaitForRealTime(SceneImpl* scene);
   void SendToClient(net::Message const& msg) const;
   void SetStepMode(StepMode mode);
-  void Step();
+  void CancelConsoleStep(std::string_view error);
   std::string RestoreInitialState(SceneImpl* scene);
 
   // Build and send a SceneSyncReply for the requested categories. Runs on the scene's thread.
@@ -270,6 +274,15 @@ class SceneDebuggerImpl final : public SceneDebugger {
   Guarded<DynamicArray<std::unique_ptr<net::Message>>> _inbox;
   DynamicArray<std::unique_ptr<net::Message>> _newMessages;
   SceneImpl* _commandScene = nullptr; // Borrowed only while executing a scene console command.
+  bool _commandRequestsStep = false;
+
+  struct PendingStep {
+    protocol::CommandReply reply;
+    protocol::CommandRequest::Deadline deadline;
+    // Receiving the request leaves this false. It becomes true when the simulation step begins.
+    bool started = false;
+  };
+  std::optional<PendingStep> _pendingStep;
 
   // Counts simulation steps. Incremented in OnPostStep.
   uint64_t _stepCounter = 1;
@@ -357,7 +370,21 @@ void SceneDebuggerImpl::Init(SceneImpl* scene) {
     MOCHI_ASSERT(_commandScene == nullptr);
     _commandScene = scene;
     MOCHI_DEFER(_commandScene = nullptr);
-    SendToClient(ExecuteSceneCommand(*scene, _debugNameSuffixes, msg));
+    _commandRequestsStep = false;
+    auto reply = ExecuteSceneCommand(*scene, _debugNameSuffixes, msg);
+    if (_commandRequestsStep && reply.error.empty()) {
+      auto const now = std::chrono::steady_clock::now();
+      if (now >= msg.deadline) {
+        reply.error = "Timeout before stepping the scene";
+      } else if (_pendingStep && now < _pendingStep->deadline) {
+        reply.error = "A console step is already in progress";
+      } else {
+        SetStepMode(StepMode::Pause);
+        _pendingStep.emplace(PendingStep{std::move(reply), msg.deadline});
+        return;
+      }
+    }
+    SendToClient(reply);
   });
   _dispatcher.Register<protocol::DebugDrawRequest>([this](auto* scene, auto&& msg) {
     OnDebugDrawRequest(scene, std::forward<decltype(msg)>(msg));
@@ -432,6 +459,11 @@ void SceneDebuggerImpl::UpdateOnSceneThreadImpl(SceneImpl* scene) {
 
   // Transmit periodic sync data if it is due for this step.
   SendSyncIfRequested(scene);
+
+  // A stalled host can resume after the client has stopped waiting for its step.
+  if (_pendingStep && std::chrono::steady_clock::now() >= _pendingStep->deadline) {
+    CancelConsoleStep("Timeout waiting for the app to step the scene");
+  }
 }
 
 bool SceneDebuggerImpl::IsShutdown() const {
@@ -521,20 +553,25 @@ void SceneDebuggerImpl::OnPreStep(SceneImpl* scene, StepInfo const& step) {
     _realTimeTracking.lastTimeStepSec.reset();
   }
 
-  // Hold here if paused. A single-step request passes through this pause for one step.
+  // A GUI or console step lets the host advance through this pause.
   bool wasPaused = false;
-  while (::IsPaused(GetStepMode()) && !_singleStepRequested && IsClientConnected()) {
+  while (::IsPaused(GetStepMode()) && !_singleStepRequested && !_pendingStep &&
+         IsClientConnected()) {
     // NOLINTNEXTLINE(facebook-hte-BadCall-sleep_for)
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
     UpdateOnSceneThreadImpl(scene);
     wasPaused = true;
   }
 
-  if (wasPaused || _singleStepRequested) {
+  if (wasPaused || _singleStepRequested || _pendingStep) {
     _realTimeTracking.ResetTime();
   }
 
   _singleStepRequested = false;
+  // The host can also service commands outside Step or run zero-duration query updates.
+  if (_pendingStep && step.timeStepSec > 0.0) {
+    _pendingStep->started = true;
+  }
 
   // Capture state just before the first simulation step. If it fails,
   // then remember the reasons so we can report it to the client later.
@@ -583,6 +620,11 @@ void SceneDebuggerImpl::OnPostStep(SceneImpl* scene, StepInfo const& step) {
     _realTimeTracking.ResetTime();
   } else if (TracksRealTime(GetStepMode())) {
     _realTimeTracking.simTimeTotal += step.timeStepSec;
+  }
+
+  if (_pendingStep && _pendingStep->started) {
+    SendToClient(_pendingStep->reply);
+    _pendingStep.reset();
   }
 
   // A sync sent below includes the profile captured for this step.
@@ -665,7 +707,8 @@ void SceneDebuggerImpl::OnSceneStepRequest(SceneImpl* scene, protocol::SceneStep
   }
 
   if (request.stepForward) {
-    Step();
+    SetStepMode(StepMode::Pause);
+    _singleStepRequested = true;
   }
 
   if (request.restoreInitialState) {
@@ -683,12 +726,15 @@ void SceneDebuggerImpl::SetStepMode(StepMode mode) {
   }
   _stepMode.store(mode);
   _singleStepRequested = false;
+  CancelConsoleStep("Console step interrupted by another playback command");
 }
 
-void SceneDebuggerImpl::Step() {
-  _realTimeTracking.ResetTime();
-  _stepMode.store(StepMode::Pause);
-  _singleStepRequested = true;
+void SceneDebuggerImpl::CancelConsoleStep(std::string_view error) {
+  if (_pendingStep) {
+    _pendingStep->reply.error = error;
+    SendToClient(_pendingStep->reply);
+    _pendingStep.reset();
+  }
 }
 
 std::string SceneDebuggerImpl::RestoreInitialState(SceneImpl* scene) {
@@ -708,6 +754,7 @@ std::string SceneDebuggerImpl::RestoreInitialState(SceneImpl* scene) {
         "Failed to restore initial scene state. Reason: %s", restoreError.GetDescription());
   }
 
+  CancelConsoleStep("Console step interrupted by scene restore");
   _realTimeTracking.ResetTime();
   ++_stepCounter;
 
@@ -1063,6 +1110,7 @@ void SceneDebuggerImpl::PreShutdownAsync() {
   // Wait for any in-progress scene-thread work to finish.
   {
     std::scoped_lock lock{_sceneThreadMutex};
+    _pendingStep.reset();
   }
 
   // Cancel any pending messages

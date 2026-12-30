@@ -641,6 +641,11 @@ TEST_F(ConsoleTest, DisconnectCommand) {
 
 TEST_F(ConsoleTest, RemoteCommandsTimeOut) {
   SetTimeout(kShortTimeout);
+  // Pump the scene's debugger without advancing the simulation.
+  auto const stalled = Run({"/scenes/A/debug/Step"});
+  ASSERT_EQ(1, stalled.size());
+  EXPECT_NE(std::string::npos, stalled[0].find("Timeout")) << stalled[0];
+
   MakeServerUnresponsive();
   std::string const error = "error: No reply from the server: Timeout";
   for (auto const& c : RemoteCases()) {

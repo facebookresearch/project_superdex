@@ -37,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 
@@ -92,7 +93,7 @@ struct SceneSettings {
 /// @brief Customizable settings for DebugClient
 struct DebugClientSettings {
   /// Maximum wait for a console reply, in seconds
-  double commandTimeout = 3.0;
+  double commandTimeout = protocol::CommandRequest::kDefaultTimeoutSeconds;
 
   /// @brief Parameters to control automatic synchronization of scene state
   SceneSyncParams sync;
@@ -289,6 +290,9 @@ class DebugClient {
    */
   template <class RequestT>
   auto SendAndAwaitReply(RequestT request, double timeoutSeconds, Error& error) {
+    if constexpr (std::is_same_v<RequestT, protocol::CommandRequest>) {
+      request.timeoutSeconds = timeoutSeconds;
+    }
     return _socket.SendAndAwaitReply<RequestT>(std::move(request), timeoutSeconds, error);
   }
 
