@@ -394,3 +394,46 @@ class CheckpointsTest(unittest.TestCase):
         self.assertIsNone(checkpoints.companion_iteration("model_12.pt"))
         self.assertIsNone(checkpoints.companion_iteration("model_12."))
         self.assertIsNone(checkpoints.companion_iteration("log.jsonl"))
+
+    def test_restore_withholds_marker_on_replay_copy_failure_and_recovers_on_retry(
+        self,
+    ) -> None:
+        touch(os.path.join(self.run_dir, REPLAY), "replay-bytes")
+        fresh = os.path.join(self.root, "retry_replay")
+        real_copy = checkpoints.copy_file
+
+        def flaky_copy(src: str, dst: str) -> None:
+            if os.path.basename(dst) == REPLAY:
+                raise OSError("injected replay copy error")
+            real_copy(src, dst)
+
+        with (
+            mock.patch.object(checkpoints, "copy_file", side_effect=flaky_copy),
+            self.assertRaisesRegex(OSError, "injected replay copy error"),
+        ):
+            restore(self.run_dir, fresh)
+
+        self.assertIsNone(latest_checkpoint(fresh))
+        self.assertFalse(os.path.exists(os.path.join(fresh, "model_10.pt")))
+
+        self.assertEqual(
+            restore(self.run_dir, fresh), os.path.join(fresh, "model_10.pt")
+        )
+        with open(os.path.join(fresh, REPLAY), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "replay-bytes")
+
+    def test_restore_raises_when_marker_disappears_mid_restore(self) -> None:
+        touch(os.path.join(self.run_dir, REPLAY), "replay-bytes")
+        fresh = os.path.join(self.root, "pruned_marker")
+        real_copy = checkpoints.copy_file
+
+        def prune_on_replay(src: str, dst: str) -> None:
+            real_copy(src, dst)
+            if os.path.basename(dst) == REPLAY:
+                os.unlink(os.path.join(self.run_dir, "model_10.pt"))
+
+        with (
+            mock.patch.object(checkpoints, "copy_file", side_effect=prune_on_replay),
+            self.assertRaises(FileNotFoundError),
+        ):
+            restore(self.run_dir, fresh)

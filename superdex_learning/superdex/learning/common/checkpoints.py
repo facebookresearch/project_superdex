@@ -263,7 +263,7 @@ def restore(
     # The marker goes last: a retry takes a directory that has one as whole.
     for name in (*shards, *found, marker):
         copy_file(os.path.join(mirror, name), os.path.join(log_dir, name))
-    return os.path.join(log_dir, f"model_{iteration}.pt")
+    return os.path.join(log_dir, marker)
 
 
 def fetch(
