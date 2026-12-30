@@ -679,6 +679,60 @@ class Preemption:
         self._signalled = True
 
 
+_MISSING: object = object()
+
+
+def union_members(hint: Any) -> tuple[Any, ...]:
+    """Return the member types of a union annotation, or ``(hint,)`` otherwise."""
+    return get_args(hint) if get_origin(hint) in (Union, UnionType) else (hint,)
+
+
+def _allows_none(cls: Any, name: str) -> bool:
+    try:
+        hint = get_type_hints(cls).get(name)
+    except (NameError, TypeError):
+        return False
+    return type(None) in union_members(hint)
+
+
+def merge_dotted(base: Any, dotted: Mapping[str, Any], label: str) -> dict[str, Any]:
+    """Merge dotted overrides onto a mapping copy, rejecting parent/child or non-mapping clashes."""
+    if not isinstance(base, Mapping):
+        raise ValueError(f"{label} must be an object, got {base!r}")
+    leaves: set[tuple[str, ...]] = set()
+    parents: set[tuple[str, ...]] = set()
+    for key in dotted:
+        parts = tuple(key.split("."))
+        if parts in parents:
+            raise ValueError(f"{label}.{key} is set both as a value and by dotted keys")
+        for i in range(1, len(parts)):
+            prefix = parts[:i]
+            if prefix in leaves:
+                joined = ".".join(prefix)
+                raise ValueError(
+                    f"{label}.{joined} is set both as a value and by dotted keys"
+                )
+            parents.add(prefix)
+        leaves.add(parts)
+    out = dict(base)
+    for key, value in dotted.items():
+        segs = key.split(".")
+        cur = out
+        for i, part in enumerate(segs[:-1]):
+            existing = cur.get(part, _MISSING)
+            if existing is _MISSING:
+                nxt: dict[str, Any] = {}
+            elif isinstance(existing, Mapping):
+                nxt = dict(existing)
+            else:
+                full = ".".join(segs[: i + 1])
+                raise ValueError(f"{label}.{full} must be an object, got {existing!r}")
+            cur[part] = nxt
+            cur = nxt
+        cur[segs[-1]] = value
+    return out
+
+
 def build(
     cls: Any,
     values: dict[str, Any],
@@ -687,7 +741,7 @@ def build(
 ) -> Any:
     """`cls` from `values`, with `seed` and `device` in every config that has them."""
     known = {f.name: f for f in fields(cls)}
-    kwargs = {
+    kwargs: dict[str, Any] = {
         k: v
         for k, v in (("seed", seed), ("device", device))
         if k in known and v is not None
@@ -695,8 +749,9 @@ def build(
     nested: dict[str, dict[str, Any]] = {}
     for key, value in values.items():
         name, _, rest = key.partition(".")
+        factory = known[name].default_factory if name in known else None
         if name not in known or (
-            rest and not is_dataclass(known[name].default_factory)
+            rest and not is_dataclass(factory) and factory is not dict
         ):
             raise ValueError(f"{cls.__name__} has no field {key!r}")
         if rest:
@@ -705,6 +760,13 @@ def build(
             kwargs[name] = value
     for name, f in known.items():
         factory = f.default_factory
+        if factory is dict:
+            if name in nested:
+                base = kwargs[name] if name in kwargs else {}
+                kwargs[name] = merge_dotted(
+                    base, nested[name], f"{cls.__name__}.{name}"
+                )
+            continue
         if not (isinstance(factory, type) and is_dataclass(factory)):
             continue
         if name in kwargs:
@@ -713,7 +775,9 @@ def build(
                     f"{cls.__name__}.{name} is set directly and by dotted keys; keep one of them"
                 )
             direct = kwargs[name]
-            if isinstance(direct, factory):
+            if isinstance(direct, factory) or (
+                direct is None and _allows_none(cls, name)
+            ):
                 continue
             if isinstance(direct, dict):
                 label = f"{cls.__name__}.{name}."
@@ -845,13 +909,18 @@ def _build_optional_field(
 
 
 def _expand_section_mapping(
-    key: str, factory: type[Any], out: dict[str, Any], *, label: str
+    key: str,
+    factory: type[Any],
+    out: dict[str, Any],
+    *,
+    label: str,
+    allows_none: bool = False,
 ) -> bool:
     """Resolve a direct value at `key` for a `default_factory` section; returns True to recurse."""
     if key not in out:
         return True
     whole = out[key]
-    if isinstance(whole, factory):
+    if isinstance(whole, factory) or (whole is None and allows_none):
         if any(k.startswith(f"{key}.") for k in out):
             raise ValueError(
                 f"{label} is set to {whole!r} and its keys are set too; keep one of them"
@@ -890,7 +959,13 @@ def _build_optional_configs(
         if isinstance(factory, type) and is_dataclass(factory):
             section_key = f"{prefix}{section.name}"
             section_label = f"{label_prefix}{section.name}"
-            if _expand_section_mapping(section_key, factory, out, label=section_label):
+            if _expand_section_mapping(
+                section_key,
+                factory,
+                out,
+                label=section_label,
+                allows_none=_allows_none(config, section.name),
+            ):
                 out = _build_optional_configs(
                     out,
                     factory,

@@ -23,7 +23,7 @@ import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from types import SimpleNamespace
 from typing import Any, cast, Optional
 from unittest import mock
@@ -459,6 +459,100 @@ class TrainerArgsTest(unittest.TestCase):
                     ValueError, "duplicate setting 'section.opt.tag'"
                 ):
                     trainer.flatten(dup)
+
+    def test_build_dict_field_re_nesting(self) -> None:
+        @dataclass
+        class _Inner:
+            tag: str = "x"
+            opts: dict[str, Any] = field(default_factory=dict)
+
+        @dataclass
+        class _Outer:
+            meta: dict[str, Any] = field(default_factory=dict)
+            section: _Inner = field(default_factory=_Inner)
+
+        built = trainer.build(
+            _Outer,
+            {"meta.a": 1, "section.opts.width": 16, "section.opts.depth": 5},
+        )
+        self.assertEqual(built.meta, {"a": 1})
+        self.assertEqual(built.section.opts, {"width": 16, "depth": 5})
+
+        base_opts = {"width": 16, "keep": True}
+        merged = trainer.build(
+            _Outer,
+            {
+                "section.opts": base_opts,
+                "section.opts.width": 32,
+                "section.opts.depth": 5,
+            },
+        )
+        self.assertEqual(merged.section.opts, {"width": 32, "depth": 5, "keep": True})
+        self.assertEqual(base_opts, {"width": 16, "keep": True})
+
+        src = _Outer(
+            meta={"k": {"nested": [1, 2]}},
+            section=_Inner(opts={"inner": {"a": 1, "b": 2}, "empty": {}}),
+        )
+        self.assertEqual(trainer.build(_Outer, trainer.flatten(asdict(src))), src)
+
+        from_section = trainer.build(_Outer, {"section": {"opts": {"width": 24}}})
+        self.assertEqual(from_section.section.opts, {"width": 24})
+
+        with self.assertRaisesRegex(ValueError, "_Inner.opts must be an object"):
+            trainer.build(_Outer, {"section.opts": 3, "section.opts.width": 16})
+        with self.assertRaisesRegex(ValueError, "_Inner.opts.inner must be an object"):
+            trainer.build(
+                _Outer,
+                {"section.opts": {"inner": 3}, "section.opts.inner.k": 1},
+            )
+        with self.assertRaisesRegex(
+            ValueError, r"Cfg\.trunk_cfg\.enc\.layer must be an object"
+        ):
+            trainer.merge_dotted(
+                {"enc": {"layer": 5}}, {"enc.layer.width": 8}, "Cfg.trunk_cfg"
+            )
+        with self.assertRaisesRegex(ValueError, "has no field 'tag.bad'"):
+            trainer.build(_Outer, {"section.tag.bad": 1})
+        for bad in (
+            {"meta.a": 2, "meta.a.b": 1},
+            {"meta.a.b": 1, "meta.a": 2},
+            {"meta.a": None, "meta.a.b": 1},
+            {"meta.a.b": 1, "meta.a": None},
+            {"meta": None, "meta.a": 1},
+            {"meta": {"a": None}, "meta.a.b": 1},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                trainer.build(_Outer, bad)
+
+        over = trainer.build(_Outer, {"meta": {"a": 1, "b": 2}, "meta.a": 9})
+        self.assertEqual(over.meta, {"a": 9, "b": 2})
+
+        @dataclass
+        class _Nullable:
+            opt: _Inner | None = field(default_factory=_Inner)
+
+        self.assertIsNone(trainer.build(_Nullable, {"opt": None}).opt)
+        with self.assertRaisesRegex(ValueError, "_Outer.section must be an object"):
+            trainer.build(_Outer, {"section": None})
+
+        @dataclass
+        class _NullableParent:
+            child: _Nullable = field(default_factory=_Nullable)
+
+        self.assertIsNone(
+            trainer.build(_NullableParent, {"child": {"opt": None}}).child.opt
+        )
+        with self.assertRaisesRegex(ValueError, "keep one of them"):
+            trainer.build(
+                _NullableParent,
+                {"child": {"opt": None}, "child.opt.tag": "y"},
+            )
+        with self.assertRaisesRegex(ValueError, "keep one of them"):
+            trainer._build_optional_configs(
+                {"child.opt": None, "child.opt.tag": "y"},
+                _NullableParent,
+            )
 
 
 class TrainerRunTest(unittest.TestCase):
