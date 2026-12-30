@@ -1671,7 +1671,7 @@ TEST_F(MochiRodSurfaceMeshes, StiffnessWarningUsesSelectedContactGeometry) {
     Actor* const rod = _scene->CreateRodActor(params, test::ExpectOK{}); // Does not warn
 
     params.contact.penaltyCoefficient *= 2_r;
-    test::ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
     rod->SetContactParams(params.contact, test::ExpectOK{});
   }
 }

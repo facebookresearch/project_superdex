@@ -6514,11 +6514,11 @@ TEST_F(TooStiffContact, WarnsOnCreationAndChange) {
 
   params.contact.penaltySmoothingHalfDistance = 3e2_r * kEpsilon;
   {
-    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
     actor->SetContactParams(params.contact, ExpectOK{});
   }
   {
-    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
     _scene->CreateRigidActor(params, ExpectOK{});
   }
 
@@ -6528,7 +6528,7 @@ TEST_F(TooStiffContact, WarnsOnCreationAndChange) {
   _scene->CreateRigidActor(collidingParams, ExpectOK{}); // Does not warn
   collidingParams.contact.penaltyCoefficient = std::numeric_limits<real>::max();
   {
-    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
     _scene->CreateRigidActor(collidingParams, ExpectOK{});
   }
 
@@ -6539,7 +6539,7 @@ TEST_F(TooStiffContact, WarnsOnCreationAndChange) {
 
   solverParams.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
   _scene->SetSolverParams(solverParams, ExpectOK{});
-  ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+  ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
   _scene->CreateRigidActor(params, ExpectOK{});
 }
 
@@ -6557,7 +6557,7 @@ TEST_F(TooStiffContact, WarnsOnPairOverride) {
   for (auto const& [a, b] : {std::pair{cube, ground}, std::pair{ground, cube}}) {
     _scene->SetContactPairParamsOverride(a, b, {.penaltyCoefficient = 1e6_r}, ExpectOK{});
 
-    ExpectLoggingInScope const expectWarning(_mochiContext, LogChannel::Warning);
+    ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
     _scene->SetContactPairParamsOverride(
         a, b, {.penaltyCoefficient = kTooStiffPenalty}, ExpectOK{});
   }
