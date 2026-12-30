@@ -26,6 +26,7 @@ from rsl_rl.modules import EmpiricalNormalization
 from superdex.lab import DRIVER_POLICY, FAILURE, RUNNING, SUCCESS, TIME_LIMIT
 from superdex.lab.rollout.grid import Grid
 from superdex.learning import trainer
+from superdex.learning.common.records import WindowBuilder
 from superdex.learning.common.run import EnvSpec
 from superdex.learning.ppo.ppo import (
     default_config,
@@ -53,34 +54,45 @@ def small_cfg(mode: str | None) -> dict[str, Any]:
     return cfg
 
 
+def _rec(
+    episode: int,
+    obs: np.ndarray,
+    outcome: int,
+    reward: np.ndarray | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    steps = len(obs) - 1
+    return {
+        "episode": episode,
+        "t0": 0,
+        "steps": steps,
+        "outcome": outcome,
+        "observation": obs,
+        "action": np.zeros((steps, ACT), np.float32),
+        "transition_valid": np.ones(steps, bool),
+        "advanced_seconds": 0.0,
+        "reward": np.zeros(steps, np.float32) if reward is None else reward,
+        **extra,
+    }
+
+
 def return_at_timeout(cfg: dict[str, Any]) -> float:
     """The return `Ppo.learn` stores for a TIME_LIMIT decision (stream 0, t=0), with V(s) =
     obs[..., 0]: the decision's obs 2.0, its genuine successor 5.0, reward 1.0, gamma 0.9."""
     torch.manual_seed(0)
     ppo = Ppo(EnvSpec([("x", OBS)], [("a", ACT)], []), cfg, np.ones(ACT), N)
-    obs = np.ones((T, N, OBS), np.float32)
-    obs[0, 0, :] = 2.0
-    next_obs = obs.copy()
-    next_obs[0, 0, :] = 5.0
-    done = np.zeros((T, N), bool)
-    done[0, 0] = True
-    outcome = np.full((T, N), RUNNING, np.int64)
-    outcome[0, 0] = TIME_LIMIT
-    reward = np.zeros((T, N), np.float32)
-    reward[0, 0] = 1.0
-    grid = mock.MagicMock()
-    grid.steps, grid.envs = T, N
-    grid.obs, grid.critic = obs, obs.copy()
-    grid.next_obs, grid.next_critic = next_obs, next_obs.copy()
-    grid.final_obs = np.ones((N, OBS), np.float32)
-    grid.final_critic = np.ones((N, OBS), np.float32)
-    grid.action = np.zeros((T, N, ACT), np.float32)
-    grid.reward = reward
-    grid.done = done
-    grid.time_out = done.copy()
-    grid.invalid = np.zeros((T, N), bool)
-    grid.outcome = outcome
-    grid.lengths = np.full(N, T, np.int64)
+    grid = Grid(T, 0, [("x", OBS)], N, ACT)
+    grid.add(
+        _rec(
+            0,
+            np.array([[2.0] * OBS, [5.0] * OBS], np.float32),
+            TIME_LIMIT,
+            np.array([1.0], np.float32),
+        )
+    )
+    grid.add(_rec(2, np.ones((T, OBS), np.float32), RUNNING))
+    grid.add(_rec(1, np.ones((T + 1, OBS), np.float32), RUNNING))
+    grid.finish(T)
     w = mock.MagicMock()
     w.grid = grid
     w.__getitem__.side_effect = lambda k: (
@@ -223,34 +235,17 @@ class TimeoutBootstrapTest(unittest.TestCase):
             cfg["actor"]["obs_normalization"] = True
             cfg["critic"]["obs_normalization"] = True
             ppo = Ppo(EnvSpec([("x", OBS)], [("a", ACT)], []), cfg, np.ones(ACT), N)
-            obs = np.ones((T, N, OBS), np.float32)
-            next_obs = np.ones((T, N, OBS), np.float32)
             # Stream 0 ends mid-window at t=0 (TIME_LIMIT) with successor 100.0; obs[1, 0] is the
             # next episode's reset state (1.0). Stream 1 ends on its last taken row with final 10.0.
-            next_obs[0, 0, :] = 100.0
-            last_s1 = lengths[1] - 1
-            next_obs[last_s1, 1, :] = 10.0
-            final_obs = np.ones((N, OBS), np.float32)
-            final_obs[1, :] = 10.0
-            done = np.zeros((T, N), bool)
-            done[0, 0] = True
-            done[last_s1, 1] = True
-            outcome = np.full((T, N), RUNNING, np.int64)
-            outcome[0, 0] = TIME_LIMIT
-            outcome[last_s1, 1] = TIME_LIMIT
-            invalid = np.arange(T)[:, None] >= np.asarray(lengths)
-            grid = mock.MagicMock()
-            grid.steps, grid.envs = T, N
-            grid.obs, grid.critic = obs, obs.copy()
-            grid.next_obs, grid.next_critic = next_obs, next_obs.copy()
-            grid.final_obs, grid.final_critic = final_obs, final_obs.copy()
-            grid.action = np.zeros((T, N, ACT), np.float32)
-            grid.reward = np.zeros((T, N), np.float32)
-            grid.done = done
-            grid.time_out = done.copy()
-            grid.invalid = invalid
-            grid.outcome = outcome
-            grid.lengths = np.asarray(lengths, np.int64)
+            grid = Grid(T, 0, [("x", OBS)], N, ACT)
+            grid.add(
+                _rec(0, np.array([[1.0] * OBS, [100.0] * OBS], np.float32), TIME_LIMIT)
+            )
+            grid.add(_rec(2, np.ones((lengths[0], OBS), np.float32), RUNNING))
+            s1_obs = np.ones((lengths[1] + 1, OBS), np.float32)
+            s1_obs[-1] = 10.0
+            grid.add(_rec(1, s1_obs, TIME_LIMIT))
+            grid.finish_ragged(sum(lengths))
             w = mock.MagicMock()
             w.grid = grid
             w.__getitem__.side_effect = lambda k: (
@@ -297,25 +292,9 @@ class TimeoutBootstrapTest(unittest.TestCase):
             cfg = small_cfg(mode)
             cfg["algorithm"].update(gamma=gamma, lam=lam)
             ppo = Ppo(EnvSpec([("x", OBS)], [("a", ACT)], []), cfg, np.ones(ACT), 1)
-            obs = np.repeat(v_steps[:T, None, None], OBS, axis=2)
-            next_obs = np.repeat(v_steps[1:, None, None], OBS, axis=2)
-            final_obs = np.full((1, OBS), v_steps[T], np.float32)
-            done = np.zeros((T, 1), bool)
-            done[T - 1, 0] = True
-            outcome = np.full((T, 1), RUNNING, np.int64)
-            outcome[T - 1, 0] = TIME_LIMIT
-            grid = mock.MagicMock()
-            grid.steps, grid.envs = T, 1
-            grid.obs, grid.critic = obs, obs.copy()
-            grid.next_obs, grid.next_critic = next_obs, next_obs.copy()
-            grid.final_obs, grid.final_critic = final_obs, final_obs.copy()
-            grid.action = np.zeros((T, 1, ACT), np.float32)
-            grid.reward = np.zeros((T, 1), np.float32)
-            grid.done = done
-            grid.time_out = done.copy()
-            grid.invalid = np.zeros((T, 1), bool)
-            grid.outcome = outcome
-            grid.lengths = np.array([T], np.int64)
+            grid = Grid(T, 0, [("x", OBS)], 1, ACT)
+            grid.add(_rec(0, np.repeat(v_steps[:, None], OBS, axis=1), TIME_LIMIT))
+            grid.finish(T)
             w = mock.MagicMock()
             w.grid = grid
             w.__getitem__.side_effect = lambda k: (
@@ -350,6 +329,102 @@ class TimeoutBootstrapTest(unittest.TestCase):
         np.testing.assert_allclose(
             raw_adv_next - raw_adv_curr, expected_push, atol=1e-4
         )
+
+    def test_ppo_learn_keeps_dense_successors_lazy_with_identical_bootstrap(
+        self,
+    ) -> None:
+        def make_window(materialize_eager: bool) -> tuple[Any, Grid]:
+            g = Grid(T, 0, [("x", OBS)], N, ACT, critic_dim=OBS, store_driver=True)
+            b = WindowBuilder(g, [], [])
+
+            # Stream 0 resets mid-window on TIME_LIMIT with a distinct pre-reset state 9.0.
+            def wb_rec(
+                ep: int,
+                obs: np.ndarray,
+                crit: np.ndarray,
+                outcome: int,
+                reward: np.ndarray | None = None,
+                t0: int = 0,
+            ) -> dict[str, Any]:
+                k = len(obs) - 1
+                return _rec(
+                    ep,
+                    obs,
+                    outcome,
+                    reward,
+                    t0=t0,
+                    critic=crit,
+                    policy_version=0,
+                    record=np.zeros((k + 1, 0), np.float32),
+                    driver=np.full(k, DRIVER_POLICY, np.uint8),
+                )
+
+            ev0 = wb_rec(
+                0,
+                np.array([[1.0] * OBS, [2.0] * OBS, [9.0] * OBS], np.float32),
+                np.array([[1.5] * OBS, [2.5] * OBS, [9.5] * OBS], np.float32),
+                TIME_LIMIT,
+                np.array([0.0, 1.0], np.float32),
+                t0=10,
+            )
+            ev1 = wb_rec(
+                2,
+                np.array([[3.0] * OBS, [4.0] * OBS, [5.0] * OBS], np.float32),
+                np.array([[3.5] * OBS, [4.5] * OBS, [5.5] * OBS], np.float32),
+                RUNNING,
+            )
+            ev2 = wb_rec(
+                1,
+                np.full((T + 1, OBS), 0.5, np.float32),
+                np.full((T + 1, OBS), 0.75, np.float32),
+                RUNNING,
+            )
+            for ev in (ev0, ev1, ev2):
+                b.add(ev)
+            g.finish(T)
+            if materialize_eager:
+                _ = g.next_obs, g.next_critic
+            return b.finish(), g
+
+        spec = EnvSpec([("x", OBS)], [("a", ACT)], [], critic=[("c", OBS)])
+        for mode, norm in (("current_state", False), ("next_state", True)):
+            cfg = small_cfg(mode)
+            cfg["actor"]["obs_normalization"] = norm
+            cfg["critic"]["obs_normalization"] = norm
+
+            def run_once(
+                eager: bool, run_cfg: dict[str, Any] = cfg
+            ) -> tuple[np.ndarray, float, Grid]:
+                torch.manual_seed(0)
+                ppo = Ppo(spec, run_cfg, np.ones(ACT), N)
+                w, g = make_window(eager)
+                with (
+                    mock.patch.object(
+                        ppo.alg.critic,
+                        "forward",
+                        side_effect=lambda td: td["critic"][..., :1],
+                    ),
+                    mock.patch.object(ppo.alg, "update", return_value={"value": 0.0}),
+                ):
+                    ppo.learn(w, warm=False)
+                ret = ppo.alg.storage.returns.numpy().copy()
+                cn = ppo.alg.critic.obs_normalizer
+                mean = (
+                    float(cn._mean.reshape(-1)[0].item())
+                    if isinstance(cn, EmpiricalNormalization)
+                    else 0.0
+                )
+                return ret, mean, g
+
+            lazy_ret, lazy_mean, lazy_g = run_once(False)
+            eager_ret, eager_mean, _ = run_once(True)
+            self.assertIsNone(vars(lazy_g)["_next_obs"])
+            self.assertIsNone(vars(lazy_g)["_next_critic"])
+            np.testing.assert_array_equal(lazy_ret, eager_ret)
+            self.assertEqual(lazy_mean, eager_mean)
+            if mode == "next_state":
+                # r + gamma * V(s_{t+1}) = 1.0 + 0.9 * 9.5 = 9.55 at (t=1, stream=0).
+                self.assertAlmostEqual(float(lazy_ret[1, 0, 0]), 9.55, places=5)
 
 
 if __name__ == "__main__":

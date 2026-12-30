@@ -418,7 +418,9 @@ class DaggerPpo:
             dones_cut, cut_preds = cut_invalid_predecessors(grid.done, invalid, taken)
             time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid & ~cut_preds
             next_obs = (
-                ppo.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
+                ppo.timeout_bootstrap_groups(grid, time_limit_mask)
+                if time_limit_mask.any()
+                else None
             )
             rewards, dones = cut_streams(
                 alg,

@@ -352,19 +352,14 @@ class Ppo:
         )
         return groups.to(self.device)
 
-    def timeout_bootstrap_groups(self, grid: Grid) -> TensorDict | None:
-        """Observation groups for timeout bootstraps (`V(s_{t+1})`), or None for `V(s_t)`: under
-        ``timeout_bootstrap`` ``"current_state"``, or when matching successor observations are
-        unavailable."""
+    def timeout_bootstrap_groups(
+        self, grid: Grid, mask: np.ndarray
+    ) -> TensorDict | None:
+        """Observation groups for timeout bootstraps (`V(s_{t+1})`) at ``mask`` (``[T, N]``
+        bool), or None for `V(s_t)` under ``timeout_bootstrap`` ``"current_state"``."""
         if self.timeout_bootstrap is TimeoutBootstrap.CURRENT_STATE:
             return None
-        raw_next_obs = getattr(grid, "next_obs", None)
-        raw_next_critic = getattr(grid, "next_critic", None)
-        if isinstance(raw_next_obs, np.ndarray) and isinstance(
-            raw_next_critic, np.ndarray
-        ):
-            return self.groups(raw_next_obs, raw_next_critic)
-        return None
+        return self.groups(grid.gather_next(mask), grid.gather_next(mask, critic=True))
 
     def policy(self, path: str, explore: bool) -> Policy:
         std = export_actor(
@@ -455,7 +450,9 @@ class Ppo:
             dones_cut, cut_preds = cut_invalid_predecessors(grid.done, invalid, taken)
             time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid & ~cut_preds
             next_obs = (
-                self.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
+                self.timeout_bootstrap_groups(grid, time_limit_mask)
+                if time_limit_mask.any()
+                else None
             )
             rewards, dones = cut_streams(
                 alg,
@@ -798,25 +795,32 @@ def critic_normalizer_obs(
     mask: np.ndarray,
     groups: Sequence[str],
 ) -> TensorDict:
-    """`seen` plus the `mask` ([T, N]) genuine pre-reset successors from `next_obs` for `groups`
-    (the critic's observation groups): under ``timeout_bootstrap="next_state"``, mid-window
-    time-limit cuts bootstrap from ``V(s_{t+1})`` while `seen` holds the next episode's reset state
-    ``obs[t + 1]``. Returns `seen` unchanged when `next_obs` is None or `mask` is empty."""
+    """`seen` plus the `mask` (`[K]` bool) genuine pre-reset successors from `next_obs` (`[K]`)
+    for `groups` (the critic's observation groups): under ``timeout_bootstrap="next_state"``,
+    mid-window time-limit cuts bootstrap from ``V(s_{t+1})`` while `seen` holds the next episode's
+    reset state ``obs[t + 1]``. Returns `seen` unchanged when `next_obs` is None or `mask` is
+    empty."""
     if next_obs is None or not mask.any():
         return seen
     device = seen.device if seen.device is not None else seen[groups[0]].device
-    flat = torch.as_tensor(
-        np.flatnonzero(mask.reshape(-1)), dtype=torch.long, device=device
+    idx = (
+        None
+        if bool(mask.all())
+        else torch.as_tensor(np.flatnonzero(mask), dtype=torch.long, device=device)
     )
+    extra_rows = len(mask) if idx is None else len(idx)
     return TensorDict(
         {
             group: torch.cat(
-                [seen[group], next_obs[group].flatten(0, 1)[flat]],
+                [
+                    seen[group],
+                    next_obs[group] if idx is None else next_obs[group][idx],
+                ],
                 dim=0,
             )
             for group in groups
         },
-        batch_size=[seen.batch_size[0] + len(flat)],
+        batch_size=[seen.batch_size[0] + extra_rows],
         device=device,
     )
 
@@ -881,7 +885,7 @@ def normalizer_observations(
         return actor_seen, None
     mid_window_tl = taken & time_limit_mask & (np.arange(T)[:, None] + 1 < lengths)
     return actor_seen, critic_normalizer_obs(
-        seen, next_obs, mid_window_tl, critic.obs_groups
+        seen, next_obs, mid_window_tl[time_limit_mask], critic.obs_groups
     )
 
 
@@ -926,9 +930,10 @@ def fill_storage(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Adds a [T, N] window to RSL-RL's storage: values and log-probs of the recorded raw actions
     under the current actor and critic, and ``gamma * V(s_{t+1})`` bootstrapped into time-out
-    rewards from each decision's genuine pre-reset successor `next_obs` (where `use_next_obs` holds,
-    or all time-outs when omitted; falling back to `V(s_t)` otherwise). Returns the actor's
-    [T, N, A] distribution parameters (mean, std) the log-probs come from."""
+    rewards from each bootstrapped decision's genuine pre-reset successor `next_obs` (a 1D `[K]`
+    TensorDict aligned with `time_outs & use_next_obs`, or `time_outs` when `use_next_obs` is
+    omitted; falling back to `V(s_t)` otherwise). Returns the actor's [T, N, A] distribution
+    parameters (mean, std) the log-probs come from."""
     T, N = obs.batch_size
     flat = obs.reshape(T * N)
     alg.actor(flat, stochastic_output=True)
@@ -947,9 +952,7 @@ def fill_storage(
                     T * N, dtype=rewards.dtype, device=rewards.device
                 )
                 next_values[timeout_mask] = (
-                    alg.critic(next_obs.reshape(T * N)[timeout_mask])
-                    .reshape(-1)
-                    .to(rewards.dtype)
+                    alg.critic(next_obs).reshape(-1).to(rewards.dtype)
                 )
                 rewards = rewards + gamma * next_values.reshape(T, N)
             if from_curr.any():

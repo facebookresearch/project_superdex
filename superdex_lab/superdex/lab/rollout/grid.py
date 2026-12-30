@@ -109,10 +109,8 @@ def _check_arr(
 
 _CORE_PER_DECISION: tuple[str, ...] = (
     "obs",
-    "next_obs",
     "action",
     "critic",
-    "next_critic",
     "outcome",
     "episode_step",
     "valid",
@@ -231,14 +229,15 @@ class Grid:
         obs_dim = self.observation_dim if wide else 0
         shape = (steps, envs)
         self.obs = np.zeros((*shape, obs_dim), np.float32)
-        self.next_obs = np.zeros((*shape, obs_dim), np.float32)
-        """Each decision's genuine pre-reset successor observation (even after episode end)."""
+        self._next_obs: np.ndarray | None = None
+        self._reset_next_obs: dict[tuple[int, int], np.ndarray] = {}
         self.final_obs = np.zeros((envs, obs_dim), np.float32)
         """Each stream's last decision's successor observation; the returns bootstrap from it."""
         self.action = np.zeros((*shape, action_dim if wide else 0), np.float32)
         self.critic_dim = critic_dim
         self.critic = np.zeros((*shape, critic_dim if wide else 0), np.float32)
-        self.next_critic = np.zeros((*shape, critic_dim if wide else 0), np.float32)
+        self._next_critic: np.ndarray | None = None
+        self._reset_next_critic: dict[tuple[int, int], np.ndarray] = {}
         self.final_critic = np.zeros((envs, critic_dim if wide else 0), np.float32)
 
         self._store_terms = terms is not None
@@ -335,6 +334,26 @@ class Grid:
                     event["critic"][-1], dtype=np.float32, copy=True
                 )
 
+    def _place_states(
+        self, stream: int, start: int, k: int, outcome: int, event: Mapping[str, Any]
+    ) -> None:
+        rows, obs = slice(start, start + k), event["observation"]
+        self.obs[rows, stream], self.action[rows, stream] = obs[:k], event["action"]
+        if k == 0:
+            return
+        self._next_obs, self.final_obs[stream] = None, obs[-1]
+        rkey = self.reset_key(stream, start, k, outcome)
+        if rkey is not None:
+            self._reset_next_obs[rkey] = np.array(obs[-1], dtype=np.float32, copy=True)
+        if self.critic_dim:
+            crit = event["critic"]
+            self._next_critic = None
+            self.critic[rows, stream], self.final_critic[stream] = crit[:k], crit[-1]
+            if rkey is not None:
+                self._reset_next_critic[rkey] = np.array(
+                    crit[-1], dtype=np.float32, copy=True
+                )
+
     def place(self, stream: int, event: Mapping[str, Any]) -> None:
         """Places one record event onto an already-resolved stream.
 
@@ -352,17 +371,9 @@ class Grid:
 
         rows = slice(start, start + k)
         if self.wide:
-            self.obs[rows, stream] = event["observation"][:k]
-            self.action[rows, stream] = event["action"]
+            self._place_states(stream, start, k, outcome, event)
         if k > 0:
-            if self.wide:
-                self.next_obs[rows, stream] = event["observation"][1:]
-                self.final_obs[stream] = event["observation"][-1]
             self.outcome[start + k - 1, stream] = outcome
-            if self.wide and self.critic_dim:
-                self.critic[rows, stream] = event["critic"][:k]
-                self.next_critic[rows, stream] = event["critic"][1:]
-                self.final_critic[stream] = event["critic"][-1]
             self.reward[rows, stream] = event["reward"]
             self._place_optional(stream, start, k, outcome, event)
         self.episode_step[rows, stream] = np.arange(t0, t0 + k)
@@ -450,6 +461,15 @@ class Grid:
                     names.append(name)
             for name in names:
                 setattr(self, name, getattr(self, name)[:rounds].copy())
+            self._next_obs = None
+            self._next_critic = None
+            limit = rounds - 1
+            self._reset_next_obs = {
+                k: v for k, v in self._reset_next_obs.items() if k[0] < limit
+            }
+            self._reset_next_critic = {
+                k: v for k, v in self._reset_next_critic.items() if k[0] < limit
+            }
             if self.channels:
                 self.channels = {k: v[:rounds].copy() for k, v in self.channels.items()}
         self.steps = rounds
@@ -490,13 +510,23 @@ class Grid:
             cut._slice_pieces(self, cols, rows)
         else:
             cut.pieces = list(self.pieces)
+        lengths[cols] -= 1
+        cut._reset_next_obs = {
+            k: v for k, v in self._reset_next_obs.items() if k[0] < int(lengths[k[1]])
+        }
+        cut._reset_next_critic = {
+            k: v
+            for k, v in self._reset_next_critic.items()
+            if k[0] < int(lengths[k[1]])
+        }
+        cut._next_obs = None
+        cut._next_critic = None
         if self._store_terminal:
             cut.terminal_obs = dict(self.terminal_obs)
             cut.terminal_critic = dict(self.terminal_critic)
             for r, c in zip(rows.tolist(), cols.tolist()):
                 cut.terminal_obs.pop((r, c), None)
                 cut.terminal_critic.pop((r, c), None)
-        lengths[cols] -= 1
         cut._cursor = lengths
         if cut.envs > 0 and not bool((lengths == cut.steps).all()):
             cut.ragged = True
@@ -583,12 +613,34 @@ class Grid:
         g._taken, g._cursor = taken, lengths.copy()
         g._load_pieces(pieces, check_stream_routing)
         fn = dict(finals) if finals is not None else {}
-        g.obs, g.next_obs, g.final_obs = g._load_sequence_channel(
+        obs_c, nxt_obs, fin_obs = g._load_sequence_channel(
             "obs", obs, next_obs, fn.pop("obs", None)
         )
+        nxt_obs.setflags(write=False)
+        g.set_states(obs_c, fin_obs, g._extract_resets(nxt_obs), critic=False)
+        g._next_obs = nxt_obs
         g._load_channels(channels, fn, taken)
         g._load_terminals(terminals, store_terminal)
         return g
+
+    def reset_key(
+        self, stream: int, start: int, steps: int, outcome: int
+    ) -> tuple[int, int] | None:
+        """Return ``(row, stream)`` if a piece resets mid-window, else ``None``."""
+        end = start + steps
+        return (
+            (end - 1, stream)
+            if steps > 0 and outcome != RUNNING and end < self.steps
+            else None
+        )
+
+    def _extract_resets(self, nxt: np.ndarray) -> dict[tuple[int, int], np.ndarray]:
+        return {
+            rkey: nxt[rkey].copy()
+            for p in self.pieces
+            if (rkey := self.reset_key(p.stream, p.start, p.steps, p.outcome))
+            is not None
+        }
 
     def _restore_cut_final(self, src: Grid, c: int, r: int, prev: Piece | None) -> None:
         if prev is None:
@@ -599,9 +651,9 @@ class Grid:
             return
         self._last_episode[c], self._last_outcome[c] = prev.episode, prev.outcome
         if src.wide:
-            k = (r - 1, c)
-            self.final_obs[c] = src.terminal_obs.get(k, src.next_obs[k])
-            self.final_critic[c] = src.terminal_critic.get(k, src.next_critic[k])
+            self.final_obs[c] = src.next_at(r - 1, c)
+            if src.critic_dim:
+                self.final_critic[c] = src.next_at(r - 1, c, critic=True)
         for name in src.finals:
             nxt = src.channels.get(f"next_{name}")
             if nxt is not None:
@@ -700,7 +752,8 @@ class Grid:
                 raise ValueError(f"channel {k!r} shape {v.shape} != ({self.steps}, {self.envs}, ...)")  # fmt: skip
             ch[k] = v
         self.critic = np.zeros((self.steps, self.envs, 0), np.float32)
-        self.next_critic, self.final_critic = self.critic.copy(), np.zeros((self.envs, 0), np.float32)  # fmt: skip
+        self._next_critic, self._reset_next_critic = None, {}
+        self.final_critic = np.zeros((self.envs, 0), np.float32)
         self._load_sequence_channels(ch, finals)
         if finals:
             raise ValueError(f"unknown finals keys: {sorted(finals)}")
@@ -743,11 +796,12 @@ class Grid:
             nxt = _check_arr(f"next_{name}", nxt_raw, raw.dtype, raw.shape)
             cur_c, nxt_c, fin_c = self._load_sequence_channel(name, raw, nxt, finals.pop(name, None))  # fmt: skip
             if slot is not None:
-                setattr(self, name, cur_c)
-                setattr(self, f"next_{name}", nxt_c)
-                setattr(self, f"final_{name}", fin_c)
-                if slot.dim_attr:
-                    setattr(self, slot.dim_attr, cur_c.shape[2])
+                if name != "critic":
+                    raise ValueError(f"unsupported built-in sequence channel {name!r}")
+                nxt_c.setflags(write=False)
+                self.set_states(cur_c, fin_c, self._extract_resets(nxt_c), critic=True)
+                self._next_critic = nxt_c
+                self.critic_dim = cur_c.shape[2]
             else:
                 self.channels[name], self.channels[f"next_{name}"], self.finals[name] = cur_c, nxt_c, fin_c  # fmt: skip
 
@@ -761,9 +815,11 @@ class Grid:
         self._store_terminal = True
         keys = {(p.start + p.steps - 1, p.stream) for p in self.pieces if p.outcome != RUNNING}  # fmt: skip
         if terminals is None:
-            self.terminal_obs = {k: self.next_obs[k[0], k[1]].copy() for k in keys}
+            self.terminal_obs = {k: self.next_at(k[0], k[1]).copy() for k in keys}
             if self.critic_dim:
-                self.terminal_critic = {k: self.next_critic[k[0], k[1]].copy() for k in keys}  # fmt: skip
+                self.terminal_critic = {
+                    k: self.next_at(k[0], k[1], critic=True).copy() for k in keys
+                }
             return
         if set(terminals) != keys:
             raise ValueError(f"terminals keys {sorted(terminals)} != {sorted(keys)}")
@@ -772,14 +828,119 @@ class Grid:
             if not isinstance(entry, Mapping) or set(entry) != allowed:
                 raise ValueError(f"terminals[{k}] keys must be {sorted(allowed)}")
             to = _check_arr("terminal_obs", entry["obs"], np.float32, (self.observation_dim,)).copy()  # fmt: skip
-            if not np.array_equal(to, self.next_obs[k[0], k[1]], equal_nan=True):
+            if not np.array_equal(to, self.next_at(k[0], k[1]), equal_nan=True):
                 raise ValueError("terminal_obs disagrees with pre-reset successor")
             self.terminal_obs[k] = to
             if self.critic_dim:
                 tc = _check_arr("terminal_critic", entry["critic"], np.float32, (self.critic_dim,)).copy()  # fmt: skip
-                if not np.array_equal(tc, self.next_critic[k[0], k[1]], equal_nan=True):
+                if not np.array_equal(
+                    tc, self.next_at(k[0], k[1], critic=True), equal_nan=True
+                ):
                     raise ValueError("terminal_critic disagrees with pre-reset successor")  # fmt: skip
                 self.terminal_critic[k] = tc
+
+    def set_states(
+        self,
+        rows: np.ndarray,
+        final: np.ndarray,
+        resets: Mapping[tuple[int, int], np.ndarray],
+        *,
+        critic: bool = False,
+    ) -> None:
+        """Install wide ``obs`` or ``critic`` rows, stream finals, and sparse reset successors."""
+        rmap = dict(resets)
+        if critic:
+            self.critic, self.final_critic = rows, final
+            self._next_critic, self._reset_next_critic = None, rmap
+        else:
+            self.obs, self.final_obs = rows, final
+            self._next_obs, self._reset_next_obs = None, rmap
+
+    def _next_channel(
+        self, critic: bool
+    ) -> tuple[
+        np.ndarray | None,
+        np.ndarray,
+        np.ndarray,
+        dict[tuple[int, int], np.ndarray],
+    ]:
+        if critic:
+            return (
+                self._next_critic,
+                self.critic,
+                self.final_critic,
+                self._reset_next_critic,
+            )
+        return self._next_obs, self.obs, self.final_obs, self._reset_next_obs
+
+    def _resolve_next(
+        self, critic: bool, rows: np.ndarray, cols: np.ndarray
+    ) -> np.ndarray:
+        cached, src, final, resets = self._next_channel(critic)
+        if cached is not None:
+            return cached[rows, cols]
+        out = np.zeros((len(rows), src.shape[2]), np.float32)
+        if out.size == 0:
+            return out
+        lengths = self._cursor[cols]
+        taken = rows < lengths
+        at_end = taken & (rows == lengths - 1)
+        mid = taken & ~at_end
+        out[mid] = src[rows[mid] + 1, cols[mid]]
+        out[at_end] = final[cols[at_end]]
+        if resets:
+            if len(rows) == 1:
+                if (
+                    bool(taken[0])
+                    and (val := resets.get((int(rows[0]), int(cols[0])))) is not None
+                ):
+                    out[0] = val
+            else:
+                keys = np.array(list(resets), dtype=np.intp).reshape(-1, 2)
+                rr, rc, rv = keys[:, 0], keys[:, 1], np.stack(list(resets.values()))
+                pos = np.full((self.steps, self.envs), -1, dtype=np.intp)
+                pos[rows, cols] = np.arange(len(rows), dtype=np.intp)
+                hit = pos[rr, rc]
+                matched = (rr < self._cursor[rc]) & (hit >= 0)
+                if bool(matched.any()):
+                    out[hit[matched]] = rv[matched]
+        return out
+
+    def _dense_next(self, critic: bool) -> np.ndarray:
+        cached, src, _, _ = self._next_channel(critic)
+        if cached is not None:
+            return cached
+        rows, cols = np.indices((self.steps, self.envs), dtype=np.intp)
+        out = self._resolve_next(critic, rows.ravel(), cols.ravel()).reshape(
+            self.steps, self.envs, src.shape[2]
+        )
+        out.setflags(write=False)
+        if critic:
+            self._next_critic = out
+        else:
+            self._next_obs = out
+        return out
+
+    @property
+    def next_obs(self) -> np.ndarray:
+        """Each step's pre-reset next observation, built on first read."""
+        return self._dense_next(False)
+
+    @property
+    def next_critic(self) -> np.ndarray:
+        """Each step's pre-reset next critic row, built on first read."""
+        return self._dense_next(True)
+
+    def gather_next(self, mask: np.ndarray, *, critic: bool = False) -> np.ndarray:
+        """Return pre-reset successor rows at ``mask`` without building ``next_*``."""
+        rows, cols = np.nonzero(np.asarray(mask, dtype=bool))
+        return self._resolve_next(critic, rows, cols)
+
+    def next_at(self, row: int, stream: int, *, critic: bool = False) -> np.ndarray:
+        """Return one taken step's pre-reset successor row without materializing ``next_*``."""
+        return self._resolve_next(
+            critic, np.array([row], dtype=np.intp), np.array([stream], dtype=np.intp)
+        )[0]
 
     @property
     def lengths(self) -> np.ndarray:

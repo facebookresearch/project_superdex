@@ -190,18 +190,23 @@ class NormalizerObservationsTest(unittest.TestCase):
         seen = TensorDict({"critic": torch.zeros(3, OBS)}, batch_size=[3], device="cpu")
         next_obs = TensorDict(
             {
-                "critic": torch.arange(T * N * OBS, dtype=torch.float32).reshape(
-                    T, N, OBS
-                ),
-                "front": torch.ones((T, N, 3, 4, 4), dtype=torch.uint8),
+                "critic": torch.arange(3 * OBS, dtype=torch.float32).reshape(3, OBS),
+                "front": torch.ones((3, 3, 4, 4), dtype=torch.uint8),
             },
-            batch_size=[T, N],
+            batch_size=[3],
             device="cpu",
         )
-        mask = np.zeros((T, N), dtype=bool)
-        mask[1, 2] = True
+        mask = np.array([False, True, False], dtype=bool)
         out = critic_normalizer_obs(seen, next_obs, mask, ("critic",))
         self.assertIn("critic", out.keys())
         self.assertNotIn("front", out.keys())
         self.assertEqual(out.batch_size, torch.Size([4]))
-        torch.testing.assert_close(out["critic"][3], next_obs["critic"][1, 2])
+        torch.testing.assert_close(out["critic"][3], next_obs["critic"][1])
+
+        out_all = critic_normalizer_obs(
+            seen, next_obs, np.ones(3, dtype=bool), ("critic",)
+        )
+        self.assertIn("critic", out_all.keys())
+        self.assertNotIn("front", out_all.keys())
+        self.assertEqual(out_all.batch_size, torch.Size([6]))
+        torch.testing.assert_close(out_all["critic"][3:], next_obs["critic"])

@@ -21,7 +21,7 @@ bootstraps it as a time-out.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -121,9 +121,9 @@ class Window:
         """The same decisions by time and stream, materialized on explicit access."""
         grid = self.telemetry
         if grid is not None and not grid.wide:
-            self._grid_states(grid, "obs.actor", "obs", "final_obs")
+            self._grid_states(grid, "obs.actor", critic=False)
             if grid.critic_dim:
-                self._grid_states(grid, "obs.critic", "critic", "final_critic")
+                self._grid_states(grid, "obs.critic", critic=True)
             grid.action = np.zeros((grid.steps, grid.envs, grid.action_dim), np.float32)
             offset = 0
             for p in sorted(grid.pieces, key=lambda p: (p.episode, p.t0)):
@@ -138,22 +138,24 @@ class Window:
     def grid(self, grid: Grid | None) -> None:
         self.telemetry = grid
 
-    def _grid_states(self, grid: Grid, key: str, name: str, final: str) -> None:
+    def _grid_states(self, grid: Grid, key: str, *, critic: bool) -> None:
         source = self[key]
         rows = np.zeros((grid.steps, grid.envs, source.shape[1]), np.float32)
-        next_rows = np.zeros_like(rows)
         successors = np.zeros((grid.envs, source.shape[1]), np.float32)
+        resets: dict[tuple[int, int], np.ndarray] = {}
         offset = 0
         for p in sorted(grid.pieces, key=lambda p: (p.episode, p.t0)):
             dest = slice(p.start, p.start + p.steps)
             rows[dest, p.stream] = source[offset : offset + p.steps]
-            next_rows[dest, p.stream] = source[offset + 1 : offset + p.steps + 1]
             if p.steps:
-                successors[p.stream] = source[offset + p.steps]
+                succ = source[offset + p.steps]
+                successors[p.stream] = succ
+                if (
+                    rkey := grid.reset_key(p.stream, p.start, p.steps, p.outcome)
+                ) is not None:
+                    resets[rkey] = succ.copy()
             offset += p.steps + 1
-        setattr(grid, name, rows)
-        setattr(grid, f"next_{name}", next_rows)
-        setattr(grid, final, successors)
+        grid.set_states(rows, successors, resets, critic=critic)
 
     @classmethod
     def from_episodes(
@@ -301,11 +303,15 @@ class Window:
         if records is not None:
             _attach_records(arrays, grid, order, records)
         arrays.pending["obs.actor"] = Column(
-            _piece_successors(grid.next_obs, ordered), grid.obs, ordered
+            _piece_tails(ordered, grid.next_at),
+            grid.obs,
+            ordered,
         )
         if grid.critic_dim:
             arrays.pending["obs.critic"] = Column(
-                _piece_successors(grid.next_critic, ordered), grid.critic, ordered
+                _piece_tails(ordered, lambda r, s: grid.next_at(r, s, critic=True)),
+                grid.critic,
+                ordered,
             )
         if grid.policy_mean is not None:
             arrays.pending[_OPTIONAL_CHANNEL_NAMES["policy_mean"]] = Column(
@@ -507,11 +513,6 @@ def _finalize_window(cls: type[Window], arrays: LazyArrays, grid: Grid) -> Windo
     return w
 
 
-def _piece_successors(nxt: np.ndarray, ordered: Sequence[Piece]) -> list[np.ndarray]:
-    """Extract each piece's genuine pre-reset final successor row in piece order."""
-    return [nxt[p.start + p.steps - 1, p.stream].copy() for p in ordered]
-
-
 def _resolve_piece_versions(
     raw: Sequence[int] | np.ndarray | None,
     order: Sequence[int],
@@ -640,11 +641,20 @@ def _attach_extra_channels(  # noqa: C901
                 f"channel {key!r} (-> {col_name!r}) collides with existing channel"
             )
         if key in paired:
+            nxt = ch[f"next_{key}"]
             arrays.pending[col_name] = Column(
-                _piece_successors(ch[f"next_{key}"], ordered), arr, ordered
+                _piece_tails(ordered, lambda r, s, nxt=nxt: nxt[r, s]),
+                arr,
+                ordered,
             )
         else:
             arrays.pending[col_name] = Column([], arr, ordered)
+
+
+def _piece_tails(
+    ordered: Sequence[Piece], lookup: Callable[[int, int], np.ndarray]
+) -> list[np.ndarray]:
+    return [lookup(p.start + p.steps - 1, p.stream).copy() for p in ordered]
 
 
 def split(

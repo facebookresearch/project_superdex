@@ -991,3 +991,201 @@ class GridFromArraysTest(unittest.TestCase):
             with self.subTest(case=label):
                 with self.assertRaises(exc):
                     Grid.from_arrays(**bad_kw)
+
+    def test_lazy_dense_successors_and_sparse_gather(self) -> None:
+        g = Grid(6, 100, OBS, envs=2, action_dim=ACT, critic_dim=2)
+        e0 = event(100, 0, [1.0, 2.0, 99.0], TIME_LIMIT)
+        e0["critic"] = np.array(
+            [[10.0, -10.0], [20.0, -20.0], [990.0, -990.0]], np.float32
+        )
+        e1 = event(102, 0, [30.0, 31.0], RUNNING)
+        e1["critic"] = np.array([[300.0, -300.0], [310.0, -310.0]], np.float32)
+        e2 = event(101, 0, [5.0, float("nan")], NONFINITE)
+        e2["critic"] = np.array([[50.0, -50.0], [float("inf"), -51.0]], np.float32)
+        e2["transition_valid"][-1] = 0
+        e3 = event(103, 0, [7.0, 8.0], RUNNING)
+        e3["critic"] = np.array([[70.0, -70.0], [80.0, -80.0]], np.float32)
+        for ev in (e0, e1, e2, e3):
+            g.add(ev)
+        g.finish_ragged(5)
+
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(g._next_critic)
+
+        mask = np.ones((3, 2), dtype=bool)
+        gathered_obs = g.gather_next(mask)
+        gathered_crit = g.gather_next(mask, critic=True)
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(g._next_critic)
+
+        # cut_last keeps finals right and stays lazy.
+        cut_lazy = g.cut_last(np.array([True, True]))
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(cut_lazy._next_obs)
+        np.testing.assert_array_equal(cut_lazy.final_obs[0], [99.0, -99.0])
+        np.testing.assert_array_equal(cut_lazy.final_critic[0], [990.0, -990.0])
+        self.assertTrue(np.isnan(cut_lazy.final_obs[1, 0]))
+        self.assertTrue(np.isinf(cut_lazy.final_critic[1, 0]))
+
+        # First read builds once and matches gather.
+        nxt_obs = g.next_obs
+        nxt_crit = g.next_critic
+        self.assertIs(g.next_obs, nxt_obs)
+        self.assertIs(g.next_critic, nxt_crit)
+        np.testing.assert_array_equal(gathered_obs, nxt_obs[mask])
+        np.testing.assert_array_equal(gathered_crit, nxt_crit[mask])
+        np.testing.assert_array_equal(nxt_obs[:, 0, 0], [2.0, 99.0, 31.0])
+        np.testing.assert_array_equal(nxt_crit[:, 0, 0], [20.0, 990.0, 310.0])
+        self.assertTrue(np.isnan(nxt_obs[0, 1, 0]))
+        np.testing.assert_array_equal(nxt_obs[1:, 1, 0], [8.0, 0.0])
+        self.assertTrue(np.isinf(nxt_crit[0, 1, 0]))
+        np.testing.assert_array_equal(nxt_crit[1:, 1, 0], [80.0, 0.0])
+
+        cut_mat = g.cut_last(np.array([True, True]))
+        self.assertIsNot(cut_mat.next_obs, g.next_obs)
+        self.assertIsNot(cut_mat.next_critic, g.next_critic)
+        np.testing.assert_array_equal(cut_mat.next_obs, cut_lazy.next_obs)
+        np.testing.assert_array_equal(cut_mat.next_critic, cut_lazy.next_critic)
+        np.testing.assert_array_equal(
+            cut_mat.gather_next(mask), cut_lazy.gather_next(mask)
+        )
+        np.testing.assert_array_equal(
+            cut_mat.gather_next(mask, critic=True),
+            cut_lazy.gather_next(mask, critic=True),
+        )
+
+    def test_gather_next_uint8_mask_matches_bool_lazy_and_cached(self) -> None:
+        g = Grid(3, 100, OBS, envs=2, action_dim=ACT, critic_dim=2)
+        e0 = event(100, 0, [1.0, 2.0, 99.0], TIME_LIMIT)
+        e0["critic"] = np.array(
+            [[10.0, -10.0], [20.0, -20.0], [990.0, -990.0]], np.float32
+        )
+        e1 = event(102, 0, [30.0, 31.0], RUNNING)
+        e1["critic"] = np.array([[300.0, -300.0], [310.0, -310.0]], np.float32)
+        e2 = event(101, 0, [5.0, 6.0, 7.0, 8.0], RUNNING)
+        e2["critic"] = np.array(
+            [[50.0, -50.0], [60.0, -60.0], [70.0, -70.0], [80.0, -80.0]], np.float32
+        )
+        for ev in (e0, e1, e2):
+            g.add(ev)
+        g.finish(3)
+
+        masks = [
+            np.array([[False, True], [True, False], [True, True]], dtype=bool),
+            np.array([[True, False], [False, True], [False, False]], dtype=bool),
+            np.zeros((3, 2), dtype=bool),
+        ]
+        lazy_results = [
+            (
+                g.gather_next(m.astype(np.uint8)),
+                g.gather_next(m.astype(np.uint8), critic=True),
+            )
+            for m in masks
+        ]
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(g._next_critic)
+
+        expected_obs, expected_crit = g.next_obs, g.next_critic
+        for m, (lazy_obs, lazy_crit) in zip(masks, lazy_results):
+            m_u8 = m.astype(np.uint8)
+            np.testing.assert_array_equal(lazy_obs, expected_obs[m])
+            np.testing.assert_array_equal(lazy_crit, expected_crit[m])
+            np.testing.assert_array_equal(g.gather_next(m_u8), expected_obs[m])
+            np.testing.assert_array_equal(
+                g.gather_next(m_u8, critic=True), expected_crit[m]
+            )
+
+    def test_next_obs_and_next_critic_are_read_only(self) -> None:
+        g = Grid(2, 100, OBS, envs=1, action_dim=ACT, critic_dim=2)
+        ev = event(100, 0, [1.0, 2.0, 3.0], RUNNING)
+        ev["critic"] = np.array(
+            [[10.0, -10.0], [20.0, -20.0], [30.0, -30.0]], np.float32
+        )
+        g.add(ev)
+        g.finish(2)
+
+        from_arr = Grid.from_arrays(**_make_sample_grid_kwargs(critic_dim=2))
+        for target in (g, from_arr):
+            self.assertFalse(target.next_obs.flags.writeable)
+            self.assertFalse(target.next_critic.flags.writeable)
+            with self.assertRaises(ValueError):
+                target.next_obs[0, 0] = 0.0
+            with self.assertRaises(ValueError):
+                target.next_critic[0, 0] = 0.0
+            for attr, arr in (
+                ("next_obs", target.obs),
+                ("next_critic", target.critic),
+            ):
+                with self.assertRaises(AttributeError):
+                    setattr(target, attr, np.zeros_like(arr))
+
+    def test_from_arrays_append_preserves_mid_window_reset_successors(self) -> None:
+        obs = np.array(
+            [
+                [[1.0, -1.0], [5.0, -5.0]],
+                [[2.0, -2.0], [6.0, -6.0]],
+                [[0.0, 0.0], [7.0, -7.0]],
+            ],
+            dtype=np.float32,
+        )
+        next_obs = np.array(
+            [
+                [[99.0, -99.0], [6.0, -6.0]],
+                [[88.0, -88.0], [7.0, -7.0]],
+                [[0.0, 0.0], [8.0, -8.0]],
+            ],
+            dtype=np.float32,
+        )
+        critic = obs * np.float32(10.0)
+        next_critic = next_obs * np.float32(10.0)
+        outcome = np.array(
+            [[TIME_LIMIT, RUNNING], [FAILURE, RUNNING], [RUNNING, RUNNING]],
+            dtype=np.int64,
+        )
+        g = Grid.from_arrays(
+            obs,
+            next_obs,
+            np.zeros((3, 2, ACT), np.float32),
+            np.zeros((3, 2), np.float32),
+            outcome,
+            np.array([[0, 0], [0, 1], [0, 2]], dtype=np.int64),
+            np.array([[True, True], [True, True], [False, True]], dtype=bool),
+            np.array([2, 3], dtype=np.int64),
+            [
+                Piece(0, 0, 1, TIME_LIMIT, episode=10, t0=0),
+                Piece(0, 1, 1, FAILURE, episode=12, t0=0),
+                Piece(1, 0, 3, RUNNING, episode=11, t0=0),
+            ],
+            channels={"critic": critic, "next_critic": next_critic},
+            first_episode=10,
+        )
+        # Materialize the cache first so append proves caches are strictly disposable.
+        _ = g.next_obs, g.next_critic
+        ev = event(14, 0, [3.0, 4.0], RUNNING)
+        ev["critic"] = np.array([[30.0, -30.0], [40.0, -40.0]], np.float32)
+        g.add(ev)
+        g.finish(3)
+
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(g._next_critic)
+        mask = np.array([[True, False], [True, False], [True, False]], dtype=bool)
+        expected_obs = np.array([[99.0, -99.0], [88.0, -88.0], [4.0, -4.0]], np.float32)
+        expected_crit = expected_obs * np.float32(10.0)
+        for r in range(3):
+            np.testing.assert_array_equal(g.next_at(r, 0), expected_obs[r])
+            np.testing.assert_array_equal(
+                g.next_at(r, 0, critic=True), expected_crit[r]
+            )
+        np.testing.assert_array_equal(g.next_at(0, 1), [6.0, -6.0])
+        np.testing.assert_array_equal(g.next_at(2, 1, critic=True), [80.0, -80.0])
+        self.assertIsNone(g._next_obs)
+        self.assertIsNone(g._next_critic)
+        np.testing.assert_array_equal(g.gather_next(mask), expected_obs)
+        np.testing.assert_array_equal(g.gather_next(mask, critic=True), expected_crit)
+        np.testing.assert_array_equal(g.next_obs[:, 0], expected_obs)
+        np.testing.assert_array_equal(g.next_critic[:, 0], expected_crit)
+        cut = g.cut_last(np.array([True, False]))
+        self.assertIsNone(cut._next_obs)
+        self.assertIsNone(cut._next_critic)
+        np.testing.assert_array_equal(cut.final_obs[0], [88.0, -88.0])
+        np.testing.assert_array_equal(cut.final_critic[0], [880.0, -880.0])

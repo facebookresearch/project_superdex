@@ -1395,3 +1395,34 @@ class PairedWindowGridTest(unittest.TestCase):
         self.assertIn("pointnet", w.arrays.pending)
         self.assertEqual(w["pointnet"].shape, (8, 3))
         np.testing.assert_array_equal(w["pointnet"][w.next_row[0]], pn_nxt[0, 0])
+
+    def test_segmented_window_grid_materializes_successors_lazily(self) -> None:
+        g = Grid(3, 0, [("o", 2)], 1, 1, critic_dim=2, wide=False)
+        b = WindowBuilder(g, ["a"], [3])
+        e0 = episode(eid=0, steps=1, outcome=TIME_LIMIT)
+        e0["observation"] = np.array([[1.0, 2.0], [9.0, 10.0]], np.float32)
+        e0["critic"] = np.array([[11.0, 12.0], [19.0, 20.0]], np.float32)
+        e0["advanced_seconds"] = 0.1
+        e1 = episode(eid=1, steps=2, outcome=RUNNING)
+        e1["observation"] = np.array([[3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], np.float32)
+        e1["critic"] = np.array([[13.0, 14.0], [15.0, 16.0], [17.0, 18.0]], np.float32)
+        e1["advanced_seconds"] = 0.2
+        b.add(e0)
+        b.add(e1)
+        g.finish(3)
+        w = b.finish()
+        mat = w.grid
+        assert mat is not None
+        self.assertIsNone(vars(mat)["_next_obs"])
+        self.assertIsNone(vars(mat)["_next_critic"])
+        np.testing.assert_array_equal(
+            mat.gather_next(np.array([[True], [False], [True]])),
+            [[9.0, 10.0], [7.0, 8.0]],
+        )
+        self.assertIsNone(vars(mat)["_next_obs"])
+        np.testing.assert_array_equal(
+            mat.next_obs[:, 0], [[9.0, 10.0], [5.0, 6.0], [7.0, 8.0]]
+        )
+        np.testing.assert_array_equal(
+            mat.next_critic[:, 0], [[19.0, 20.0], [15.0, 16.0], [17.0, 18.0]]
+        )
