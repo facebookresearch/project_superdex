@@ -18,8 +18,10 @@
 
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array.h>
 
@@ -130,33 +132,39 @@ template <class ConstitutiveResponseFn>
 ///
 /// @details Broadcasts the single tensor to all lanes when @p store is homogeneous (`size()==1`),
 /// otherwise gathers per lane by @p elementIndices.
+///
+/// @note Not inlined, to keep this large and rarely used gather out of the assembly of all soft
+/// bodies.
 template <int kBatchSize>
-[[nodiscard]] MOCHI_FORCE_INLINE NdArray<BatchReal<kBatchSize>, 6, 6>
-GatherReferenceMaterialStiffnessVoigt(
+MOCHI_NO_INLINE void GatherReferenceMaterialStiffnessVoigt(
     PerElementReferenceMaterialStiffness const& store,
-    NdArray<int, kBatchSize> const& elementIndices) {
-  using V = BatchReal<kBatchSize>;
+    NdArray<int, kBatchSize> const& elementIndices,
+    NdArray<BatchReal<kBatchSize>, 6, 6>& MOCHI_RESTRICT out) {
   MOCHI_ASSERT_VERBOSE(!store.empty(), "Reference material stiffness store is empty.");
-  NdArray<V, 6, 6> out MOCHI_NO_INIT;
   if (store.size() == 1) {
     auto const& c0 = store.data[0];
     for (int a = 0; a < 6; ++a) {
       for (int b = 0; b < 6; ++b) {
-        out[a][b] = V{c0[a][b]};
+        out[a][b] = c0[a][b];
       }
     }
-  } else {
-    alignas(alignof(V)) real staging[V::kSize]{};
-    for (int a = 0; a < 6; ++a) {
-      for (int b = 0; b < 6; ++b) {
-        for (int lane = 0; lane < kBatchSize; ++lane) {
-          staging[lane] = store.data[elementIndices[lane]][a][b];
-        }
-        out[a][b] = Load<V>(staging);
-      }
+    return;
+  }
+
+  MOCHI_ASSERT_VERBOSE(
+      Min(elementIndices) >= 0 && Max(elementIndices) < isize(store.data), "Index out of range.");
+  auto const offsetOf = [&](int lane)
+                            MOCHI_FORCE_INLINE_LAMBDA { return 6 * 6 * elementIndices[lane]; };
+  for (int a = 0; a < 6; ++a) {
+    // The matrix is symmetric: gather each row from its diagonal pair on, and mirror the rest.
+    int const first = RoundDown(a, 2);
+    for (int b = 0; b < first; ++b) {
+      out[a][b] = out[b][a];
+    }
+    for (int b = first; b < 6; b += 2) {
+      GatherConsecutive<kBatchSize, 2>(&store.data[0][a][b], offsetOf, &out[a][b]);
     }
   }
-  return out;
 }
 
 } // namespace mochi::materials

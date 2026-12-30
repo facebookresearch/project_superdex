@@ -21,6 +21,7 @@
 #include <mochi_core/materials/material_traits.h>
 #include <mochi_core/materials/material_utils.h>
 #include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 
 #include <type_traits>
@@ -128,12 +129,9 @@ template <int kBatchSize>
         .psdStrategy = pe.psdStrategy};
   } else {
     return {
-        .alpha = details::GatherIndexed<kBatchSize>(pe.alpha, indices),
-        .length = details::GatherIndexed<kBatchSize>(pe.length, indices),
-        .anisoDir =
-            {details::GatherIndexed<kBatchSize>([&](int i) { return pe.anisoDir[i][0]; }, indices),
-             details::GatherIndexed<kBatchSize>([&](int i) { return pe.anisoDir[i][1]; }, indices),
-             details::GatherIndexed<kBatchSize>([&](int i) { return pe.anisoDir[i][2]; }, indices)},
+        .alpha = GatherIndexed<kBatchSize>(pe.alpha, indices),
+        .length = GatherIndexed<kBatchSize>(pe.length, indices),
+        .anisoDir = GatherReal3<kBatchSize>(pe.anisoDir, indices),
         .psdStrategy = pe.psdStrategy};
   }
 }

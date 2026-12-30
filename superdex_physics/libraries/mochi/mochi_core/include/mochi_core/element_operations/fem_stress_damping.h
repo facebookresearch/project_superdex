@@ -19,6 +19,7 @@
 #include <mochi_core/element_operations/batched_element_utils.h>
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/mochi_platform.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/decomposition_utils.h>
 #include <mochi_core/utils/nd_array.h>
@@ -34,14 +35,15 @@ MOCHI_FORCE_INLINE void GatherReferenceStiffnessForDamping(
     NdArray<int, kBatchSize> const& elementIndices,
     NdArray<BatchReal<kBatchSize>, 6, 6>& out) {
   if (!store.isIsotropic || store.size() == 1) {
-    out = materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(store, elementIndices);
+    materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(store, elementIndices, out);
     return;
   }
 
-  out[0][1] = materials::details::GatherIndexed<kBatchSize>(
-      [&](int e) MOCHI_FORCE_INLINE_LAMBDA { return store.data[e][0][1]; }, elementIndices);
-  out[3][3] = materials::details::GatherIndexed<kBatchSize>(
-      [&](int e) MOCHI_FORCE_INLINE_LAMBDA { return store.data[e][3][3]; }, elementIndices);
+  MOCHI_ASSERT_VERBOSE(
+      Min(elementIndices) >= 0 && Max(elementIndices) < isize(store.data), "Index out of range.");
+  auto const offsetOf = [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return 6 * 6 * elementIndices[b]; };
+  GatherConsecutive<kBatchSize, 1>(&store.data[0][0][1], offsetOf, &out[0][1]);
+  GatherConsecutive<kBatchSize, 1>(&store.data[0][3][3], offsetOf, &out[3][3]);
 }
 
 /// @brief Compute stiffness-damping (viscous) stress work for a batch of tetrahedral elements.

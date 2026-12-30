@@ -173,7 +173,8 @@ void VerifyHomogeneousBuildGather() {
   for (int b = 0; b < kBS; ++b) {
     idx[b] = (3 * b + 1) % 5; // arbitrary; homogeneous gather ignores indices
   }
-  auto const gathered = GatherReferenceMaterialStiffnessVoigt<kBS>(store, idx);
+  NdArray<BatchReal<kBS>, 6, 6> gathered;
+  GatherReferenceMaterialStiffnessVoigt<kBS>(store, idx, gathered);
   auto const direct = ComputeReferenceMaterialStiffnessVoigt<kBS>(
       idx, MakeIsoResponse<kBS>(MakeConstSpan(lambda), MakeConstSpan(mu), s0));
 
@@ -200,24 +201,35 @@ void VerifyHeterogeneousBuildGather() {
   }
   Matrix3x3r const s0{};
 
-  auto const store = BuildPerElementReferenceMaterialStiffness(
+  auto store = BuildPerElementReferenceMaterialStiffness(
       MakeIsoResponse<1>(MakeConstSpan(lambda), MakeConstSpan(mu), s0),
       kNumElems,
       /*isIsotropic*/ false);
-  EXPECT_EQ(isize(store.data), kNumElems);
+  ASSERT_EQ(isize(store.data), kNumElems);
+
+  real const tol = Tol();
+  for (int e = 0; e < kNumElems; ++e) {
+    auto const expected = ExpectedIsoC0v(lambda[e], mu[e]);
+    for (int a = 0; a < 6; ++a) {
+      for (int c = 0; c < 6; ++c) {
+        EXPECT_NEAR(expected[a][c], store.data[e][a][c], tol);
+        // Make the values of the symmetric matrix distinct, to check that each one is gathered.
+        store.data[e][a][c] = static_cast<real>(36 * e + 6 * Min(a, c) + Max(a, c));
+      }
+    }
+  }
 
   NdArray<int, kBS> idx;
   for (int b = 0; b < kBS; ++b) {
     idx[b] = (2 * b + 1) % kNumElems;
   }
-  auto const gathered = GatherReferenceMaterialStiffnessVoigt<kBS>(store, idx);
+  NdArray<BatchReal<kBS>, 6, 6> gathered;
+  GatherReferenceMaterialStiffnessVoigt<kBS>(store, idx, gathered);
 
-  real const tol = Tol();
   for (int b = 0; b < kBS; ++b) {
-    auto const expected = ExpectedIsoC0v(lambda[idx[b]], mu[idx[b]]);
     for (int a = 0; a < 6; ++a) {
       for (int c = 0; c < 6; ++c) {
-        EXPECT_NEAR(expected[a][c], gathered[a][c][b], tol);
+        EXPECT_EQ(store.data[idx[b]][a][c], gathered[a][c][b]);
       }
     }
   }

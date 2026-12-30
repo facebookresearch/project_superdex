@@ -18,6 +18,7 @@
 
 #include <mochi_core/materials/batched_material_infra.h>
 #include <mochi_core/materials/material_utils.h>
+#include <mochi_core/utils/batch_gather.h>
 
 namespace mochi::materials {
 
@@ -118,8 +119,8 @@ template <int kBatchSize>
     return {.lambda = pe.lambda[0], .mu = pe.mu[0], .psdStrategy = pe.psdStrategy};
   } else {
     return {
-        .lambda = details::GatherIndexed<kBatchSize>(pe.lambda, elementIndices),
-        .mu = details::GatherIndexed<kBatchSize>(pe.mu, elementIndices),
+        .lambda = GatherIndexed<kBatchSize>(pe.lambda, elementIndices),
+        .mu = GatherIndexed<kBatchSize>(pe.mu, elementIndices),
         .psdStrategy = pe.psdStrategy};
   }
 }

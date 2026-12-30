@@ -21,6 +21,7 @@
 #include <mochi_core/materials/material_traits.h>
 #include <mochi_core/materials/material_utils.h>
 #include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 
 #include <type_traits>
@@ -121,7 +122,7 @@ template <typename /*ParamsT*/, int kBatchSize = kDefaultFemBatchSize>
       params = {.stiffness = perElem.stiffness[0], .psdStrategy = perElem.psdStrategy};
     } else {
       params = {
-          .stiffness = details::GatherIndexed<kBatchSize>(perElem.stiffness, elementIndices),
+          .stiffness = GatherIndexed<kBatchSize>(perElem.stiffness, elementIndices),
           .psdStrategy = perElem.psdStrategy};
     }
     BatchedArapConstitutiveResponse<kBatchSize>(params, F, e, pk1, tangent, psd);

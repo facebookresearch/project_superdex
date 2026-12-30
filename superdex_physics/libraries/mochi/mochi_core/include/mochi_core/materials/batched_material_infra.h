@@ -15,8 +15,8 @@
  */
 
 //
-// Shared batched material infrastructure: generic gather utilities and explicit instantiation
-// macros. Material-model agnostic — no material-specific types live here.
+// Shared batched material infrastructure: per-element parameter utilities and explicit
+// instantiation macros. Material-model agnostic — no material-specific types live here.
 //
 // Per-material headers (batched_linear_elastic.h, batched_arap.h, etc.) include this.
 // Consumers should include per-material headers or batched_materials.h, not this file directly.
@@ -30,9 +30,6 @@
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/span.h>
-
-#include <type_traits>
 
 namespace mochi::materials::details {
 
@@ -49,31 +46,6 @@ template <typename T>
       numParams == 1 || elementIndex < numParams,
       "Element index out of range for per-element material params.");
   return (numParams == 1) ? 0 : elementIndex;
-}
-
-template <int kBatchSize>
-[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> GatherIndexed(
-    Span<real const> data,
-    NdArray<int, kBatchSize> const& indices) {
-  using V = BatchReal<kBatchSize>;
-  alignas(alignof(V)) real staging[V::kSize]{};
-  for (int b = 0; b < kBatchSize; ++b) {
-    staging[b] = data[indices[b]];
-  }
-  return Load<V>(staging);
-}
-
-template <int kBatchSize, typename Fn>
-  requires(std::is_invocable_v<Fn const&, int>)
-[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> GatherIndexed(
-    Fn const& accessor,
-    NdArray<int, kBatchSize> const& indices) {
-  using V = BatchReal<kBatchSize>;
-  alignas(alignof(V)) real staging[V::kSize]{};
-  for (int b = 0; b < kBatchSize; ++b) {
-    staging[b] = accessor(indices[b]);
-  }
-  return Load<V>(staging);
 }
 
 } // namespace mochi::materials::details

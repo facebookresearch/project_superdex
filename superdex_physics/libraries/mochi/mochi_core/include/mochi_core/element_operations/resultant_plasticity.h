@@ -17,6 +17,7 @@
 #pragma once
 
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
@@ -182,21 +183,16 @@ template <int kBatchSize, int kDim>
     Span<real const> plasticStrain,
     Span<real const> accumulatedPlasticStrain,
     NdArray<int, kBatchSize> const& indices) {
-  using V = BatchReal<kBatchSize>;
+  MOCHI_ASSERT_VERBOSE(
+      plasticStrain.size() == kDim * accumulatedPlasticStrain.size(), "Inconsistent sizes.");
   BatchPlasticity<kBatchSize, kDim> out MOCHI_NO_INIT;
   out.yieldEnergyDensity = yieldEnergyDensity;
   out.postYieldStiffnessFraction = postYieldStiffnessFraction;
-  alignas(alignof(V)) real staging[V::kSize]{};
-  for (int c = 0; c < kDim; ++c) {
-    for (int b = 0; b < kBatchSize; ++b) {
-      staging[b] = plasticStrain[kDim * indices[b] + c];
-    }
-    out.plasticStrain[c] = Load<V>(staging);
-  }
-  for (int b = 0; b < kBatchSize; ++b) {
-    staging[b] = accumulatedPlasticStrain[indices[b]];
-  }
-  out.accumulatedPlasticStrain = Load<V>(staging);
+  out.accumulatedPlasticStrain = GatherIndexed<kBatchSize>(accumulatedPlasticStrain, indices);
+  GatherConsecutive<kBatchSize, kDim>(
+      plasticStrain.data(),
+      [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return kDim * indices[b]; },
+      out.plasticStrain.data());
   return out;
 }
 

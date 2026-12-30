@@ -18,6 +18,7 @@
 
 #include <mochi_core/materials/material_params_utils.h>
 #include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/batch_gather.h>
 
 #include <array>
 

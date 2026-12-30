@@ -16,16 +16,12 @@
 
 #pragma once
 
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
-
-#include <cstdint>
-#include <type_traits>
-#include <utility>
 
 namespace mochi::fem {
 
@@ -39,49 +35,6 @@ using BatchElementMatrix = NdArray<
     BatchReal<kBatchSize>,
     ElementT::kNumDofs * kNumFields * ElementT::kNumDofs * kNumFields>;
 
-namespace details {
-
-/// @brief Gather @p kNumValues consecutive values per lane, starting at values[offsetOf(b)] for
-/// lane b. Padding lanes repeat the last one.
-template <int kBatchSize, int kNumValues, class OffsetFn>
-MOCHI_FORCE_INLINE void
-GatherConsecutive(real const* values, OffsetFn const& offsetOf, BatchReal<kBatchSize>* out) {
-  static_assert(kNumValues >= 2, "The values are loaded in pairs.");
-  using V = BatchReal<kBatchSize>;
-  using I = Simd<std::conditional_t<sizeof(real) == sizeof(int), int, int64_t>, V::kSize>;
-
-  // The lanes and pairs are expanded at compile time: some compilers (e.g. MSVC) don't unroll loops
-  // over them.
-  // TODO: Consider one vector load per lane, transposed in registers. Needs a LoadTransposed
-  // variant that takes one offset per lane. See D122821232.
-  [&]<size_t... kLanes, size_t... kPairs>(
-      std::index_sequence<kLanes...>, std::index_sequence<kPairs...>) MOCHI_FORCE_INLINE_LAMBDA {
-    I const offsets{offsetOf(Min(static_cast<int>(kLanes), kBatchSize - 1))...};
-    (LoadIndexedPairs(values + 2 * kPairs, offsets, out[2 * kPairs], out[2 * kPairs + 1]), ...);
-
-    if constexpr (kNumValues % 2 != 0) {
-      V loadedAbove MOCHI_NO_INIT;
-      LoadIndexedPairs(values + kNumValues - 2, offsets, loadedAbove, out[kNumValues - 1]);
-    }
-  }(std::make_index_sequence<V::kSize>{}, std::make_index_sequence<kNumValues / 2>{});
-}
-
-} // namespace details
-
-/// @brief Gather one 3-vector per lane. Padding lanes repeat the last one.
-template <int kBatchSize>
-[[nodiscard]] MOCHI_FORCE_INLINE BatchReal3<kBatchSize> GatherReal3(
-    Span<Real3 const> values,
-    NdArray<int, kBatchSize> const& indices) {
-  MOCHI_ASSERT_VERBOSE(Min(indices) >= 0 && Max(indices) < isize(values), "Index out of range.");
-  BatchReal3<kBatchSize> out MOCHI_NO_INIT;
-  details::GatherConsecutive<kBatchSize, 3>(
-      Flatten(values).data(),
-      [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return 3 * indices[b]; },
-      out.data());
-  return out;
-}
-
 /// @brief Gather the basis gradients of one element per lane at quadrature point @p q, node by
 /// node. Padding lanes repeat the last one.
 template <int kBatchSize, class ElementT>
@@ -93,7 +46,7 @@ MOCHI_FORCE_INLINE void GatherBasisGradients(
   static_assert(
       sizeof(ElementT) % sizeof(real) == 0, "Elements must be a whole number of values apart.");
   constexpr int kStride = sizeof(ElementT) / sizeof(real);
-  details::GatherConsecutive<kBatchSize, ElementT::kNumDofs * ElementT::kSpaceDim>(
+  GatherConsecutive<kBatchSize, ElementT::kNumDofs * ElementT::kSpaceDim>(
       &elements[0].dBasisEvaluated[q][0][0],
       [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return kStride * elementIndices[b]; },
       outBasisGradients.data());
@@ -181,7 +134,7 @@ MOCHI_FORCE_INLINE void GatherBatchElementVector(
   // Per-node DoFs are contiguous in the global vector, so each node needs one index load per lane.
   for (int nI = 0; nI < kNumNodes; ++nI) {
     int const nodeDof = nI * kNumFields;
-    details::GatherConsecutive<kBatchSize, kNumFields>(
+    GatherConsecutive<kBatchSize, kNumFields>(
         globalVec.data(),
         [&](int b) MOCHI_FORCE_INLINE_LAMBDA {
           return indicesFlat[globalElemIndices[b] * kStride + nodeDof];

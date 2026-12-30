@@ -335,8 +335,8 @@ template <class ElementT, class ConstitutiveFn, int kBatchSize = kDefaultFemBatc
   [[maybe_unused]] auto const referenceMaterialStiffnessSize = referenceMaterialStiffness.size();
   NdArray<BatchReal<kBatchSize>, 6, 6> homogeneousStiffnessVoigt{};
   if (homogeneousStiffness) {
-    homogeneousStiffnessVoigt = materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(
-        referenceMaterialStiffness, NdArray<int, kBatchSize>{});
+    materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(
+        referenceMaterialStiffness, NdArray<int, kBatchSize>{}, homogeneousStiffnessVoigt);
   }
 
   return [= /*All copies are inexpensive*/, &batchedConstitutive, &referenceMaterialStiffness](

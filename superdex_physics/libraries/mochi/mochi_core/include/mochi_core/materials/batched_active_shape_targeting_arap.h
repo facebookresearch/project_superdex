@@ -21,7 +21,9 @@
 #include <mochi_core/materials/material_traits.h>
 #include <mochi_core/materials/material_utils.h>
 #include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/batch_gather.h>
 #include <mochi_core/utils/batch_types.h>
+#include <mochi_core/utils/math_utils.h>
 
 #include <type_traits>
 
@@ -170,11 +172,11 @@ template <typename /*ParamsT*/, int kBatchSize = kDefaultFemBatchSize>
           V{perElem.shapeTargetTensor[4]},
           V{perElem.shapeTargetTensor[5]}};
     } else {
-      params.stiffness = details::GatherIndexed<kBatchSize>(perElem.stiffness, elementIndices);
-      for (int c = 0; c < 6; ++c) {
-        params.shapeTargetTensor[c] = details::GatherIndexed<kBatchSize>(
-            [&](int i) { return perElem.shapeTargetTensor[i * 6 + c]; }, elementIndices);
-      }
+      params.stiffness = GatherIndexed<kBatchSize>(perElem.stiffness, elementIndices);
+      GatherConsecutive<kBatchSize, 6>(
+          perElem.shapeTargetTensor.data(),
+          [&](int b) MOCHI_FORCE_INLINE_LAMBDA { return 6 * elementIndices[b]; },
+          params.shapeTargetTensor.data());
     }
     BatchedActiveShapeTargetingArapConstitutiveResponse<kBatchSize>(
         params, F, e, pk1, tangent, psd);

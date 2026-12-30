@@ -2138,7 +2138,7 @@ static constexpr TestStiffness kPlasticStiffness{
     {Real3{2_r, 0.5_r, -0.3_r}, Real3{0.5_r, 1_r, 0.2_r}, Real3{-0.3_r, 0.2_r, 1.5_r}}};
 static constexpr real kPostYieldStiffnessFractions[] = {0_r, 0.3_r};
 
-TEST(ShellPlasticity, GatherZeroPadsPartialBatch) {
+TEST(ShellPlasticity, Gather) {
   std::array const strains = {Real3{1_r, 2_r, 3_r}, Real3{4_r, 5_r, 6_r}};
   std::array const accumulated = {7_r, 8_r};
   RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
@@ -2148,10 +2148,9 @@ TEST(ShellPlasticity, GatherZeroPadsPartialBatch) {
     }
     auto const batch = GatherPlasticity<kBS, 3>(
         0.5_r, 0.3_r, Flatten(MakeConstSpan(strains)), MakeConstSpan(accumulated), indices);
-    for (int b = 0; b < BatchReal<kBS>::kSize; ++b) {
-      bool const active = b < kBS;
-      EXPECT_EQ(active ? strains[indices[b]] : Real3{}, GetLane(batch.plasticStrain, b));
-      EXPECT_EQ(active ? accumulated[indices[b]] : 0_r, batch.accumulatedPlasticStrain[b]);
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_EQ(strains[indices[b]], GetLane(batch.plasticStrain, b));
+      EXPECT_EQ(accumulated[indices[b]], batch.accumulatedPlasticStrain[b]);
     }
   });
 }

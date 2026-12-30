@@ -2366,7 +2366,7 @@ TEST(RodPlasticity, NonfiniteTrialKeepsOnlyAffectedLanes) {
   EXPECT_NEAR(2.5_r, out.accumulatedPlasticStrain[3], kLocalTol);
 }
 
-TEST(RodPlasticity, GatherCenterNodesAndPadding) {
+TEST(RodPlasticity, GatherCenterNodes) {
   auto const p = MakeRandomArray<30>(17u, -1_r, 1_r);
   auto const a = MakeRandomArray<15>(19u, 1_r, 2_r);
   // The first three shuffled stencils have center nodes 0, 5 and 10. Gather them out of order.
@@ -2380,12 +2380,11 @@ TEST(RodPlasticity, GatherCenterNodesAndPadding) {
         0.5_r, 0.25_r, MakeConstSpan(p), MakeConstSpan(a), stencils, MakeConstSpan(layout.l2gFlat));
     EXPECT_EQ(0.5_r, out.yieldEnergyDensity);
     EXPECT_EQ(0.25_r, out.postYieldStiffnessFraction);
-    for (int b = 0; b < BatchReal<kBS>::kSize; ++b) {
-      bool const active = b < kBS;
-      int const node = active ? 5 * stencils[b] : 0;
-      EXPECT_EQ(active ? p[2 * node] : 0_r, out.plasticStrain[0][b]);
-      EXPECT_EQ(active ? p[2 * node + 1] : 0_r, out.plasticStrain[1][b]);
-      EXPECT_EQ(active ? a[node] : 0_r, out.accumulatedPlasticStrain[b]);
+    for (int b = 0; b < kBS; ++b) {
+      int const node = 5 * stencils[b];
+      EXPECT_EQ(p[2 * node], out.plasticStrain[0][b]);
+      EXPECT_EQ(p[2 * node + 1], out.plasticStrain[1][b]);
+      EXPECT_EQ(a[node], out.accumulatedPlasticStrain[b]);
     }
   });
 }
