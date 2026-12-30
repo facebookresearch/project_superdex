@@ -607,7 +607,7 @@ def check_args(  # noqa: C901
     if args.init_weights and (args.algorithm != "ppo" or args.resume_from):
         raise ValueError("--init_weights starts a PPO run, without --resume_from")
     if args.stop is None:
-        several = world_size > 1 and args.algorithm in training.ranked
+        several = world_size > 1 and not learner and args.algorithm in training.ranked
         args.stop = "global_budget" if several else "quota"
     if learner and args.stop != "quota":
         raise ValueError("collectors of a learner process need --stop quota")
