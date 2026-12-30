@@ -142,6 +142,7 @@ from superdex.learning.common.run import (
     close_algorithm,
     EnvSpec,
     EVENT_TIMEOUT_S,
+    PolicyCaptureHook,
     rank_log,
     Recipe,
     RunConfig,
@@ -226,6 +227,10 @@ class Training:
 
     def checkpoint_hook(self) -> CheckpointIoHook | None:
         """What observes the run's checkpoint saves and resumes, asked for after `setup`."""
+        return None
+
+    def capture_hook(self) -> PolicyCaptureHook | None:
+        """What captures detached policies at scheduled evaluation boundaries, after `setup`."""
         return None
 
     def split_settings(
@@ -1246,6 +1251,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 runner.lab_index = eval_lab_index
                 runner.background_logging = args.background_logging
                 runner.checkpoint_hook = training.checkpoint_hook()
+                runner.capture_hook = training.capture_hook()
                 if args.dist_timeout_s:
                     runner.eval_setup_timeout_s = args.dist_timeout_s
                 runner.lab_names = _lab_labels(

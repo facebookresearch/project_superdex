@@ -49,8 +49,10 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from enum import StrEnum
 from types import SimpleNamespace
@@ -189,6 +191,10 @@ def check_obs_normalization(
 @runtime_checkable
 class _ReplicaRefreshingSharding(Protocol):
     def refresh_replicas(self, *, force: bool = False) -> None: ...
+
+    def unsharded_actor_view(
+        self, actor: torch.nn.Module
+    ) -> AbstractContextManager[None]: ...
 
 
 def _snapshot_local_shards(module: nn.Module) -> dict[str, torch.Tensor]:
@@ -588,6 +594,30 @@ class Ppo:
         sharding = self.alg.sharding
         return sharding is not None and bool(sharding.uses_collective_checkpoint())
 
+    @contextmanager
+    def _unsharded_actor_view(self) -> Iterator[None]:
+        sharding = self.alg.sharding
+        if isinstance(sharding, _ReplicaRefreshingSharding):
+            with sharding.unsharded_actor_view(self.alg.actor):
+                yield
+            return
+        yield
+
+    def prepare_policy_export(self) -> None:
+        """Collectively refresh sharded acting replicas on all ranks before export."""
+        sharding = self.alg.sharding
+        if isinstance(sharding, _ReplicaRefreshingSharding):
+            sharding.refresh_replicas()
+
+    def save_policy(self, stem: str) -> str:
+        """Export the deterministic policy, unsharding actor replicas when sharded."""
+        tmp = f"{stem}.superdex_policy.tmp"
+        path = f"{stem}.superdex_policy"
+        with self._unsharded_actor_view():
+            self.policy(tmp, False)
+        os.replace(tmp, path)
+        return path
+
     def state_dict(self) -> dict[str, Any]:
         """RSL-RL's checkpoint layout, as ``OnPolicyRunner.save`` writes it; after a warm start, with
         its record (see warm_start.py)."""
@@ -613,11 +643,7 @@ class Ppo:
         self.start_iteration = int(record["started_at"])
         self.lr_target = float(record.get("lr_target", self.alg.learning_rate))
         if record["anchor"] is not None and self.warm_start.bc_iterations > 0:
-            view_fn = getattr(sharding, "unsharded_actor_view", None)
-            if callable(view_fn):
-                with view_fn(self.alg.actor):
-                    self.anchor = copy.deepcopy(self.alg.actor).eval()
-            else:
+            with self._unsharded_actor_view():
                 self.anchor = copy.deepcopy(self.alg.actor).eval()
             self.anchor.load_state_dict(record["anchor"])
             for p in self.anchor.parameters():

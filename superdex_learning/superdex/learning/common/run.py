@@ -737,6 +737,46 @@ class CheckpointIoHook(Protocol):
         ...
 
 
+class PolicyCaptureHook(Protocol):
+    """Captures a detached policy at scheduled evaluation boundaries.
+
+    Every rank enters ``capture_policy`` together inside ``Runner.agree``,
+    including ranks with zero local evaluation slots, after pending updates
+    drain and before ``Runner.evaluate``. Return ``True`` when capture handles
+    the evaluation boundary alone (skipping local ``Runner.evaluate``), or
+    ``False`` / ``None`` to run local ``Runner.evaluate`` afterward.
+    """
+
+    def capture_policy(
+        self, algorithm: Algorithm, iteration: int, out_dir: str, rank: int
+    ) -> bool | None: ...
+
+
+@runtime_checkable
+class SavesPolicy(Protocol):
+    """Algorithm that writes its own deterministic policy artifact at ``stem``."""
+
+    def save_policy(self, stem: str) -> str: ...
+
+
+@runtime_checkable
+class PreparesPolicyExport(Protocol):
+    """Algorithm whose policy export requires an all-rank collective refresh first."""
+
+    def prepare_policy_export(self) -> None: ...
+
+
+def save_policy_file(algorithm: Algorithm, stem: str) -> str:
+    """Export the deterministic policy at ``stem`` and return its written path."""
+    if isinstance(algorithm, SavesPolicy):
+        return algorithm.save_policy(stem)
+    tmp = f"{stem}.superdex_policy.tmp"
+    path = f"{stem}.superdex_policy"
+    algorithm.policy(tmp, False)
+    os.replace(tmp, path)
+    return path
+
+
 def _check_overlap_update(algorithm: Algorithm) -> None:
     if not isinstance(algorithm, SupportsOverlapUpdate):
         raise ValueError(f"{type(algorithm).__name__} does not support overlap_update")
@@ -746,6 +786,8 @@ def _check_overlap_update(algorithm: Algorithm) -> None:
 class Runner:
     checkpoint_hook: CheckpointIoHook | None = None
     """Brackets the run's checkpoint saves and its resume (the trainer sets it)."""
+    capture_hook: PolicyCaptureHook | None = None
+    """Captures a detached policy at scheduled evaluation boundaries on all ranks."""
     event_timeout_s: float = EVENT_TIMEOUT_S
     stop_drain_timeout_s: float = 10.0
     """How long a run stopping early waits for updates in flight, out of its scheduler's grace."""
@@ -1539,6 +1581,19 @@ class Runner:
             self.close_timed_out = True
             raise
 
+    def _capture_policy(self, iteration: int, watchdog: HangWatchdog) -> bool:
+        hook = self.capture_hook
+        if hook is None:
+            return False
+        label = f"iteration {iteration}'s policy capture"
+        watchdog.beat(label)
+        handled = False
+        with self.timings.phase("policy_capture"), self.agree(label):
+            handled = bool(
+                hook.capture_policy(self.algorithm, iteration, self.out, self.rank)
+            )
+        return handled
+
     def _checkpoint(
         self,
         it: int,
@@ -1551,6 +1606,8 @@ class Runner:
         with self.agree(f"iteration {it}'s log drain"):
             self._drain_logs()
         with self.timings.phase("checkpoint"), self.agree(label):
+            if isinstance(self.algorithm, PreparesPolicyExport):
+                self.algorithm.prepare_policy_export()
             state = (
                 self.algorithm.state_dict()
                 if self._uses_collective_checkpoint()
@@ -1618,12 +1675,7 @@ class Runner:
             infos["replay_locator"] = locator
         elif isinstance(self.algorithm, KeepsReplay):
             self.algorithm.save_replay(os.path.join(directory, REPLAY), iteration)
-        save_policy = getattr(self.algorithm, "save_policy", None)
-        if save_policy is not None:
-            save_policy(stem)
-        else:
-            self.algorithm.policy(f"{stem}.superdex_policy.tmp", False)
-            os.replace(f"{stem}.superdex_policy.tmp", f"{stem}.superdex_policy")
+        save_policy_file(self.algorithm, stem)
         with open(f"{stem}.json.tmp", "w", encoding="utf-8") as f:
             json.dump(
                 {"iteration": iteration, "env_state": env_state}, f, sort_keys=True
@@ -1800,7 +1852,9 @@ class Runner:
                     if iterations:
                         self._open_stream()
                     snapshot_at = self._snapshot(it)
-                    initial = self.evaluate()
+                    initial = (
+                        {} if self._capture_policy(it, watchdog) else self.evaluate()
+                    )
                     with self.agree("the initial log"):
                         if log is not None:
                             log.write({"iteration": -1, **initial}, -1)
@@ -1891,10 +1945,11 @@ class Runner:
                         watchdog.beat(f"iteration {it}'s updates in flight")
                         snapshot_at = self._snapshot(it, stopping=stopped and not last)
                     if eval_due:
-                        # Every rank evaluates its own lab (see evaluate).
-                        watchdog.beat(f"iteration {it}'s evaluation")
-                        with timings.phase("evaluate"):
-                            row.update(self.evaluate())
+                        if not self._capture_policy(it, watchdog):
+                            # Every rank evaluates its own lab (see evaluate).
+                            watchdog.beat(f"iteration {it}'s evaluation")
+                            with timings.phase("evaluate"):
+                                row.update(self.evaluate())
                     with self.agree(f"iteration {it}'s logs", stop=stop):
                         self._drain_logs()
                         if self.world_size > 1:

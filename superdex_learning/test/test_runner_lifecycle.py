@@ -219,6 +219,53 @@ class RunnerLifecycleTest(unittest.TestCase):
             [e for e in self.alg.events if e[0] == "learn"], [("learn", 0)]
         )
 
+    def test_capture_hook_runs_after_snapshot_only_when_scheduled(self) -> None:
+        events: list[tuple[str, int, Any]] = []
+
+        class _Hook:
+            def capture_policy(
+                self, algorithm: Any, iteration: int, out_dir: str, rank: int
+            ) -> bool:
+                events.append(("capture", iteration, algorithm.events[-1]))
+                return False
+
+        def evaluate() -> dict[str, float]:
+            events.append(("evaluate", self.alg.iteration, self.alg.events[-1]))
+            return {}
+
+        self.runner.cfg = RunConfig(initial_eval=True, eval_every=3)
+        self.runner.capture_hook = _Hook()
+        with mock.patch.object(self.runner, "evaluate", side_effect=evaluate):
+            self.runner.run(range(4), save_interval=10)
+        self.assertEqual(
+            events,
+            [
+                ("capture", -1, ("snapshot", -1)),
+                ("evaluate", -1, ("snapshot", -1)),
+                ("capture", 2, ("snapshot", 2)),
+                ("evaluate", 2, ("snapshot", 2)),
+                ("capture", 3, ("snapshot", 3)),
+                ("evaluate", 3, ("snapshot", 3)),
+            ],
+        )
+
+    def test_dedicated_capture_hook_skips_local_evaluate(self) -> None:
+        captured: list[int] = []
+
+        class _DedicatedHook:
+            def capture_policy(
+                self, algorithm: Any, iteration: int, out_dir: str, rank: int
+            ) -> bool:
+                captured.append(iteration)
+                return True
+
+        self.runner.cfg = RunConfig(initial_eval=True, eval_every=3)
+        self.runner.capture_hook = _DedicatedHook()
+        with mock.patch.object(self.runner, "evaluate") as evaluate:
+            self.runner.run(range(4), save_interval=10)
+        self.assertEqual(captured, [-1, 2, 3])
+        evaluate.assert_not_called()
+
 
 class FailedDrainTest(unittest.TestCase):
     def test_a_failed_drain_still_checkpoints_an_early_stop(self) -> None:
