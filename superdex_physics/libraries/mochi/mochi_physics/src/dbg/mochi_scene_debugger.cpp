@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -272,6 +273,7 @@ class SceneDebuggerImpl final : public SceneDebugger {
   std::mutex _sceneThreadMutex;
   net::MessageDispatcher<SceneImpl*> _dispatcher;
   Guarded<DynamicArray<std::unique_ptr<net::Message>>> _inbox;
+  std::condition_variable _inboxReady;
   DynamicArray<std::unique_ptr<net::Message>> _newMessages;
   SceneImpl* _commandScene = nullptr; // Borrowed only while executing a scene console command.
   bool _commandRequestsStep = false;
@@ -557,8 +559,11 @@ void SceneDebuggerImpl::OnPreStep(SceneImpl* scene, StepInfo const& step) {
   bool wasPaused = false;
   while (::IsPaused(GetStepMode()) && !_singleStepRequested && !_pendingStep &&
          IsClientConnected()) {
-    // NOLINTNEXTLINE(facebook-hte-BadCall-sleep_for)
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    // Wake on incoming messages. The timeout still lets us detect a disconnect or shutdown
+    // and send periodic scene updates when no messages arrive.
+    _inbox.MutateWithLock([&](auto& lock, auto const& inbox) {
+      _inboxReady.wait_for(lock, std::chrono::milliseconds(1), [&] { return !inbox.empty(); });
+    });
     UpdateOnSceneThreadImpl(scene);
     wasPaused = true;
   }
@@ -640,6 +645,7 @@ void SceneDebuggerImpl::OnReceiveAsync(std::unique_ptr<net::Message> msg) {
 
   MOCHI_ASSERT_VERBOSE(msg, "Null message");
   _inbox.Mutate([&](auto& inbox) { inbox.emplace_back(std::move(msg)); });
+  _inboxReady.notify_one();
 }
 
 void SceneDebuggerImpl::OnDebugDrawRequest(SceneImpl* scene, protocol::DebugDrawRequest&& request) {
