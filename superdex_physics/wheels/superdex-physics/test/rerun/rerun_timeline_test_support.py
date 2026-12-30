@@ -39,7 +39,7 @@ def flush_and_load_rrd(save_path: str) -> Any:
     rr.init("test_flush", recording_id="flush")
     gc.collect()
     time.sleep(0.5)
-    return rr.experimental.RrdReader(save_path).stream().collect()
+    return rr.chunk.RrdReader(save_path).stream().collect()
 
 
 def _sim_time_seconds(value: int | float | timedelta) -> float:
