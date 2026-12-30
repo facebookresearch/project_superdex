@@ -128,29 +128,18 @@ template <class ConstitutiveResponseFn>
   return out;
 }
 
-/// @brief Gather the reference material stiffness for a batch of elements.
-///
-/// @details Broadcasts the single tensor to all lanes when @p store is homogeneous (`size()==1`),
-/// otherwise gathers per lane by @p elementIndices.
+namespace details {
+
+/// @brief Per-lane gather of @ref GatherReferenceMaterialStiffnessVoigt.
 ///
 /// @note Not inlined, to keep this large and rarely used gather out of the assembly of all soft
 /// bodies.
 template <int kBatchSize>
-MOCHI_NO_INLINE void GatherReferenceMaterialStiffnessVoigt(
+MOCHI_NO_INLINE void GatherHeterogeneousStiffnessVoigt(
     PerElementReferenceMaterialStiffness const& store,
     NdArray<int, kBatchSize> const& elementIndices,
     NdArray<BatchReal<kBatchSize>, 6, 6>& MOCHI_RESTRICT out) {
-  MOCHI_ASSERT_VERBOSE(!store.empty(), "Reference material stiffness store is empty.");
-  if (store.size() == 1) {
-    auto const& c0 = store.data[0];
-    for (int a = 0; a < 6; ++a) {
-      for (int b = 0; b < 6; ++b) {
-        out[a][b] = c0[a][b];
-      }
-    }
-    return;
-  }
-
+  MOCHI_ASSERT_VERBOSE(store.size() > 1, "Expected a heterogeneous store.");
   MOCHI_ASSERT_VERBOSE(
       Min(elementIndices) >= 0 && Max(elementIndices) < isize(store.data), "Index out of range.");
   auto const offsetOf = [&](int lane)
@@ -164,6 +153,30 @@ MOCHI_NO_INLINE void GatherReferenceMaterialStiffnessVoigt(
     for (int b = first; b < 6; b += 2) {
       GatherConsecutive<kBatchSize, 2>(&store.data[0][a][b], offsetOf, &out[a][b]);
     }
+  }
+}
+
+} // namespace details
+
+/// @brief Gather the reference material stiffness for a batch of elements.
+///
+/// @details Broadcasts the single tensor to all lanes when @p store is homogeneous (`size()==1`),
+/// otherwise gathers per lane by @p elementIndices.
+template <int kBatchSize>
+MOCHI_FORCE_INLINE void GatherReferenceMaterialStiffnessVoigt(
+    PerElementReferenceMaterialStiffness const& store,
+    NdArray<int, kBatchSize> const& elementIndices,
+    NdArray<BatchReal<kBatchSize>, 6, 6>& out) {
+  MOCHI_ASSERT_VERBOSE(!store.empty(), "Reference material stiffness store is empty.");
+  if (store.size() == 1) {
+    auto const& c0 = store.data[0];
+    for (int a = 0; a < 6; ++a) {
+      for (int b = 0; b < 6; ++b) {
+        out[a][b] = c0[a][b];
+      }
+    }
+  } else {
+    details::GatherHeterogeneousStiffnessVoigt<kBatchSize>(store, elementIndices, out);
   }
 }
 
