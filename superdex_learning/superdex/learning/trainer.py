@@ -1676,9 +1676,10 @@ def _resume(
 def _init_weights(runner: Runner, source: str, mirrors: Mapping[str, Mirror]) -> None:
     """--init_weights: rank 0's copy of a checkpoint's actor and critic, on every rank."""
     weights = None
-    if runner.rank == 0:
-        saved = load_checkpoint(fetch(source, mirrors))
-        weights = {k: saved[k] for k in ("actor_state_dict", "critic_state_dict")}
+    with runner.agree("loading initial weights"):
+        if runner.rank == 0:
+            saved = load_checkpoint(fetch(source, mirrors))
+            weights = {k: saved[k] for k in ("actor_state_dict", "critic_state_dict")}
     if runner.world_size > 1:
         box = [weights]
         dist.broadcast_object_list(box, src=0)

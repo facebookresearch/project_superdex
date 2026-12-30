@@ -24,6 +24,7 @@ import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, cast, Optional
 from unittest import mock
@@ -32,6 +33,7 @@ import numpy as np
 import superdex.lab as sdl
 import torch
 import torch.distributed as dist
+import torch.multiprocessing as mp
 from superdex.learning import trainer
 from superdex.learning.common import run as run_module
 from superdex.learning.common.checkpoints import Mirror, REPLAY
@@ -1977,3 +1979,55 @@ class ParametersSha256Test(unittest.TestCase):
             self.assertNotEqual(digest, parameters_sha256((other_shard,)))
         finally:
             dist.destroy_process_group()
+
+
+def _init_weights_error_worker(
+    rank: int,
+    store_path: str,
+    source: str,
+    results: Any,
+) -> None:
+    os.environ["GLOO_SOCKET_IFNAME"] = "lo"
+    dist.init_process_group(
+        backend="gloo",
+        init_method=f"file://{store_path}",
+        rank=rank,
+        world_size=2,
+        timeout=timedelta(seconds=3),
+    )
+    try:
+        runner = Runner.__new__(Runner)
+        runner.rank = rank
+        runner.world_size = 2
+        runner.algorithm = cast(Any, mock.Mock())
+        with mock.patch.object(
+            dist, "broadcast_object_list", wraps=dist.broadcast_object_list
+        ) as broadcast:
+            try:
+                trainer._init_weights(runner, source, {})
+                results[rank] = ("ok", "", broadcast.call_count)
+            except Exception as exc:
+                results[rank] = (type(exc).__name__, str(exc), broadcast.call_count)
+    finally:
+        dist.destroy_process_group()
+
+
+class MultiRankInitWeightsErrorPropagationTest(unittest.TestCase):
+    def test_init_weights_propagates_rank_zero_error_across_ranks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = os.path.join(tmp, "missing_init_weights.pt")
+            store_path = os.path.join(tmp, "gloo_store")
+            mgr = mp.get_context("spawn").Manager()
+            results = mgr.dict()
+            mp.spawn(
+                _init_weights_error_worker,
+                args=(store_path, missing, results),
+                nprocs=2,
+                join=True,
+            )
+            out = dict(results)
+        self.assertEqual(out[0][0], "FileNotFoundError")
+        self.assertEqual(out[0][2], 0)
+        self.assertEqual(out[1][0], "RuntimeError")
+        self.assertIn("loading initial weights failed on rank(s) [0]", out[1][1])
+        self.assertEqual(out[1][2], 0)
