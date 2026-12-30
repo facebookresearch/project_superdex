@@ -17,6 +17,7 @@
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/reflection.h>
@@ -859,6 +860,10 @@ TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
   }
   real constexpr kCubeArea = 6_r;
   EXPECT_NEAR(kCubeArea, activeMeasure, 1e-5_r * kCubeArea);
+
+  auto const& geometry = GetRegistry().get<CCollidingGeometry const>(GetEntity(actor));
+  EXPECT_NEAR_EQ(kReal3Ones, geometry.referenceSize);
+  EXPECT_NEAR_EQ(kCubeArea, geometry.referenceArea);
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // Contact detection never visits the other samples, whose weights are NaN.

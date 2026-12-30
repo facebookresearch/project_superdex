@@ -1124,7 +1124,6 @@ static void InitRigidActor_Dynamic(
   // Components to detect and compute contact against other actors
   if (useContact) {
     MOCHI_ASSERT(boundaryMesh, "Surface mesh is missing.");
-    reg.emplace<TagUseContact>(e);
 
     if (params.boundarySubsampling) {
       MOCHI_ERROR_IF_NOT(
@@ -1139,7 +1138,7 @@ static void InitRigidActor_Dynamic(
     // only GridSdfShapes have.
     auto const* meshShape = assert_cast<GridSdfShape const*>(shapePtr);
     auto const& shapeSamples = meshShape->GetRigidContactSamples(params.boundaryElementType);
-    auto& contactSamples = reg.emplace<CContactSamples<TimeStep::Current>>(e, shapeSamples);
+    auto& contactSamples = contact::EmplaceContactSamples(reg, e, shapeSamples);
     int const numSamples = isize(contactSamples.positions);
 
     if (params.boundarySubsampling && params.boundarySubsampling->subsamplingDensity < 1_r) {

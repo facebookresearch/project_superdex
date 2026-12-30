@@ -268,9 +268,16 @@ struct SampleMeshInfo {
   DynamicArray<real> boundaryElementWeights;
 };
 
+// Undeformed extent and total surface area before subsampling. A centerline has zero area.
+struct CollidingGeometry {
+  Real3 referenceSize{};
+  real referenceArea = 0_r;
+};
+
 // Contact samples of a shape's surface mesh at rest: the quadrature points of its faces, in face
 // order. They are the same for every rigid actor with the shape and boundary element type.
 struct RigidContactSamples : NoCopy {
+  CollidingGeometry geometry;
   DynamicArray<Real3> positions;
   DynamicArray<Real3> normals;
   DynamicArray<real> weights;

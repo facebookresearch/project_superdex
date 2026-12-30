@@ -625,15 +625,13 @@ void deformable::EmplaceContactComponents(
     ecs::Entity e,
     int numContactPartitions) {
   int const numCollidingSamples = VisitContactDiscretization(reg, e, [&](auto const& disc) {
-    return isize(reg.emplace<CContactQuadratureWeights>(e, disc).View());
+    return isize(contact::EmplaceContactSamples(reg, e, disc).positions);
   });
-  reg.emplace<TagUseContact>(e);
+
   reg.emplace<CConservativePotentialColliders</*kIsSync*/ false>>(e);
   reg.emplace<CConservativePotentialColliders</*kIsSync*/ true>>(e);
   reg.emplace<CPotentialColliders</*kIsSync*/ false>>(e);
   reg.emplace<CPotentialColliders</*kIsSync*/ true>>(e);
-  reg.emplace<CContactSamples<TimeStep::Current>>(e, numCollidingSamples);
-  reg.emplace<CContactSamples<TimeStep::StageStart>>(e, numCollidingSamples);
   EmplaceFrictionAnchors(reg, e);
   reg.emplace<CFrictionAnchorClearRequest>(e);
   reg.emplace<CContactCorrespondence</*kIsSync*/ false>>(e, numCollidingSamples);

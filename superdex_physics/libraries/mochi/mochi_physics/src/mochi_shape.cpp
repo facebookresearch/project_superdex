@@ -201,6 +201,7 @@ RigidContactSamples const& GridSdfShape::GetRigidContactSamples(
     auto samples = std::make_unique<RigidContactSamples>();
     auto const& mesh = *GetSurfaceMesh();
     auto const surface = CFemSurfaceDiscretization::Create(elementType, mesh);
+    samples->geometry = surface.geometry;
     samples->positions.reserve(surface.GetNumQuadPoints());
     samples->normals.reserve(surface.GetNumQuadPoints());
     surface.Visit([&](auto const& disc) {

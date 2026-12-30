@@ -1658,16 +1658,17 @@ TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesPointCloudCo
 }
 
 TEST_F(MochiRodSurfaceMeshes, StiffnessWarningUsesSelectedContactGeometry) {
-  ShapeHandle const shape = CreateRodShapeWithContactSkin();
+  ShapeHandle const shape = CreateRodShapeWithContactSkin(
+      /*includeVisualMesh=*/false, /*isClosedLoop=*/true);
   for (bool const useContactSkin : {false, true}) {
-    // Against 7.35 N of weight, the 0.75 m centerline with a 1 cm width gives 5.625 N.
-    // The skin gives 5 N: its two triangles cover only half their 20 x 10 cm box.
+    // Against 29.4 N of weight, the square's diagonal with a 1 cm width gives 19.9 N.
+    // The skin gives 20 N: its two triangles cover only half their 20 x 10 cm box.
     auto params = GetRodActorParams(shape, useContactSkin);
     params.colliderType = ColliderType::PointCloud;
     params.contact.collidingPenaltyLengthScale = 0.01_r;
     params.contact.penaltySmoothingHalfDistance = 0_r;
     params.contact.penaltyCoefficient =
-        (useContactSkin ? 5_r : 2_r) / std::numeric_limits<real>::epsilon();
+        (useContactSkin ? 20_r : 5_r) / std::numeric_limits<real>::epsilon();
     Actor* const rod = _scene->CreateRodActor(params, test::ExpectOK{}); // Does not warn
 
     params.contact.penaltyCoefficient *= 2_r;

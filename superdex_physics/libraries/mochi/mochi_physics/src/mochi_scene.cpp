@@ -3580,6 +3580,10 @@ void SceneImpl::ValidateNewActor(ecs::Entity e) const {
     MOCHI_ASSERT(ecs::Has<CContactLayer>(_registry, e), "Missing required component");
     MOCHI_ASSERT(ecs::Has<CContactParams>(_registry, e), "Missing required component");
   }
+  MOCHI_ASSERT(
+      canDetectContact == ecs::Has<CCollidingGeometry>(_registry, e),
+      "An actor must have both TagUseContact and CCollidingGeometry or neither.");
+
   if (canDetectContact) {
     MOCHI_ASSERT(
         !ecs::Has<TagStaticActor>(_registry, e), "Static actor should not have TagUseContact");

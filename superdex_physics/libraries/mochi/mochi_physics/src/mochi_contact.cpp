@@ -5439,6 +5439,7 @@ void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CBoxCollider>(reg);
   ecs::RegisterComponent<CColliderInfo>(reg);
   ecs::RegisterComponent<CColliderWorldBounds>(reg);
+  ecs::RegisterComponent<CCollidingGeometry>(reg);
   ecs::RegisterComponent<CCollJacs<CollRole::Collider>>(reg);
   ecs::RegisterComponent<CCollJacs<CollRole::Colliding>>(reg);
   ecs::RegisterComponent<CContactPairParamsOverrideTable>(reg);
@@ -5849,21 +5850,13 @@ void mochi::contact::FlagPotentialSyncColliders(ecs::Registry& reg) {
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
-// Undeformed extent and total area of the selected contact surface. Shapes without a triangle
-// mesh have no surface-area bound on the estimate.
-[[nodiscard]] static std::pair<Real3, real> GetReferenceContactGeometry(
-    ecs::Registry const& reg,
-    ecs::Entity e) {
-  if (auto const* surface = ecs::TryGet<CFemSurfaceDiscretization const>(reg, e)) {
-    return {surface->referenceSize, surface->referenceArea};
+// Collider-only actors have no contact samples. Use the extent of the reference shape.
+[[nodiscard]] static Real3 GetColliderReferenceSize(Shape const& shape) {
+  if (auto const& mesh = shape.GetSurfaceMesh()) {
+    return mesh->GetAabb().GetSize();
   }
 
-  auto const& shape = ecs::Get<CShape const>(reg, e).shape;
-  if (auto const& mesh = shape->GetSurfaceMesh()) {
-    return {mesh->GetAabb().GetSize(), mesh->GetTotalMeasure()};
-  }
-
-  return {GetAabb(shape->GetBoundingVolume(ErrorAssert{})).GetSize(), kInf};
+  return GetAabb(shape.GetBoundingVolume(ErrorAssert{})).GetSize();
 }
 
 [[nodiscard]] static bool IsTooStiff(Actor const& actor, Actor const* collider) {
@@ -5880,14 +5873,21 @@ void mochi::contact::FlagPotentialSyncColliders(ecs::Registry& reg) {
   static_assert(
       static_cast<int>(ActorType::Count) == 6,
       "Please update the contact area below if new actor types are introduced");
-  auto const [size, surfaceArea] = GetReferenceContactGeometry(*reg, e);
+  MOCHI_ASSERT_VERBOSE(
+      isColliding || ColliderIntegralDim(*reg, e) != 1,
+      "A 1D collider without contact samples needs its own area estimate.");
+
+  auto const* geometry = isColliding ? &ecs::Get<CCollidingGeometry const>(*reg, e) : nullptr;
+  Real3 const size = geometry ? geometry->referenceSize
+                              : GetColliderReferenceSize(*ecs::Get<CShape const>(*reg, e).shape);
+
   // Only the colliding actor integrates over its mesh. A collider alone can present a larger
-  // surface, e.g. a box around a diagonal strip.
+  // surface, e.g. a box around a diagonal strip. For a centerline, use the box diagonal to
+  // estimate the length in contact, not the full length of a coiled rod.
   real const boxArea = Max(size[0] * size[1], size[1] * size[2], size[2] * size[0]);
-  real const area = CollidingIntegralDim(*reg, e) == 1
-      ? Norm(size) * params.collidingPenaltyLengthScale // Rod in contact along its centerline
-      : isColliding ? Min(surfaceArea, boxArea)
-                    : boxArea;
+  real const area = !geometry              ? boxArea
+      : CollidingIntegralDim(*reg, e) == 1 ? Norm(size) * params.collidingPenaltyLengthScale
+                                           : Min(geometry->referenceArea, boxArea);
 
   if (collider) {
     // Keep the penalty in Pa/m: `area` already includes the length scale of rods, and we don't

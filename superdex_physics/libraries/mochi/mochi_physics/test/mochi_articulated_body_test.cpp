@@ -3640,6 +3640,9 @@ TEST_F(CreateSkinnedArticulatedActorTest, LinkWithoutIsCollidingDropsRigidContac
   auto params = MakeTwoLinkSkinnedParams(_mochiContext);
   params.links[0].isColliding = false;
 
+  // The first link still has a box collider, so its stiffness can trigger a warning.
+  params.links[0].contact.penaltyCoefficient = std::numeric_limits<real>::max();
+  test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
   auto* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
   auto const& members = reg.get<CGroupMembers const>(GetEntity(actor->GetHandle())).actors;

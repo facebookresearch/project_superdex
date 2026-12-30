@@ -52,6 +52,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -252,6 +253,9 @@ decltype(auto) VisitContactDiscretization(ContactDiscretizationReg reg, ecs::Ent
     return visit(reg.get<CFemSegmentDiscretization const>(e));
   }
 }
+
+// Reference geometry of the actor's contact samples, shared by all time slices.
+struct CCollidingGeometry final : CollidingGeometry, NoCopy {};
 
 // Quadrature weights of the contact samples in sample order: the area, or the length on rod
 // centerlines, that each sample integrates. Independent of the pose and time slice. Read them
@@ -1391,6 +1395,23 @@ namespace mochi::contact {
 /**
   Contact Simulation
 */
+
+// Tag the actor as colliding and install the samples and geometry from one source. Rigid actors
+// view their shape's samples. Deformables own the weights and both time slices of positions.
+template <typename Source>
+CContactSamples<TimeStep::Current>&
+EmplaceContactSamples(ecs::Registry& reg, ecs::Entity e, Source const& source) {
+  reg.emplace<CCollidingGeometry>(e, source.geometry);
+  reg.emplace<TagUseContact>(e);
+
+  if constexpr (std::is_same_v<Source, RigidContactSamples>) {
+    return reg.emplace<CContactSamples<TimeStep::Current>>(e, source);
+  } else {
+    int const count = isize(reg.emplace<CContactQuadratureWeights>(e, source).View());
+    reg.emplace<CContactSamples<TimeStep::StageStart>>(e, count);
+    return reg.emplace<CContactSamples<TimeStep::Current>>(e, count);
+  }
+}
 
 // Flags the potential sync colliders, the colliders that some actor's
 // CConservativePotentialColliders</*kIsSync*/ true> holds, so that their islands compute their

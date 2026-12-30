@@ -25,6 +25,7 @@
 #include <mochi_core/elements/segment/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/triangular/finite_element.h>
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/mesh_embedding.h>
@@ -198,16 +199,15 @@ struct CFemSurfaceDiscretization : public CVariant<
                                        CFemSurfaceDiscretizationP1Q16> {
   using CVariant::CVariant;
 
-  // Undeformed size and total area of the surface over which contact is integrated.
-  Real3 referenceSize{};
-  real referenceArea = 0_r;
+  CollidingGeometry geometry;
 
   static CFemSurfaceDiscretization Create(
       ActorBoundaryElementType const& elementType,
       TriangularMesh const& surfaceMesh) {
     CFemSurfaceDiscretization surfaceDiscr = CreateNoInitialize(elementType);
-    surfaceDiscr.referenceSize = surfaceMesh.GetAabb().GetSize();
-    surfaceDiscr.referenceArea = surfaceMesh.GetTotalMeasure();
+    surfaceDiscr.geometry = {
+        .referenceSize = surfaceMesh.GetAabb().GetSize(),
+        .referenceArea = surfaceMesh.GetTotalMeasure()};
     surfaceDiscr.Visit([&](auto& discr) {
       using ElementT = typename std::decay_t<decltype(discr)>::ElementT;
       discr.femElements = ElementT::CreateElements(surfaceMesh);
@@ -303,12 +303,16 @@ struct CFemSegmentDiscretization : public CVariant<
                                        CFemSegmentDiscretizationP1Q2,
                                        CFemSegmentDiscretizationP1Q3> {
   using CVariant::CVariant;
+
+  CollidingGeometry geometry;
+
   static CFemSegmentDiscretization Create(
       ActorSegmentElementType const& elementType,
       PolylineShape const& shape) {
     CFemSegmentDiscretization segmentDiscr = CreateNoInitialize(elementType);
     auto const connectivity = shape.GetElementConnectivity();
     auto const coordinates = MakeConstSpan(shape.GetNodes());
+    segmentDiscr.geometry.referenceSize = CalcAabb(coordinates).GetSize();
     segmentDiscr.Visit([&](auto& discr) {
       discr.femElements.reserve(connectivity.size());
       for (Int2 const& nodes : connectivity) {
