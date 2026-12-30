@@ -16,10 +16,12 @@
 
 from __future__ import annotations
 
+import gc
 import os
 import tempfile
 import time
 import unittest
+import weakref
 from datetime import timedelta
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Barrier
@@ -615,6 +617,66 @@ class SupportsOverlapUpdateTest(unittest.TestCase):
             runner.algorithm = LifecycleAlgorithm(spec)
             runner.overlap_update = True
             self.assertTrue(runner.overlap_update)
+
+    def _check_window_release(self, overlap: bool) -> None:
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            win_refs: list[weakref.ref[Any]] = []
+            grid_refs: list[weakref.ref[Any]] = []
+            alive_on_next_collect: list[tuple[bool, bool]] = []
+            alive_on_next_learn: list[tuple[bool, bool]] = []
+
+            class TrackingAlgorithm(LifecycleAlgorithm):
+                def learn(self, w: Any) -> dict[str, float]:
+                    if win_refs:
+                        gc.collect()
+                        alive_on_next_learn.append(
+                            (
+                                win_refs[-1]() is not None,
+                                grid_refs[-1]() is not None,
+                            )
+                        )
+                    win_refs.append(weakref.ref(w))
+                    grid_refs.append(weakref.ref(w.telemetry))
+                    return super().learn(w)
+
+            alg = TrackingAlgorithm(spec)
+            runner = Runner(
+                "t", RunConfig(), collector, alg, 2, 2, d, overlap_update=overlap
+            )
+            real_collect = runner.collect
+
+            def spy_collect(iteration: int) -> Any:
+                if win_refs:
+                    gc.collect()
+                    alive_on_next_collect.append(
+                        (
+                            win_refs[-1]() is not None,
+                            grid_refs[-1]() is not None,
+                        )
+                    )
+                return real_collect(iteration)
+
+            with mock.patch.object(runner, "collect", side_effect=spy_collect):
+                runner.run(range(2), save_interval=10, save_final=False)
+
+            gc.collect()
+            self.assertEqual(len(win_refs), 2)
+            self.assertEqual(alive_on_next_learn, [(False, False)])
+            if not overlap:
+                self.assertEqual(alive_on_next_collect, [(False, False)])
+            self.assertTrue(all(ref() is None for ref in win_refs))
+            self.assertTrue(all(ref() is None for ref in grid_refs))
+
+    def test_completed_window_and_grid_are_released_before_next_rollout_finishes(
+        self,
+    ) -> None:
+        for overlap in (False, True):
+            with self.subTest(overlap_update=overlap):
+                self._check_window_release(overlap)
 
 
 class ModelStateTest(unittest.TestCase):

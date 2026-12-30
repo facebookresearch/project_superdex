@@ -689,22 +689,24 @@ class Update:
     starts."""
 
     def __init__(self, learn: Callable[[Window], dict[str, float]], w: Window) -> None:
-        self._learn, self._w = learn, w
+        self._learn = learn
         self._device = (
             torch.cuda.current_device() if torch.cuda.is_initialized() else None
         )
         self._metrics: dict[str, float] = {}
         self._error: BaseException | None = None
         self.learn_s = 0.0
-        self._thread = threading.Thread(target=self._run, name="update", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, args=(w,), name="update", daemon=True
+        )
         self._thread.start()
 
-    def _run(self) -> None:
+    def _run(self, w: Window) -> None:
         try:
             if self._device is not None:
                 torch.cuda.set_device(self._device)
             with shared().phase("learn") as learning, superdex_profiler_scope("learn"):
-                self._metrics = self._learn(self._w)
+                self._metrics = self._learn(w)
             self.learn_s = learning.seconds
         except BaseException as error:  # noqa: B036 -- join raises it on the caller's thread
             self._error = error
@@ -858,7 +860,6 @@ class Runner:
         """Whether the Collector has reserved its training streams."""
         self.allocated_episodes = 0
         """Training episode IDs this rank allocated, from its first: a resume opens past them."""
-        self.last_grid: Grid | None = None
         self.preempted: bool = False
         """Whether any rank requested preemption during the most recent `run()`."""
         self.stop_requested: bool = False
@@ -1133,7 +1134,6 @@ class Runner:
             window.metrics = grid.metrics.copy()
             reward = reward.copy()
         self._log_task(self._add_episodes, window, *self._window_terms(window), reward)
-        self.last_grid = grid
 
     def _add_episodes(
         self,
@@ -1163,7 +1163,7 @@ class Runner:
             if self.recipe is not None
             else {}
         )
-        return {**later, **self._update_curriculum()}
+        return {**later, **self._update_curriculum(grid)}
 
     def _metrics(
         self, w: Window, update: dict[str, float], later: dict[str, float]
@@ -1269,12 +1269,10 @@ class Runner:
             reduce_sums=_reduce_sums if self.world_size > 1 else None,
         )
 
-    def _update_curriculum(self) -> dict[str, float]:
+    def _update_curriculum(self, grid: Grid) -> dict[str, float]:
         """Pools the window's curriculum contributions of every rank and pushes the new globals to
         the Collector."""
         if self.terms[2] > 0:
-            grid = self.last_grid
-            assert grid is not None
             self._pool_curricula(grid)
             self._push_globals()
         return self._curriculum_tracker.metrics()
@@ -1822,6 +1820,7 @@ class Runner:
                             it, upcoming, it != iterations[-1], step=iterations.step
                         )
                         w, collect_s = current.w, current.collect_s
+                        del current
                         wait_s = 0.0
                     else:
                         watchdog.beat(f"iteration {it}'s collect")
@@ -1846,12 +1845,14 @@ class Runner:
                     cpu_s = time.process_time()
                     grid = w.telemetry
                     assert grid is not None
+                    decisions, sim_s = int(grid.lengths.sum()), grid.sim_s
+                    del w, grid
                     local = [
                         collect_s,
                         learn_s,
                         iteration_s,
-                        int(grid.lengths.sum()),
-                        grid.sim_s,
+                        decisions,
+                        sim_s,
                         float(stop is not None and stop.requested),
                         float(self.lab_index),
                         float(_log_suppressed(it)),
