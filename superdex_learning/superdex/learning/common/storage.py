@@ -43,6 +43,20 @@ def remove_part_quietly(part: str | os.PathLike[str]) -> None:
         os.remove(part)
 
 
+def create_exclusive_part(
+    path: str | os.PathLike[str], *, create_dirs: bool = True
+) -> tuple[int, str]:
+    """Open an exclusive umask-respecting sibling ``.part`` file beside `path`."""
+    target = os.fspath(path)
+    if create_dirs:
+        os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
+    for _ in range(16):
+        cand = f"{target}.{secrets.token_hex(6)}.part"
+        with contextlib.suppress(FileExistsError):
+            return os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666), cand
+    raise FileExistsError(f"could not create unique staging file for {target}")
+
+
 def atomic_write_stream(
     path: str | os.PathLike[str],
     write_fn: Callable[[BinaryIO], None],
@@ -52,7 +66,7 @@ def atomic_write_stream(
     create_dirs: bool = False,
 ) -> None:
     target = os.fspath(path)
-    parent, fd, part = os.path.dirname(os.path.abspath(target)), -1, ""
+    parent = os.path.dirname(os.path.abspath(target))
     missing: list[str] = []
     if create_dirs:
         cur = os.path.abspath(parent)
@@ -63,13 +77,7 @@ def atomic_write_stream(
                 break
             cur = nxt
         os.makedirs(parent, exist_ok=True)
-    for _ in range(16):
-        cand = f"{target}.{secrets.token_hex(6)}.part"
-        with contextlib.suppress(FileExistsError):
-            fd, part = os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666), cand
-            break
-    if not part:
-        raise FileExistsError(f"could not create unique staging file for {target}")
+    fd, part = create_exclusive_part(target, create_dirs=False)
     f: BinaryIO | None = None
     try:
         with (f := os.fdopen(fd, "wb")):
