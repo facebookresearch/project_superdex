@@ -58,11 +58,10 @@ from superdex.learning.common.run import EnvSpec, Policy, TeacherSpec
 from superdex.learning.lab_files import find_up
 from superdex.learning.ppo.ppo import (
     bootstrap_time_outs,
-    critic_normalizer_obs,
     cut_invalid_predecessors,
     cut_streams,
     fill_storage,
-    last_decisions,
+    normalizer_observations,
     Ppo,
 )
 from torch import nn
@@ -444,29 +443,20 @@ class DaggerPpo:
                 next_obs=next_obs,
                 use_next_obs=None if next_obs is None else ppo._tensor(time_limit_mask),
             )
-            nxt = torch.cat([obs[1:], final.unsqueeze(0)])
-            rows, cols = last_decisions(grid.lengths, T, ppo.device)
-            for key in nxt.keys():
-                nxt[key][rows, cols] = final[key][cols]
-            next_invalid = np.zeros((T, N), bool)
-            if T > 1:
-                next_invalid[:-1] = invalid[1:]
-            next_invalid[np.maximum(grid.lengths - 1, 0), np.arange(N)] = False
-            seen = nxt.reshape(T * N)[
-                ppo._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
-            ]
-            mid_window_tl = (
-                taken & time_limit_mask & (np.arange(T)[:, None] + 1 < grid.lengths)
-            )
-            critic_seen = (
-                critic_normalizer_obs(
-                    seen, next_obs, mid_window_tl, alg.critic.obs_groups
-                )
-                if alg.critic.obs_normalization
-                else seen
+            seen, critic_seen = normalizer_observations(
+                alg,
+                obs,
+                final,
+                next_obs=next_obs,
+                lengths=grid.lengths,
+                taken=taken,
+                invalid=invalid,
+                time_limit_mask=time_limit_mask,
+                device=ppo.device,
             )
             update_normalization(alg.actor, seen, self.world_size > 1)
             update_normalization(alg.critic, critic_seen, self.world_size > 1)
+            del seen, critic_seen
             alg.set_rows(int((taken & ~invalid).sum()))
             alg.compute_returns(final)
             returns = alg.storage.returns.reshape(T * N).clone()

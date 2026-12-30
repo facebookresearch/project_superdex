@@ -487,28 +487,16 @@ class Ppo:
                 else self._tensor(time_limit_mask),
             )
             self._after_fill_storage()
-            # Each decision's next observation as RSL-RL's env.step returns it: the next row (the
-            # next episode's first after a done), the final successor after a stream's last.
-            nxt = torch.cat([obs[1:], final.unsqueeze(0)])
-            rows, cols = last_decisions(grid.lengths, T, self.device)
-            for key in nxt.keys():
-                nxt[key][rows, cols] = final[key][cols]
-            next_invalid = np.zeros((T, N), bool)
-            if T > 1:
-                next_invalid[:-1] = invalid[1:]
-            next_invalid[np.maximum(grid.lengths - 1, 0), np.arange(N)] = False
-            seen = nxt.reshape(T * N)[
-                self._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
-            ]
-            mid_window_tl = (
-                taken & time_limit_mask & (np.arange(T)[:, None] + 1 < grid.lengths)
-            )
-            critic_seen = (
-                critic_normalizer_obs(
-                    seen, next_obs, mid_window_tl, alg.critic.obs_groups
-                )
-                if alg.critic.obs_normalization
-                else seen
+            seen, critic_seen = normalizer_observations(
+                alg,
+                obs,
+                final,
+                next_obs=next_obs,
+                lengths=grid.lengths,
+                taken=taken,
+                invalid=invalid,
+                time_limit_mask=time_limit_mask,
+                device=self.device,
             )
         with torch.inference_mode(), timings.phase("normalizers"):
             distributed = self.world_size > 1
@@ -516,13 +504,17 @@ class Ppo:
             outliers = {
                 name: update_normalization(
                     model,
-                    critic_seen if name == "critic" else seen,
+                    batch,
                     distributed,
                     self.outlier_sigma[name],
                     group=dp_group,
                 )
-                for name, model in (("actor", alg.actor), ("critic", alg.critic))
+                for name, model, batch in (
+                    ("actor", alg.actor, seen),
+                    ("critic", alg.critic, critic_seen),
+                )
             }
+            del seen, critic_seen
         with torch.inference_mode(), timings.phase("returns"):
             alg.compute_returns(final, None if keep.all() else self._tensor(keep))
         skipped, reduce_s, reduces = alg.skipped_steps, alg.reduce_s, alg.reduces
@@ -813,12 +805,83 @@ def critic_normalizer_obs(
     if next_obs is None or not mask.any():
         return seen
     device = seen.device if seen.device is not None else seen[groups[0]].device
-    flat = torch.as_tensor(mask.reshape(-1), device=device)
-    extra = next_obs.reshape(mask.size)[flat]
+    flat = torch.as_tensor(
+        np.flatnonzero(mask.reshape(-1)), dtype=torch.long, device=device
+    )
     return TensorDict(
-        {group: torch.cat([seen[group], extra[group]], dim=0) for group in groups},
-        batch_size=[seen.batch_size[0] + extra.batch_size[0]],
+        {
+            group: torch.cat(
+                [seen[group], next_obs[group].flatten(0, 1)[flat]],
+                dim=0,
+            )
+            for group in groups
+        },
+        batch_size=[seen.batch_size[0] + len(flat)],
         device=device,
+    )
+
+
+def _gather_next_group(
+    src_obs: torch.Tensor,
+    src_final: torch.Tensor,
+    rows: torch.Tensor,
+    cols: torch.Tensor,
+    flat_idx: torch.Tensor | None,
+) -> torch.Tensor:
+    shifted = torch.cat([src_obs[1:], src_final.unsqueeze(0)], dim=0)
+    shifted[rows, cols] = src_final[cols]
+    flat = shifted.flatten(0, 1)
+    return flat if flat_idx is None else flat[flat_idx]
+
+
+def normalizer_observations(
+    alg: RowWeightedPPO,
+    obs: TensorDict,
+    final: TensorDict,
+    *,
+    next_obs: TensorDict | None,
+    lengths: np.ndarray,
+    taken: np.ndarray,
+    invalid: np.ndarray,
+    time_limit_mask: np.ndarray,
+    device: torch.device | str,
+) -> tuple[TensorDict | None, TensorDict | None]:
+    """Build next-observation batches only for groups read by enabled normalizers."""
+    actor, critic = alg.actor, alg.critic
+    keys = tuple(
+        dict.fromkeys(
+            g for m in (actor, critic) if m.obs_normalization for g in m.obs_groups
+        )
+    )
+    if not keys:
+        return None, None
+    T, N = obs.batch_size
+    next_invalid = np.zeros((T, N), bool)
+    if T > 1:
+        next_invalid[:-1] = invalid[1:]
+    next_invalid[np.maximum(lengths - 1, 0), np.arange(N)] = False
+    keep_mask = taken & ~invalid & ~next_invalid
+    flat_idx = (
+        None
+        if bool(keep_mask.all())
+        else torch.as_tensor(
+            np.flatnonzero(keep_mask.reshape(-1)), dtype=torch.long, device=device
+        )
+    )
+    rows, cols = last_decisions(lengths, T, device)
+    seen_data = {
+        key: _gather_next_group(obs[key], final[key], rows, cols, flat_idx)
+        for key in keys
+    }
+    seen = TensorDict(
+        seen_data, batch_size=[int(seen_data[keys[0]].shape[0])], device=device
+    )
+    actor_seen = seen if actor.obs_normalization else None
+    if not critic.obs_normalization:
+        return actor_seen, None
+    mid_window_tl = taken & time_limit_mask & (np.arange(T)[:, None] + 1 < lengths)
+    return actor_seen, critic_normalizer_obs(
+        seen, next_obs, mid_window_tl, critic.obs_groups
     )
 
 

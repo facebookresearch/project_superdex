@@ -672,20 +672,20 @@ def global_moments(
 
 def update_normalization(
     model: MLPModel,
-    obs: TensorDict,
+    obs: TensorDict | None,
     distributed: bool,
     outlier_sigma: float = 0.0,
     *,
     group: dist.ProcessGroup | int | None = None,
 ) -> int:
     """``model.update_normalization`` from the rows of `obs` on every rank, identical on every
-    rank and a no-op without rows. With `outlier_sigma` (0: off), once the normalizer has
-    statistics, a row with an input it normalizes farther than `outlier_sigma` running standard
-    deviations from the running mean stays out, unless more than OUTLIER_MAX_FRACTION of every
-    rank's rows are that far out: a few physically impossible rows (a simulation blow-up no
-    ``stateBounds`` ended) then cannot rescale an input, while a distribution that moves still moves
-    it. Returns the rows left out on every rank."""
-    if not model.obs_normalization:
+    rank and a no-op when `obs` is None or empty. With `outlier_sigma` (0: off), once the
+    normalizer has statistics, a row with an input it normalizes farther than `outlier_sigma`
+    running standard deviations from the running mean stays out, unless more than
+    OUTLIER_MAX_FRACTION of every rank's rows are that far out: a few physically impossible rows (a
+    simulation blow-up no ``stateBounds`` ended) then cannot rescale an input, while a distribution
+    that moves still moves it. Returns the rows left out on every rank."""
+    if obs is None or not model.obs_normalization:
         return 0
     norm = model.obs_normalizer
     assert isinstance(norm, EmpiricalNormalization)
