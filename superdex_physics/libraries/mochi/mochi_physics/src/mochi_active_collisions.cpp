@@ -41,6 +41,7 @@ void CActiveCollisions<kIsSync, kTimeStep>::SetUp(Span<ecs::Entity const> potent
 
   if (_numPartitions == 1) {
     RemoveAbsentCollidersAndClear(potentialColliders, *this);
+    reserve(potentialColliders.size());
     bool appended = false;
     for (ecs::Entity const colliderEntity : potentialColliders) {
       auto const wasPotential = std::any_of(begin(), end(), [&](auto const& collision) {
