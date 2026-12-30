@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import argparse
 import contextlib
 import json
 import os
@@ -35,6 +36,7 @@ from superdex.learning.common.checkpoints import (
     synced,
     trim_log,
 )
+from superdex.learning.trainer import resume_checkpoint
 
 
 def touch(path: str, text: str = "") -> str:
@@ -206,6 +208,27 @@ class CheckpointsTest(unittest.TestCase):
         # Without the plug-in, the URL is a local path.
         with self.assertRaises(FileNotFoundError):
             fetch("fake://run")
+
+    def test_only_a_training_resume_asks_a_mirror_for_the_replay(self) -> None:
+        touch(os.path.join(self.run_dir, REPLAY))
+        for flag, call in (("resume_from", "fetch"), ("sync_dir", "restore")):
+            mirror = FakeMirror(self.root)
+            for eval_only in (False, True):
+                args = argparse.Namespace(
+                    log_dir=os.path.join(self.root, f"fresh_{call}_{eval_only}"),
+                    sync_dir="",
+                    resume_from="",
+                    eval_only=eval_only,
+                )
+                setattr(args, flag, "fake://run")
+                checkpoint, _ = resume_checkpoint(
+                    args, {"fake://": mirror}, args.log_dir
+                )
+                self.assertIsNotNone(checkpoint)
+                if flag == "sync_dir":
+                    copied = REPLAY in os.listdir(args.log_dir)
+                    self.assertEqual(copied, not eval_only)
+            self.assertEqual(mirror.calls, [f"{call} with replay", call])
 
     def test_a_local_mirror_copies_on_exit_and_skips_partial_files(self) -> None:
         touch(os.path.join(self.run_dir, "seg.pt.part.123.456"))

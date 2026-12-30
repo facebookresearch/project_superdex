@@ -90,6 +90,11 @@ def _remote(path: str, mirrors: Mapping[str, Mirror] | None) -> Mirror | None:
     return None
 
 
+def is_remote(path: str, mirrors: Mapping[str, Mirror] | None) -> bool:
+    """Whether `path` names a mirror of `mirrors` (by URL prefix)."""
+    return _remote(path, mirrors) is not None
+
+
 def latest_iteration(names: list[str]) -> int | None:
     """The highest iteration of the ``model_<iteration>.pt`` among file `names`, if any."""
     iterations = [int(m.group(1)) for n in names if (m := CHECKPOINT_RE.fullmatch(n))]

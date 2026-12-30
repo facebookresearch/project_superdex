@@ -498,6 +498,26 @@ class ChecksObsNormalization(Protocol):
 
 
 @runtime_checkable
+class TransactionalReplay(KeepsReplay, Protocol):
+    """A `KeepsReplay` that can write its replay to files of its own. Each checkpoint then holds
+    a locator of its rows, and a resume reads them before the weights load. With no locator
+    (None), the rolling file is used.
+
+    `Runner` calls `abort_replay_restore(staged)` if staging or weight loading fails before
+    `commit_replay_restore(staged)` starts. Once `commit_replay_restore(staged)` is entered, it
+    owns cleanup of `staged` on failure."""
+
+    def prepare_replay_commit(
+        self, directory: str, iteration: int
+    ) -> dict[str, Any] | None: ...
+    def stage_replay_restore(
+        self, locator: Mapping[str, Any], directory: str, iteration: int
+    ) -> Any: ...
+    def commit_replay_restore(self, staged: Any) -> None: ...
+    def abort_replay_restore(self, staged: Any) -> None: ...
+
+
+@runtime_checkable
 class CollectiveCheckpointing(Protocol):
     """An algorithm whose ``state_dict()`` runs collectives across all ranks."""
 
@@ -1592,9 +1612,14 @@ class Runner:
         if isinstance(self.algorithm, ProvidesPolicyContract):
             infos["policy_contract"] = self.algorithm.policy_contract().to_dict()
         stem = os.path.splitext(path)[0]
-        if isinstance(self.algorithm, KeepsReplay):
-            replay = os.path.join(os.path.dirname(path), REPLAY)
-            self.algorithm.save_replay(replay, iteration)
+        directory = os.path.dirname(os.path.abspath(path))
+        locator = None
+        if isinstance(self.algorithm, TransactionalReplay):
+            locator = self.algorithm.prepare_replay_commit(directory, iteration)
+        if locator is not None:
+            infos["replay_locator"] = locator
+        elif isinstance(self.algorithm, KeepsReplay):
+            self.algorithm.save_replay(os.path.join(directory, REPLAY), iteration)
         save_policy = getattr(self.algorithm, "save_policy", None)
         if save_policy is not None:
             save_policy(stem)
@@ -1652,7 +1677,12 @@ class Runner:
             raise ValueError(
                 "Cannot change logical_training_streams when resuming a checkpoint"
             )
-        self.algorithm.load_state_dict(dict(saved))
+        alg, locator = self.algorithm, infos.get("replay_locator")
+        if eval_only or locator is None or not isinstance(alg, TransactionalReplay):
+            alg.load_state_dict(dict(saved))
+        else:
+            self._load_with_replay(alg, saved, locator, directory)
+            directory = None  # The rolling replay is not this checkpoint's.
         env_state = infos.get("env_state", {})
         self._curriculum_tracker.load_state_dict(env_state, push=False)
         if not eval_only:
@@ -1660,6 +1690,32 @@ class Runner:
         if self.curriculum:
             self._push_globals()
         return int(saved["iter"])
+
+    def _load_with_replay(
+        self,
+        alg: TransactionalReplay,
+        saved: Mapping[str, Any],
+        locator: Mapping[str, Any],
+        directory: str | None,
+    ) -> None:
+        """Loads the weights on every rank, and the replay on the rank that has `directory`: rank
+        0, which saved it. All ranks learn of a failure before the next step, as weights may load
+        in a collective."""
+        staged: Any | None = None
+        try:
+            with self.agree("reading the checkpoint's replay"):
+                if directory is not None:
+                    iteration = int(saved["iter"])
+                    staged = alg.stage_replay_restore(locator, directory, iteration)
+            with self.agree("loading the checkpoint's weights"):
+                self.algorithm.load_state_dict(dict(saved))
+        except BaseException:
+            if staged is not None:
+                alg.abort_replay_restore(staged)
+            raise
+        with self.agree("restoring the checkpoint's replay"):
+            if staged is not None:
+                alg.commit_replay_restore(staged)
 
     def _restore_training_state(
         self, infos: Mapping[str, Any], directory: str | None, iteration: int

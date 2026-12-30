@@ -34,6 +34,7 @@ import torch
 import torch.distributed as dist
 from superdex.learning import trainer
 from superdex.learning.common import run as run_module
+from superdex.learning.common.checkpoints import Mirror, REPLAY
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
     _episode_offset_from_words,
@@ -61,6 +62,8 @@ from superdex.learning.lab_files import (
 )
 from superdex.learning.ppo.ppo import default_config, Ppo
 from torch.distributed.tensor import DTensor, init_device_mesh, Replicate, Shard
+
+from .test_checkpoints import FakeMirror
 
 LAB = "tasks/wuji_reorient/wuji_reorient.superdex_lab"
 """The public lab the tests run, the Wuji hand turning a cube to goal orientations (a public bot,
@@ -743,6 +746,148 @@ class TrainerRunTest(unittest.TestCase):
         self.assertEqual(scores["iteration"], 0)
         self.assertEqual(scores["summary"]["episodes"], 3)
         self.assertEqual([row["iteration"] for row in rows(log_dir)], [0])
+
+    def test_an_evaluation_leaves_the_mirrors_replay_to_a_later_training_run(
+        self,
+    ) -> None:
+        root = self.dir
+
+        class MirroredTraining(trainer.Training):
+            def mirrors(self) -> dict[str, Mirror]:
+                return {"fake://": FakeMirror(root)}
+
+        mirror = os.path.join(root, "mirror")
+        trainer.main([*flags(os.path.join(root, "source"), 1), "--sync_dir", mirror])
+        with open(os.path.join(mirror, REPLAY), "w") as f:
+            f.write("rows")
+        scratch = os.path.join(root, "scratch")
+        os.mkdir(scratch)
+        for name, sync_dir in (("local", mirror), ("remote", "fake://mirror")):
+            with (
+                self.subTest(name),
+                mock.patch.object(tempfile, "tempdir", scratch),
+            ):
+                log_dir = os.path.join(root, name)
+                sync = ("--sync_dir", sync_dir)
+                evaluation = flags(log_dir, 1, "eval_episodes=3")
+                trainer.main([*evaluation, "--eval_only", *sync], MirroredTraining())
+                files = os.listdir(log_dir)
+                self.assertIn("eval.json", files)
+                self.assertFalse({"model_0.pt", REPLAY, "log.jsonl"} & {*files})
+                self.assertEqual(os.listdir(scratch), [])
+
+                trainer.main([*flags(log_dir, 1), *sync], MirroredTraining())
+                self.assertIn("model_0.pt", os.listdir(log_dir))
+                with open(os.path.join(log_dir, REPLAY)) as f:
+                    self.assertEqual(f.read(), "rows")
+                self.assertEqual([row["iteration"] for row in rows(log_dir)], [0])
+
+    def test_eval_only_remote_resume_from_cleans_up_scratch(self) -> None:
+        root = self.dir
+
+        class TempFetchingMirror(FakeMirror):
+            def fetch(
+                self,
+                url: str,
+                *,
+                fetch_replay: bool = False,
+                dest: str | None = None,
+            ) -> str:
+                target = tempfile.mkdtemp(prefix="resume_") if dest is None else dest
+                return super().fetch(url, fetch_replay=fetch_replay, dest=target)
+
+        class MirroredTraining(trainer.Training):
+            def mirrors(self) -> dict[str, Mirror]:
+                return {"fake://": TempFetchingMirror(root)}
+
+        mirror = os.path.join(root, "mirror")
+        trainer.main([*flags(os.path.join(root, "source"), 1), "--sync_dir", mirror])
+        scratch = os.path.join(root, "scratch")
+        os.mkdir(scratch)
+        for name, target in (
+            ("file", "fake://mirror/model_0.pt"),
+            ("dir", "fake://mirror"),
+        ):
+            with (
+                self.subTest(name),
+                mock.patch.object(tempfile, "tempdir", scratch),
+            ):
+                log_dir = os.path.join(root, f"eval_{name}")
+                evaluation = flags(log_dir, 1, "eval_episodes=3")
+                trainer.main(
+                    [*evaluation, "--eval_only", "--resume_from", target],
+                    MirroredTraining(),
+                )
+                self.assertIn("eval.json", os.listdir(log_dir))
+                self.assertEqual(os.listdir(scratch), [])
+
+    def test_training_remote_resume_from_cleans_up_scratch(self) -> None:
+        root = self.dir
+
+        class TempFetchingMirror(FakeMirror):
+            def fetch(
+                self,
+                url: str,
+                *,
+                fetch_replay: bool = False,
+                dest: str | None = None,
+            ) -> str:
+                target = tempfile.mkdtemp(prefix="resume_") if dest is None else dest
+                return super().fetch(url, fetch_replay=fetch_replay, dest=target)
+
+        class MirroredTraining(trainer.Training):
+            def mirrors(self) -> dict[str, Mirror]:
+                return {"fake://": TempFetchingMirror(root)}
+
+        mirror = os.path.join(root, "mirror")
+        trainer.main([*flags(os.path.join(root, "source"), 1), "--sync_dir", mirror])
+        with open(os.path.join(mirror, REPLAY), "w") as f:
+            f.write("rows")
+        scratch = os.path.join(root, "scratch")
+        os.mkdir(scratch)
+
+        with (
+            self.subTest("success"),
+            mock.patch.object(tempfile, "tempdir", scratch),
+        ):
+            log_dir = os.path.join(root, "train_ok")
+            trainer.main(
+                [*flags(log_dir, 2), "--resume_from", "fake://mirror/model_0.pt"],
+                MirroredTraining(),
+            )
+            self.assertIn("model_1.pt", os.listdir(log_dir))
+            self.assertEqual(os.listdir(scratch), [])
+
+        with (
+            self.subTest("failure"),
+            mock.patch.object(tempfile, "tempdir", scratch),
+            mock.patch.object(Runner, "run", side_effect=RuntimeError("boom")),
+        ):
+            log_dir = os.path.join(root, "train_fail")
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                trainer.main(
+                    [*flags(log_dir, 2), "--resume_from", "fake://mirror"],
+                    MirroredTraining(),
+                )
+            self.assertEqual(os.listdir(scratch), [])
+
+        with (
+            self.subTest("cleanup_oserror_keeps_teardown"),
+            mock.patch.object(tempfile, "tempdir", scratch),
+            mock.patch.object(
+                tempfile.TemporaryDirectory,
+                "cleanup",
+                side_effect=OSError("busy"),
+            ),
+            mock.patch.object(dist, "is_initialized", return_value=True),
+            mock.patch.object(dist, "destroy_process_group") as destroy,
+        ):
+            log_dir = os.path.join(root, "train_cleanup_err")
+            trainer.main(
+                [*flags(log_dir, 2), "--resume_from", "fake://mirror/model_0.pt"],
+                MirroredTraining(),
+            )
+            destroy.assert_called_once_with()
 
     def test_a_trainers_ppo_class_runs_the_updates(self) -> None:
         log_dir = os.path.join(self.dir, "counted")

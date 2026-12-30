@@ -92,6 +92,7 @@ import math
 import os
 import signal
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -117,6 +118,7 @@ from superdex.learning.common import record_worker
 from superdex.learning.common.budget import GlobalBudget
 from superdex.learning.common.checkpoints import (
     fetch,
+    is_remote,
     latest_checkpoint,
     Mirror,
     restore,
@@ -625,21 +627,29 @@ def check_args(  # noqa: C901
 
 
 def resume_checkpoint(
-    args: argparse.Namespace, mirrors: Mapping[str, Mirror] | None = None
+    args: argparse.Namespace,
+    mirrors: Mapping[str, Mirror],
+    dest: str,
+    resume_dest: str | None = None,
 ) -> tuple[str | None, str | None]:
     """The checkpoint a run starts from, with where it came from (the flag's value): the latest of
-    --log_dir, else the latest of --sync_dir (copied into --log_dir with its log), else
+    --log_dir, else the latest of --sync_dir (copied to `dest` with its log), else
     --resume_from's; (None, None) for a fresh run."""
-    source = args.log_dir
+    source, fetch_replay = args.log_dir, not args.eval_only
     checkpoint = latest_checkpoint(args.log_dir)
     if checkpoint is None and args.sync_dir:
         source = args.sync_dir
-        checkpoint = restore(args.sync_dir, args.log_dir, mirrors)
+        checkpoint = restore(args.sync_dir, dest, mirrors, fetch_replay=fetch_replay)
     if checkpoint is not None:
         logger.info("resuming the run from its checkpoint %s", checkpoint)
     elif args.resume_from:
         source = args.resume_from
-        checkpoint = fetch(args.resume_from, mirrors)
+        checkpoint = fetch(
+            args.resume_from,
+            mirrors,
+            fetch_replay=fetch_replay,
+            dest=dest if args.eval_only else resume_dest,
+        )
         logger.info("starting from %s", checkpoint)
     return checkpoint, source if checkpoint is not None else None
 
@@ -1107,6 +1117,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         )
         group = training.init_process_group(args, device, rank, world_size, timeout)
     close_timed_out = False
+    scratch = ExitStack()
     try:
         # After every check of the arguments; every rank writes its policy there.
         os.makedirs(args.log_dir, exist_ok=True)
@@ -1266,7 +1277,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                             **group,
                         },
                     )
-                first = _resume(runner, args, mirrors)
+                first = _resume(runner, args, mirrors, scratch)
                 if first == 0 and args.init_weights:
                     _init_weights(runner, args.init_weights, mirrors)
                 if args.eval_only:
@@ -1363,6 +1374,10 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 finally:
                     close_timed_out = close_timed_out or runner.close_timed_out
     finally:
+        try:
+            scratch.close()
+        except OSError:
+            logger.warning("cleaning up scratch dir failed", exc_info=True)
         if dist.is_initialized() and not close_timed_out:
             dist.destroy_process_group()
 
@@ -1596,13 +1611,31 @@ def load_checkpoint(path: str) -> dict[str, Any]:
 
 
 def _resume(
-    runner: Runner, args: argparse.Namespace, mirrors: Mapping[str, Mirror]
+    runner: Runner,
+    args: argparse.Namespace,
+    mirrors: Mapping[str, Mirror],
+    scratch: ExitStack | None = None,
 ) -> int:
     """Restores rank 0's checkpoint (see resume_checkpoint) on every rank; returns the first
     iteration to run."""
-    checkpoint, source = (
-        resume_checkpoint(args, mirrors) if runner.rank == 0 else (None, None)
-    )
+    checkpoint, source = None, None
+    with runner.agree("fetching the checkpoint"):
+        if runner.rank == 0:
+            dest, resume_dest = args.log_dir, None
+            if args.eval_only:
+                # Without its replay, a checkpoint in --log_dir would spoil a later training run.
+                tmp = tempfile.TemporaryDirectory(
+                    prefix="eval_", ignore_cleanup_errors=True
+                )
+                dest = scratch.enter_context(tmp) if scratch is not None else tmp.name
+            elif args.resume_from and is_remote(args.resume_from, mirrors):
+                tmp = tempfile.TemporaryDirectory(
+                    prefix="resume_", ignore_cleanup_errors=True
+                )
+                resume_dest = (
+                    scratch.enter_context(tmp) if scratch is not None else tmp.name
+                )
+            checkpoint, source = resume_checkpoint(args, mirrors, dest, resume_dest)
     hook = runner.checkpoint_hook
     tracked: AbstractContextManager[list[int]] = (
         nullcontext([])
@@ -1611,9 +1644,10 @@ def _resume(
     )
     with tracked as loaded:
         saved, directory = None, None
-        if checkpoint is not None:
-            saved = load_checkpoint(checkpoint)
-            directory = os.path.dirname(checkpoint)
+        with runner.agree("reading the checkpoint"):
+            if checkpoint is not None:
+                saved = load_checkpoint(checkpoint)
+                directory = os.path.dirname(checkpoint)
         if runner.world_size > 1:
             box = [saved]
             dist.broadcast_object_list(box, src=0)
