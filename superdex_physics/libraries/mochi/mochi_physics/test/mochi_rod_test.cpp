@@ -102,6 +102,15 @@ static void FixRodElementRotation(Scene* scene, Actor* rod, int elementIndex) {
   scene->CreateRodElementRotationConstraint(params, ErrorAssert{});
 }
 
+// Limits CG to the one iteration that it needs if the rod preconditioner is exact. Selects CG,
+// because Auto uses a direct solver for small rods.
+static void UseOneCGIteration(Scene* scene) {
+  auto solverParams = scene->GetSolverParams();
+  solverParams.linearSolver.solverType = LinearSolverType::CG;
+  solverParams.linearSolver.maxIter = 1;
+  scene->SetSolverParams(solverParams, ErrorAssert{});
+}
+
 class MochiRodActorStraightRodScene : public test::MochiSceneTestBase,
                                       public ::testing::WithParamInterface<RodTransformParam> {
  protected:
@@ -181,11 +190,10 @@ TEST_P(MochiRodActorStraightRodScene, RodActorFreefall) {
   // Need implicit midpoint for exact free-falling trajectory.
   auto solverParams = _scene->GetSolverParams();
   solverParams.integrationMethod = IntegrationMethod::SymplecticDIRK12;
-  if (MOCHI_USE_DOUBLE_PRECISION) {
-    // Prove rod preconditioner is exact.
-    solverParams.linearSolver.maxIter = 1;
-  }
   _scene->SetSolverParams(solverParams, ErrorAssert{});
+  if (MOCHI_USE_DOUBLE_PRECISION) {
+    UseOneCGIteration(_scene);
+  }
 
   _actor->RegisterQuery(QueryType::VisualNodePositions, ErrorAssert{});
 
@@ -327,10 +335,7 @@ TEST_P(MochiRodActorAxialStretchScene, RodActorAxialStretch) {
   _actor->SetExternalForcesOnDofs(forceDofs, forceValues, ErrorAssert{});
 
   if (MOCHI_USE_DOUBLE_PRECISION) {
-    // Prove rod preconditioner is exact.
-    auto solverParams = _scene->GetSolverParams();
-    solverParams.linearSolver.maxIter = 1;
-    _scene->SetSolverParams(solverParams, ErrorAssert{});
+    UseOneCGIteration(_scene);
   }
 
   // Take a small step first to avoid a singular DResidual to machine precision if using a large
@@ -475,10 +480,7 @@ TEST_P(MochiRodActorTorsionScene, RodActorTorsion) {
   _actor->SetExternalForcesOnDofs(forceDofs, forceValues, ErrorAssert{});
 
   if (MOCHI_USE_DOUBLE_PRECISION) {
-    // Prove rod preconditioner is exact.
-    auto solverParams = _scene->GetSolverParams();
-    solverParams.linearSolver.maxIter = 1;
-    _scene->SetSolverParams(solverParams, ErrorAssert{});
+    UseOneCGIteration(_scene);
   }
 
   // Take large backward Euler steps to reach static equilibrium quickly
@@ -643,11 +645,10 @@ TEST_P(MochiRodActorCantileverScene, RodActorCantileverBending) {
   // Increase number of non-linear iterations for accurate static solution.
   auto solverParams = _scene->GetSolverParams();
   solverParams.nonLinearSolver.maxIter = 8;
-  if (MOCHI_USE_DOUBLE_PRECISION) {
-    // Prove rod preconditioner is exact.
-    solverParams.linearSolver.maxIter = 1;
-  }
   _scene->SetSolverParams(solverParams, ErrorAssert{});
+  if (MOCHI_USE_DOUBLE_PRECISION) {
+    UseOneCGIteration(_scene);
+  }
 
   // Take large backward Euler steps to reach static equilibrium quickly
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
@@ -3088,10 +3089,20 @@ TEST_F(MochiClosedLoopRodActorTest, CreateAndStep) {
   // Verify element count = node count for closed-loop rods
   EXPECT_EQ(actor->GetMesh().GetNumElements(), kNumNodes);
 
-  // Step the simulation
+  // Step the simulation. Hang the rod from a node, so that it deforms.
+  PinRodNode(_scene, actor, 0, nodes[0]);
   _scene->SetGravity(Real3{0_r, -10_r, 0_r});
+  if (MOCHI_USE_DOUBLE_PRECISION) {
+    UseOneCGIteration(_scene);
+  }
+  auto const& reg = GetRegistry();
   for (int i = 0; i < 5; ++i) {
     _scene->Step(0.01_r);
+    for (ecs::Entity const island : reg.view<CIslandSolverStats const>()) {
+      for (auto const& stage : reg.get<CIslandSolverStats const>(island).stages) {
+        EXPECT_EQ(LinearSolverConvergenceStatus::Converged, stage.worstLinearConvergence);
+      }
+    }
   }
 }
 
