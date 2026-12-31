@@ -131,8 +131,9 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
  protected:
   static constexpr auto kInvalidPosition = static_cast<NonConstPtr>(-1);
 
-  using Pentadiagonal = details::BlockPentadiagonalCholesky<NonConstScalar>;
-  using CyclicPentadiagonal = details::CyclicBlockPentadiagonalCholesky<NonConstScalar>;
+  using Pentadiagonal = details::pentadiagonal::BlockPentadiagonalCholesky<NonConstScalar>;
+  using CyclicPentadiagonal =
+      details::pentadiagonal::CyclicBlockPentadiagonalCholesky<NonConstScalar>;
 
   /// @brief Set @ref _pentadiagonal if it supports the matrix and there's no shift, and return
   /// whether it was set.

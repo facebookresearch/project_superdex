@@ -236,7 +236,8 @@ TEST(IncompleteCholeskyPrec, BlockDroppedFillAndMultiRhs) {
   CheckBlockPrecDroppedFillAndMultiRhs<4>();
 }
 
-using CyclicPentadiagonal = mochi::krylov::details::CyclicBlockPentadiagonalCholesky<real>;
+using CyclicPentadiagonal =
+    mochi::krylov::details::pentadiagonal::CyclicBlockPentadiagonalCholesky<real>;
 
 class BlockPrecAccess : public BlockPrec<4> {
  public:

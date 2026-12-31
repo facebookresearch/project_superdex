@@ -17,7 +17,7 @@
 #pragma once
 
 #include <mochi_core/linear_algebra/block_sparse_matrix.h>
-#include <mochi_core/linear_algebra/krylov/block_pentadiagonal_cholesky.h>
+#include <mochi_core/linear_algebra/krylov/block_pentadiagonal_kernels.h>
 #include <mochi_core/linear_algebra/utils/matrix_concepts.h>
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/basic_utils.h>
@@ -31,7 +31,7 @@
 #include <cstddef>
 #include <optional>
 
-namespace mochi::krylov::details {
+namespace mochi::krylov::details::pentadiagonal {
 
 /// @brief Block LDL^T factorization of a symmetric positive definite matrix of 4x4 blocks where
 /// each row is coupled to the two rows before and after it, cyclically.
@@ -41,10 +41,8 @@ namespace mochi::krylov::details {
 /// This couples every row to the closing ones, which are eliminated last.
 template <typename T>
 class CyclicBlockPentadiagonalCholesky {
-  using Open = BlockPentadiagonalCholesky<T>;
-
  public:
-  static constexpr int kBlockSize = Open::kBlockSize;
+  static constexpr int kBlockSize = pentadiagonal::kBlockSize;
 
   /// @brief Whether a matrix has at least four block rows, and each one holds exactly the blocks of
   /// the rows up to two before and after it, cyclically.
@@ -99,8 +97,8 @@ class CyclicBlockPentadiagonalCholesky {
 
     Blocks<V4, kNumLast, kNumLast> blocks MOCHI_NO_INIT; // Only the upper triangle.
     blocks[0][0] = first.open.pivot - last.open.nextPivotUpdate;
-    blocks[0][1] = Open::template LoadBlocks<V4>(A, _numOpenRows, row, 1) -
-        first.open.couplingUpdate - Transpose4x4(last.open.couplingUpdate);
+    blocks[0][1] = LoadBlocks<V4>(A, _numOpenRows, row, 1) - first.open.couplingUpdate -
+        Transpose4x4(last.open.couplingUpdate);
     blocks[1][1] = last.open.pivot - first.open.nextPivotUpdate;
     for (int i = 0; i < kNumClosing; ++i) {
       blocks[0][2 + i] = first.coupling[i] + last.nextCoupling[i];
@@ -117,19 +115,15 @@ class CyclicBlockPentadiagonalCholesky {
   /// @param[out] y Solutions, with the size of @p x. May be the same matrix as @p x.
   template <typename Input, typename Output>
   void Solve(Input const& x, Output&& y) const {
-    Open::SolveColumns(
-        x, y, [this](T const* xColumn, T* yColumn) { SolveColumn(xColumn, yColumn); });
+    SolveColumns<T>(x, y, [this](T const* xColumn, T* yColumn) { SolveColumn(xColumn, yColumn); });
   }
 
  private:
   static constexpr int kNumClosing = 2; // Rows that close the cycle.
   static constexpr int kNumLast = 2 + kNumClosing; // Rows eliminated after both ends.
 
-  using V4 = typename Open::V4;
-  using V8 = typename Open::V8;
-
-  template <typename V>
-  using Block = typename Open::template Block<V>;
+  using V4 = Simd<T, 4>;
+  using V8 = Simd<T, 8>;
 
   template <typename V, size_t... kSizes>
   using Blocks = NdArray<V, kSizes..., 4>;
@@ -137,7 +131,7 @@ class CyclicBlockPentadiagonalCholesky {
   /// Blocks of the factor for one eliminated row.
   template <typename V>
   struct FactorRow {
-    typename Open::template FactorRow<V> open;
+    pentadiagonal::FactorRow<V> open;
     Blocks<V, kNumClosing> closingLT; // L^T blocks for the closing rows.
   };
 
@@ -151,7 +145,7 @@ class CyclicBlockPentadiagonalCholesky {
   /// Row to eliminate now, and what the eliminated ones change in the next and closing rows.
   template <typename V>
   struct Pending {
-    typename Open::template Pending<V> open;
+    pentadiagonal::Pending<V> open;
     Blocks<V, kNumClosing> coupling; // To the closing rows, up to date.
     Blocks<V, kNumClosing> nextCoupling; // The same for the next row.
     // Upper triangle of the blocks between closing rows. Each end holds one half of the original
@@ -162,7 +156,7 @@ class CyclicBlockPentadiagonalCholesky {
   /// Right-hand sides of the row to eliminate now and of the next one, up to date.
   template <typename V>
   struct PendingRhs {
-    typename Open::template PendingRhs<V> open;
+    pentadiagonal::PendingRhs<V> open;
     NdArray<V, kNumClosing> closing; // To subtract from those of the closing rows.
   };
 
@@ -170,7 +164,7 @@ class CyclicBlockPentadiagonalCholesky {
   [[nodiscard]] static MOCHI_FORCE_INLINE Blocks<V4, kSize> GetEnd(Blocks<V8, kSize> const& a) {
     Blocks<V4, kSize> end MOCHI_NO_INIT;
     for (size_t i = 0; i < kSize; ++i) {
-      end[i] = Open::template GetEnd<kEnd>(a[i]);
+      end[i] = pentadiagonal::GetEnd<kEnd>(a[i]);
     }
     return end;
   }
@@ -178,7 +172,7 @@ class CyclicBlockPentadiagonalCholesky {
   template <int kEnd>
   [[nodiscard]] static MOCHI_FORCE_INLINE Pending<V4> GetEnd(Pending<V8> const& a) {
     return {
-        .open = Open::template GetEnd<kEnd>(a.open),
+        .open = pentadiagonal::GetEnd<kEnd>(a.open),
         .coupling = GetEnd<kEnd>(a.coupling),
         .nextCoupling = GetEnd<kEnd>(a.nextCoupling),
         .closing = {GetEnd<kEnd>(a.closing[0]), GetEnd<kEnd>(a.closing[1])}};
@@ -196,7 +190,7 @@ class CyclicBlockPentadiagonalCholesky {
   template <typename MatrixType>
   [[nodiscard]] static MOCHI_FORCE_INLINE Block<V4>
   LoadClosingBlock(MatrixType const& A, int row, int i) {
-    return Open::LoadBlock(A.Values(row)[isize(A.Indices(row)) - kNumClosing + i]);
+    return LoadBlock<V4>(A.Values(row)[isize(A.Indices(row)) - kNumClosing + i]);
   }
 
   /// Load the first row to eliminate from each end. From the start, it's coupled to both closing
@@ -204,37 +198,38 @@ class CyclicBlockPentadiagonalCholesky {
   template <typename MatrixType>
   [[nodiscard]] MOCHI_FORCE_INLINE Pending<V8> LoadFirstRows(MatrixType const& A) const {
     int const last = _numOpenRows - 1;
-    Pending<V8> ends{.open = {.pivot = Open::template LoadBlocks<V8>(A, _numOpenRows, 0, 0)}};
+    Pending<V8> ends{.open = {.pivot = LoadBlocks<V8>(A, _numOpenRows, 0, 0)}};
     for (int i = 0; i < kNumClosing; ++i) {
-      ends.coupling[i] = Open::Combine(LoadClosingBlock(A, 0, i), LoadClosingBlock(A, last, i));
+      ends.coupling[i] = Combine(LoadClosingBlock(A, 0, i), LoadClosingBlock(A, last, i));
       for (int j = 0; j <= i; ++j) {
         auto const half = V4{T{0.5}} * LoadClosingBlock(A, _numOpenRows + j, i);
-        ends.closing[j][i] = Open::Combine(half, half);
+        ends.closing[j][i] = Combine(half, half);
       }
     }
     if (last > 1) { // Otherwise, the first row of each end is the second one of the other.
       Block<V4> const zeros{};
-      ends.nextCoupling[0] =
-          Open::Combine(zeros, Open::template LoadBlocks<V4>(A, _numOpenRows, last - 1, 2));
-      ends.nextCoupling[1] = Open::Combine(LoadClosingBlock(A, 1, 1), zeros);
+      ends.nextCoupling[0] = Combine(zeros, LoadBlocks<V4>(A, _numOpenRows, last - 1, 2));
+      ends.nextCoupling[1] = Combine(LoadClosingBlock(A, 1, 1), zeros);
     }
     return ends;
   }
 
-  /// Eliminate a row and move on to the next one, as in @ref BlockPentadiagonalCholesky.
+  /// Eliminate a row and move on to the next one, as in @ref pentadiagonal::EliminateRow, and
+  /// update the closing rows.
   template <typename V, typename MatrixType>
   MOCHI_FORCE_INLINE void
   EliminateRow(MatrixType const& A, int row, Pending<V>& pending, FactorRow<V>& out) const {
-    auto const [pivot, u1, u2] = Open::EliminateRow(A, _numOpenRows, row, pending.open, out.open);
+    auto const [pivot, u1, u2] =
+        pentadiagonal::EliminateRow(A, _numOpenRows, row, pending.open, out.open);
     Blocks<V, kNumClosing> u MOCHI_NO_INIT;
     for (int i = 0; i < kNumClosing; ++i) {
-      u[i] = Open::ForwardSubstitute(pivot, pending.coupling[i]);
+      u[i] = ForwardSubstitute(pivot, pending.coupling[i]);
       auto const scaledU = pivot.invDd * u[i];
-      out.closingLT[i] = Open::BackSubstitute(pivot, scaledU);
-      pending.coupling[i] = Open::SubtractTransposeDot(pending.nextCoupling[i], u1, scaledU);
-      pending.nextCoupling[i] = -Open::TransposeDot(u2, scaledU);
+      out.closingLT[i] = BackSubstitute(pivot, scaledU);
+      pending.coupling[i] = SubtractTransposeDot(pending.nextCoupling[i], u1, scaledU);
+      pending.nextCoupling[i] = -TransposeDot(u2, scaledU);
       for (int j = 0; j <= i; ++j) {
-        pending.closing[j][i] = Open::SubtractTransposeDot(pending.closing[j][i], u[j], scaledU);
+        pending.closing[j][i] = SubtractTransposeDot(pending.closing[j][i], u[j], scaledU);
       }
     }
   }
@@ -242,27 +237,33 @@ class CyclicBlockPentadiagonalCholesky {
   /// Factorize the last rows, given the upper triangle of their blocks, which is overwritten.
   void FactorizeLastRows(Blocks<V4, kNumLast, kNumLast>& blocks) {
     for (int i = 0; i < kNumLast; ++i) {
-      auto const pivot = Open::FactorizePivot(blocks[i][i]);
-      _lastRows.invD[i] = Open::Inverse(pivot);
+      auto const pivot = FactorizePivot(blocks[i][i]);
+      _lastRows.invD[i] = Inverse(pivot);
       Blocks<V4, kNumLast> u MOCHI_NO_INIT;
       for (int j = i + 1; j < kNumLast; ++j) {
-        u[j] = Open::ForwardSubstitute(pivot, blocks[i][j]);
+        u[j] = ForwardSubstitute(pivot, blocks[i][j]);
         auto const scaledU = pivot.invDd * u[j];
-        _lastRows.lT[i][j] = Open::BackSubstitute(pivot, scaledU);
+        _lastRows.lT[i][j] = BackSubstitute(pivot, scaledU);
         for (int k = i + 1; k <= j; ++k) {
-          blocks[k][j] = Open::SubtractTransposeDot(blocks[k][j], u[k], scaledU);
+          blocks[k][j] = SubtractTransposeDot(blocks[k][j], u[k], scaledU);
         }
       }
     }
+  }
+
+  /// a^T B
+  template <typename V>
+  [[nodiscard]] static MOCHI_FORCE_INLINE V Dot(V a, Block<V> const& b) {
+    return Splat<0>(a) * b[0] + Splat<1>(a) * b[1] + Splat<2>(a) * b[2] + Splat<3>(a) * b[3];
   }
 
   /// Solve L z = x for one row, and move on to the next one.
   template <typename V>
   [[nodiscard]] static MOCHI_FORCE_INLINE V
   ForwardRow(V xAfterNext, FactorRow<V> const& factor, PendingRhs<V>& pending) {
-    V const z = Open::ForwardRow(xAfterNext, factor.open, pending.open);
+    V const z = pentadiagonal::ForwardRow(xAfterNext, factor.open, pending.open);
     for (int i = 0; i < kNumClosing; ++i) {
-      pending.closing[i] += Open::Dot(z, factor.closingLT[i]);
+      pending.closing[i] += Dot(z, factor.closingLT[i]);
     }
     return z;
   }
@@ -280,7 +281,7 @@ class CyclicBlockPentadiagonalCholesky {
       return open.invD[i] * z - closingLT[0][i] * closing[0] - closingLT[1][i] * closing[1] -
           open.lT2[i] * next2 - open.lT1[i] * next1;
     };
-    return Open::HSumRows(Block<V>{terms(0), terms(1), terms(2), terms(3)});
+    return HSumRows(Block<V>{terms(0), terms(1), terms(2), terms(3)});
   }
 
   /// Solve for the last rows, given their right-hand sides.
@@ -289,7 +290,7 @@ class CyclicBlockPentadiagonalCholesky {
     auto const& [invD, lT] = _lastRows;
     for (int i = 0; i < kNumLast; ++i) {
       for (int j = i + 1; j < kNumLast; ++j) {
-        y[j] = Open::SubtractDot(y[j], y[i], lT[i][j]);
+        y[j] = SubtractDot(y[j], y[i], lT[i][j]);
       }
     }
     for (int i = kNumLast - 1; i >= 0; --i) {
@@ -300,7 +301,7 @@ class CyclicBlockPentadiagonalCholesky {
         }
         return sum;
       };
-      y[i] = Open::HSumRows(Block<V4>{terms(0), terms(1), terms(2), terms(3)});
+      y[i] = HSumRows(Block<V4>{terms(0), terms(1), terms(2), terms(3)});
     }
     return y;
   }
@@ -315,11 +316,10 @@ class CyclicBlockPentadiagonalCholesky {
     auto const* const endFactors = _ends.data();
 
     // L z = x
-    PendingRhs<V8> ends{
-        .open = {.rhs = Open::LoadEnds(x, xLast, 0), .nextRhs = Open::LoadEnds(x, xLast, 1)}};
+    PendingRhs<V8> ends{.open = {.rhs = LoadEnds(x, xLast, 0), .nextRhs = LoadEnds(x, xLast, 1)}};
     for (int row = 0; row < numEndRows; ++row) {
-      V8 const z = ForwardRow(Open::LoadEnds(x, xLast, row + 2), endFactors[row], ends);
-      Open::StoreEnds(y, yLast, row, z);
+      V8 const z = ForwardRow(LoadEnds(x, xLast, row + 2), endFactors[row], ends);
+      StoreEnds(y, yLast, row, z);
     }
 
     auto first = GetEnd<0>(ends);
@@ -349,12 +349,12 @@ class CyclicBlockPentadiagonalCholesky {
           BackwardRow(zExtra, lastY[0], lastY[1], {lastY[2], lastY[3]}, *_extraRow));
     }
     NdArray<V8, kNumClosing> const closing{V8{lastY[2], lastY[2]}, V8{lastY[3], lastY[3]}};
-    V8 next1 = Open::LoadEnds(y, yLast, numEndRows);
-    V8 next2 = Open::LoadEnds(y, yLast, numEndRows + 1);
+    V8 next1 = LoadEnds(y, yLast, numEndRows);
+    V8 next2 = LoadEnds(y, yLast, numEndRows + 1);
     for (int row = numEndRows - 1; row >= 0; --row) {
       V8 const solution =
-          BackwardRow(Open::LoadEnds(y, yLast, row), next1, next2, closing, endFactors[row]);
-      Open::StoreEnds(y, yLast, row, solution);
+          BackwardRow(LoadEnds(y, yLast, row), next1, next2, closing, endFactors[row]);
+      StoreEnds(y, yLast, row, solution);
       next2 = next1;
       next1 = solution;
     }
@@ -366,4 +366,4 @@ class CyclicBlockPentadiagonalCholesky {
   LastRows _lastRows;
 };
 
-} // namespace mochi::krylov::details
+} // namespace mochi::krylov::details::pentadiagonal
