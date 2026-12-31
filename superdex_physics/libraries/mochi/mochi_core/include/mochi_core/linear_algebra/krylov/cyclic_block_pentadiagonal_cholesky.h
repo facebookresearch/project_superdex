@@ -33,6 +33,9 @@
 
 namespace mochi::krylov::details::pentadiagonal {
 
+// TODO: Avoid subnormal numbers, which are slow on Intel CPUs. The factor's blocks for the closing
+// rows decay with the distance to those rows, so they become subnormal in long cycles with weak
+// coupling, mostly in float.
 /// @brief Block LDL^T factorization of a symmetric positive definite matrix of 4x4 blocks where
 /// each row is coupled to the two rows before and after it, cyclically.
 ///
