@@ -186,52 +186,19 @@ TEST(Vec4l, AllTrue) {
 }
 
 TEST(Vec4l, Broadcast) {
-  // Broadcast scalar
-  EXPECT_VEC4L(1, 1, 1, 1, Broadcast<Vec4l>(1));
+  TestBroadcast<Vec4l>();
+}
 
-  // Broadcast from address
-  int64_t const s = 2;
-  EXPECT_VEC4L(2, 2, 2, 2, Broadcast<Vec4l>(&s));
-
-  // Broadcast ith element
-  auto v = Vec4l{1, 2, 3, 4};
-  EXPECT_VEC4L(1, 1, 1, 1, Broadcast<0>(v));
-  EXPECT_VEC4L(2, 2, 2, 2, Broadcast<1>(v));
-  EXPECT_VEC4L(3, 3, 3, 3, Broadcast<2>(v));
-  EXPECT_VEC4L(4, 4, 4, 4, Broadcast<3>(v));
-
-  // Broadcast ith element
-  EXPECT_VEC4L(1, 1, 1, 1, Broadcast(v, 0));
-  EXPECT_VEC4L(2, 2, 2, 2, Broadcast(v, 1));
-  EXPECT_VEC4L(3, 3, 3, 3, Broadcast(v, 2));
-  EXPECT_VEC4L(4, 4, 4, 4, Broadcast(v, 3));
+TEST(Vec4l, IsTrue) {
+  TestSimdMaskAndIsTrue<Vec4l>();
 }
 
 TEST(Vec4l, Get) {
-  auto a = Vec4l{1, 2, 3, -4};
-
-  // Fast template version
-  EXPECT_EQ(1, Get0(a));
-  EXPECT_EQ(1, Get<0>(a));
-  EXPECT_EQ(2, Get<1>(a));
-  EXPECT_EQ(3, Get<2>(a));
-  EXPECT_EQ(-4, Get<3>(a));
-
-  // Runtime version
-  EXPECT_EQ(1, a[0]);
-  EXPECT_EQ(2, a[1]);
-  EXPECT_EQ(3, a[2]);
-  EXPECT_EQ(-4, a[3]);
+  TestGet<Vec4l>();
 }
 
 TEST(Vec4l, GetHalf) {
-  auto a = Vec4l{1, 2, 3, 4};
-  auto low = GetHalf<0>(a);
-  auto high = GetHalf<1>(a);
-  EXPECT_EQ(1, low[0]);
-  EXPECT_EQ(2, low[1]);
-  EXPECT_EQ(3, high[0]);
-  EXPECT_EQ(4, high[1]);
+  TestGetHalf<Vec4l>();
 }
 
 TEST(Vec4l, Greater) {
@@ -444,24 +411,7 @@ TEST(Vec4l, Sequence) {
 }
 
 TEST(Vec4l, Shuffle) {
-  auto a = Vec4l{1, 2, 3, 4};
-  auto b = Vec4l{5, 6, 7, 8};
-
-  // Shuffle single vector
-  EXPECT_VEC4L(1, 1, 1, 1, (Shuffle<0, 0, 0, 0>(a)));
-  EXPECT_VEC4L(2, 2, 2, 2, (Shuffle<1, 1, 1, 1>(a)));
-  EXPECT_VEC4L(3, 3, 3, 3, (Shuffle<2, 2, 2, 2>(a)));
-  EXPECT_VEC4L(4, 4, 4, 4, (Shuffle<3, 3, 3, 3>(a)));
-  EXPECT_VEC4L(1, 2, 3, 4, (Shuffle<0, 1, 2, 3>(a)));
-  EXPECT_VEC4L(4, 3, 2, 1, (Shuffle<3, 2, 1, 0>(a)));
-  EXPECT_VEC4L(1, 2, 1, 2, (Shuffle<0, 1, 0, 1>(a)));
-  EXPECT_VEC4L(4, 3, 4, 3, (Shuffle<3, 2, 3, 2>(a)));
-
-  // Shuffle two vectors
-  EXPECT_VEC4L(1, 2, 5, 6, (Shuffle<0, 1, 0, 1>(a, b)));
-  EXPECT_VEC4L(1, 2, 7, 8, (Shuffle<0, 1, 2, 3>(a, b)));
-  EXPECT_VEC4L(1, 1, 5, 5, (Shuffle<0, 0, 0, 0>(a, b)));
-  EXPECT_VEC4L(2, 2, 6, 6, (Shuffle<1, 1, 1, 1>(a, b)));
+  TestShuffle<Vec4l>();
 }
 
 TEST(Vec4l, SimdZero) {

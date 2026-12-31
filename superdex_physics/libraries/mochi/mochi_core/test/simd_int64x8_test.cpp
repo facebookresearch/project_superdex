@@ -33,25 +33,6 @@ MOCHI_SIMD_TEST_SCALAR_CONVERSIONS(Vec8l);
 
 namespace {
 
-template <int I = 0>
-void ExpectCompileTimeBroadcasts(Vec8l source, std::array<int64_t, Vec8l::kSize> const& values) {
-  if constexpr (I < Vec8l::kSize) {
-    auto const broadcast = Broadcast<I>(source);
-    for (int lane = 0; lane < Vec8l::kSize; ++lane) {
-      EXPECT_EQ(values[I], broadcast[lane]);
-    }
-    ExpectCompileTimeBroadcasts<I + 1>(source, values);
-  }
-}
-
-template <int I = 0>
-void ExpectIsTrueLanes(Vec8l mask, std::array<bool, Vec8l::kSize> const& expected) {
-  if constexpr (I < Vec8l::kSize) {
-    EXPECT_EQ(expected[I], IsTrue<I>(mask) != 0);
-    ExpectIsTrueLanes<I + 1>(mask, expected);
-  }
-}
-
 template <int Shift = 0>
 void ExpectAllShifts(Vec8l values) {
   auto const shiftedLeft = values << Shift;
@@ -97,14 +78,6 @@ void ExpectShuffleRotations(Vec8l a, Vec8l b) {
   }
 }
 #endif
-
-template <int I = 0>
-void ExpectCompileTimeLanes(Vec8l v, std::array<int64_t, Vec8l::kSize> const& values) {
-  if constexpr (I < Vec8l::kSize) {
-    EXPECT_EQ(values[I], Get<I>(v));
-    ExpectCompileTimeLanes<I + 1>(v, values);
-  }
-}
 
 template <int N>
 void TestCompileTimePartial(std::array<int64_t, Vec8l::kSize> const& values) {
@@ -225,17 +198,10 @@ TEST(Vec8l, TypePropertiesAvx512) {
 }
 
 TEST(Vec8l, HalfConstructorAndLaneAccessAvx512) {
-  std::array<int64_t, Vec8l::kSize> values{};
-  for (int i = 0; i < Vec8l::kSize; ++i) {
-    values[i] = i + 1;
-  }
-  auto const v = Load<Vec8l>(values.data());
+  auto const v = ConsecutiveFrom<Vec8l>(1);
   EXPECT_EQ(v, (Vec8l{GetHalf<0>(v), GetHalf<1>(v)}));
-  EXPECT_EQ(values[0], Get0(v));
-  ExpectCompileTimeLanes(v, values);
-  for (int i = 0; i < Vec8l::kSize; ++i) {
-    EXPECT_EQ(values[i], v[i]);
-  }
+  TestGetHalf<Vec8l>();
+  TestGet<Vec8l>();
 }
 
 TEST(Vec8l, PartialLoadStoreAvx512) {
@@ -338,21 +304,7 @@ TEST(Vec8l, ComparisonsMasksAndSelectAvx512) {
 }
 
 TEST(Vec8l, BroadcastAvx512) {
-  std::array<int64_t, Vec8l::kSize> values{};
-  for (int i = 0; i < Vec8l::kSize; ++i) {
-    values[i] = i + 1;
-  }
-  auto const source = Load<Vec8l>(values.data());
-  auto const fromPointer = Broadcast<Vec8l>(values.data() + 2);
-  auto const fromLowLane = Broadcast<3>(source);
-  auto const fromHighLane = Broadcast<4>(source);
-  auto const fromLastLane = Broadcast<7>(source);
-  for (int i = 0; i < Vec8l::kSize; ++i) {
-    EXPECT_EQ(values[2], fromPointer[i]);
-    EXPECT_EQ(values[3], fromLowLane[i]);
-    EXPECT_EQ(values[4], fromHighLane[i]);
-    EXPECT_EQ(values[7], fromLastLane[i]);
-  }
+  TestBroadcast<Vec8l>();
 }
 
 TEST(Vec8l, ReductionsAvx512) {
@@ -429,7 +381,7 @@ MOCHI_SIMD_TEST_UNARY_FN_EXACT(Vec8l, Sqr, ([](auto a) { return a * a; }));
 MOCHI_SIMD_TEST_BINARY_OP_EXACT(Vec8l, Sub, -);
 MOCHI_SIMD_TEST_BINARY_BITWISE_OP(Vec8l, BitwiseXOR, ^);
 
-TEST(Vec8l, ConstructorsBroadcastsSequenceAndZero) {
+TEST(Vec8l, ConstructorsSequenceAndZero) {
   Vec8l const scalar{3};
   Vec8l const values{1, 2, 3, 4, 5, 6, 7, 8};
   std::array<int64_t, Vec8l::kSize> const expected{1, 2, 3, 4, 5, 6, 7, 8};
@@ -438,13 +390,6 @@ TEST(Vec8l, ConstructorsBroadcastsSequenceAndZero) {
     EXPECT_EQ(3, scalar[i]);
     EXPECT_EQ(expected[i], values[i]);
     EXPECT_EQ(i, sequence[i]);
-  }
-  ExpectCompileTimeBroadcasts(values, expected);
-  for (int lane = 0; lane < Vec8l::kSize; ++lane) {
-    auto const broadcast = Broadcast(values, lane);
-    for (int i = 0; i < Vec8l::kSize; ++i) {
-      EXPECT_EQ(expected[lane], broadcast[i]);
-    }
   }
   EXPECT_EQ(Vec8l{}, SimdZero<Vec8l>());
 }
@@ -470,10 +415,7 @@ TEST(Vec8l, ExhaustiveMasks) {
 }
 
 TEST(Vec8l, SimdMaskAndIsTrue) {
-  auto const mask = SimdMask<Vec8l>(true, false, true, false, false, true, false, true);
-  std::array<bool, Vec8l::kSize> const expected = {
-      true, false, true, false, false, true, false, true};
-  ExpectIsTrueLanes(mask, expected);
+  TestSimdMaskAndIsTrue<Vec8l>();
 }
 
 TEST(Vec8l, EveryShiftCount) {

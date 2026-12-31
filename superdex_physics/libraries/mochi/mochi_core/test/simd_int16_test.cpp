@@ -33,29 +33,6 @@ MOCHI_SIMD_TEST_SCALAR_CONVERSIONS(Vec16i);
 
 namespace {
 
-template <int I = 0>
-void ExpectCompileTimeBroadcastsAndSets(
-    Vec16i source,
-    std::array<int, Vec16i::kSize> const& values) {
-  if constexpr (I < Vec16i::kSize) {
-    auto const broadcast = Broadcast<I>(source);
-    auto const changed = Set<I>(source, -values[I]);
-    for (int lane = 0; lane < Vec16i::kSize; ++lane) {
-      EXPECT_EQ(values[I], broadcast[lane]);
-      EXPECT_EQ(lane == I ? -values[I] : values[lane], changed[lane]);
-    }
-    ExpectCompileTimeBroadcastsAndSets<I + 1>(source, values);
-  }
-}
-
-template <int I = 0>
-void ExpectIsTrueLanes(Vec16i mask, std::array<bool, Vec16i::kSize> const& expected) {
-  if constexpr (I < Vec16i::kSize) {
-    EXPECT_EQ(expected[I], IsTrue<I>(mask) != 0);
-    ExpectIsTrueLanes<I + 1>(mask, expected);
-  }
-}
-
 template <int Shift = 0>
 void ExpectAllShifts(Vec16i values) {
   auto const shiftedLeft = values << Shift;
@@ -67,14 +44,6 @@ void ExpectAllShifts(Vec16i values) {
   }
   if constexpr (Shift + 1 < 8 * sizeof(Vec16i::Scalar)) {
     ExpectAllShifts<Shift + 1>(values);
-  }
-}
-
-template <int I = 0>
-void ExpectCompileTimeLanes(Vec16i v, std::array<int, Vec16i::kSize> const& values) {
-  if constexpr (I < Vec16i::kSize) {
-    EXPECT_EQ(values[I], Get<I>(v));
-    ExpectCompileTimeLanes<I + 1>(v, values);
   }
 }
 
@@ -200,17 +169,10 @@ TEST(Vec16i, TypeProperties) {
 }
 
 TEST(Vec16i, HalfConstructorAndLaneAccess) {
-  std::array<int, Vec16i::kSize> values{};
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    values[i] = i + 1;
-  }
-  auto const v = Load<Vec16i>(values.data());
+  auto const v = ConsecutiveFrom<Vec16i>(1);
   EXPECT_EQ(v, (Vec16i{GetHalf<0>(v), GetHalf<1>(v)}));
-  EXPECT_EQ(values[0], Get0(v));
-  ExpectCompileTimeLanes(v, values);
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    EXPECT_EQ(values[i], v[i]);
-  }
+  TestGetHalf<Vec16i>();
+  TestGet<Vec16i>();
 }
 
 TEST(Vec16i, PartialLoadStore) {
@@ -343,32 +305,8 @@ TEST(Vec16i, SetInt64) {
 #endif
 
 TEST(Vec16i, SetAndBroadcast) {
-  std::array<int, Vec16i::kSize> values{};
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    values[i] = i + 1;
-  }
-  auto const source = Load<Vec16i>(values.data());
-  EXPECT_EQ(-1, Set<0>(source, -1)[0]);
-  EXPECT_EQ(-16, Set<15>(source, -16)[15]);
-
-  auto changed = source;
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    changed = Set(changed, i, -values[i]);
-  }
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    EXPECT_EQ(-values[i], changed[i]);
-  }
-
-  auto const fromPointer = Broadcast<Vec16i>(values.data() + 5);
-  auto const fromLowLane = Broadcast<7>(source);
-  auto const fromHighLane = Broadcast<8>(source);
-  auto const fromLastLane = Broadcast<15>(source);
-  for (int i = 0; i < Vec16i::kSize; ++i) {
-    EXPECT_EQ(values[5], fromPointer[i]);
-    EXPECT_EQ(values[7], fromLowLane[i]);
-    EXPECT_EQ(values[8], fromHighLane[i]);
-    EXPECT_EQ(values[15], fromLastLane[i]);
-  }
+  TestBroadcast<Vec16i>();
+  TestSet<Vec16i>();
 }
 
 TEST(Vec16i, Reductions) {
@@ -433,7 +371,7 @@ MOCHI_SIMD_TEST_UNARY_FN_EXACT(Vec16i, Sqr, ([](auto a) { return a * a; }));
 MOCHI_SIMD_TEST_BINARY_OP_EXACT(Vec16i, Sub, -);
 MOCHI_SIMD_TEST_BINARY_BITWISE_OP(Vec16i, BitwiseXOR, ^);
 
-TEST(Vec16i, ConstructorsAndAllLaneOperations) {
+TEST(Vec16i, Constructors) {
   Vec16i const scalar{3};
   Vec16i const values{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
   std::array<int, Vec16i::kSize> expected{};
@@ -442,13 +380,6 @@ TEST(Vec16i, ConstructorsAndAllLaneOperations) {
     EXPECT_EQ(3, scalar[i]);
   }
   EXPECT_EQ(values, Load<Vec16i>(expected.data()));
-  ExpectCompileTimeBroadcastsAndSets(values, expected);
-  for (int lane = 0; lane < Vec16i::kSize; ++lane) {
-    auto const broadcast = Broadcast(values, lane);
-    for (int i = 0; i < Vec16i::kSize; ++i) {
-      EXPECT_EQ(expected[lane], broadcast[i]);
-    }
-  }
 }
 
 TEST(Vec16i, ExhaustiveMasks) {
@@ -474,41 +405,7 @@ TEST(Vec16i, ExhaustiveMasks) {
 
 TEST(Vec16i, SequenceMaskIsTrueAndZero) {
   auto const sequence = Sequence<Vec16i>();
-  auto const mask = SimdMask<Vec16i>(
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true);
-  std::array<bool, Vec16i::kSize> const expected = {
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true};
-  ExpectIsTrueLanes(mask, expected);
+  TestSimdMaskAndIsTrue<Vec16i>();
   for (int i = 0; i < Vec16i::kSize; ++i) {
     EXPECT_EQ(i, sequence[i]);
   }

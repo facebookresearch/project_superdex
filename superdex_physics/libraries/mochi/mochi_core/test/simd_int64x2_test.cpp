@@ -170,45 +170,21 @@ TEST(Vec2l, AllTrue) {
 }
 
 TEST(Vec2l, Blend) {
-  auto a = Vec2l{1, 2};
-  auto b = Vec2l{3, 4};
-  EXPECT_VEC2L(1, 2, (Blend<0, 0>(a, b)));
-  EXPECT_VEC2L(1, 4, (Blend<0, 1>(a, b)));
-  EXPECT_VEC2L(3, 2, (Blend<1, 0>(a, b)));
-  EXPECT_VEC2L(3, 4, (Blend<1, 1>(a, b)));
+  TestBlend<Vec2l>();
 }
 
 TEST(Vec2l, Broadcast) {
-  // Broadcast scalar
-  EXPECT_VEC2L(1, 1, Broadcast<Vec2l>(1));
-
-  // Broadcast from address
-  int64_t const s = 2;
-  EXPECT_VEC2L(2, 2, Broadcast<Vec2l>(&s));
-
-  // Broadcast ith element
-  auto v = Vec2l{1, 2};
-  EXPECT_VEC2L(1, 1, Broadcast<0>(v));
-  EXPECT_VEC2L(2, 2, Broadcast<1>(v));
-
-  // Broadcast ith element
-  EXPECT_VEC2L(1, 1, Broadcast(v, 0));
-  EXPECT_VEC2L(2, 2, Broadcast(v, 1));
+  TestBroadcast<Vec2l>();
 }
 
 MOCHI_SIMD_TEST_BINARY_OP_EXACT(Vec2l, Div, /);
 
+TEST(Vec2l, IsTrue) {
+  TestSimdMaskAndIsTrue<Vec2l>();
+}
+
 TEST(Vec2l, Get) {
-  auto a = Vec2l{1, 2};
-
-  // Fast template version
-  EXPECT_EQ(1, Get0(a));
-  EXPECT_EQ(1, Get<0>(a));
-  EXPECT_EQ(2, Get<1>(a));
-
-  // Runtime version
-  EXPECT_EQ(1, a[0]);
-  EXPECT_EQ(2, a[1]);
+  TestGet<Vec2l>();
 }
 
 TEST(Vec2l, Greater) {
@@ -369,11 +345,7 @@ TEST(Vec2l, Sequence) {
 }
 
 TEST(Vec2l, Shuffle) {
-  auto v = Vec2l{1, 2};
-  EXPECT_VEC2L(1, 1, (Shuffle<0, 0>(v)));
-  EXPECT_VEC2L(1, 2, (Shuffle<0, 1>(v)));
-  EXPECT_VEC2L(2, 1, (Shuffle<1, 0>(v)));
-  EXPECT_VEC2L(2, 2, (Shuffle<1, 1>(v)));
+  TestShuffle<Vec2l>();
 }
 
 TEST(Vec2l, SimdZero) {

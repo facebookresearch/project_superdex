@@ -54,6 +54,142 @@ bool NearEqualValueOrBits(T a, T b, T eps) {
   return NearEqual(a, b, eps) || (0 == memcmp(&a, &b, sizeof(T)));
 }
 
+// Unlike Pow, this works at compile time.
+[[nodiscard]] constexpr int IntPow(int base, int exponent) {
+  return exponent == 0 ? 1 : base * IntPow(base, exponent - 1);
+}
+
+// Calls fn with the digits of kPattern in base kNumValues as template arguments.
+template <int kNumValues, int kPattern, class Fn, int... kDigits>
+void CallWithPattern(Fn const& fn, std::integer_sequence<int, kDigits...>) {
+  fn.template operator()<(kPattern / IntPow(kNumValues, kDigits) % kNumValues)...>();
+}
+
+// Calls fn.operator()<i0, i1, ...>() for every pattern of kNumIndices indices in [0, kNumValues).
+template <int kNumValues, int kNumIndices, class Fn>
+void ForEachPattern(Fn const& fn) {
+  [&]<int... kPatterns>(std::integer_sequence<int, kPatterns...>) {
+    (CallWithPattern<kNumValues, kPatterns>(fn, std::make_integer_sequence<int, kNumIndices>{}),
+     ...);
+  }(std::make_integer_sequence<int, IntPow(kNumValues, kNumIndices)>{});
+}
+
+// Returns {first, first + 1, first + 2, ...}.
+template <class V>
+[[nodiscard]] V ConsecutiveFrom(double first) {
+  std::array<typename V::Scalar, V::kSize> values{};
+  for (int i = 0; i < V::kSize; ++i) {
+    values[i] = static_cast<typename V::Scalar>(first + i);
+  }
+  return Load<V>(values.data());
+}
+
+template <class V>
+void TestShuffle() {
+  using T = typename V::Scalar;
+  constexpr int kNumIndices = Min(V::kSize, 4); // With 8 lanes, both halves use the same indices.
+  V const a = ConsecutiveFrom<V>(1);
+  V const b = ConsecutiveFrom<V>(1 + V::kSize);
+
+  ForEachPattern<kNumIndices, kNumIndices>([&]<int... kIndices>() {
+    std::array<int, kNumIndices> const indices = {kIndices...};
+    std::array<T, V::kSize> one{};
+    std::array<T, V::kSize> two{};
+    for (int i = 0; i < V::kSize; ++i) {
+      int const lane = i % kNumIndices;
+      int const source = i - lane + indices[lane];
+      one[i] = a[source];
+      two[i] = lane < kNumIndices / 2 ? a[source] : b[source];
+    }
+
+    EXPECT_EQ(Load<V>(one.data()), Shuffle<kIndices...>(a));
+    if constexpr (kNumIndices == 4) { // 2-lane types only shuffle one vector.
+      EXPECT_EQ(Load<V>(two.data()), Shuffle<kIndices...>(a, b));
+    }
+  });
+}
+
+template <class V>
+void TestBlend() {
+  using T = typename V::Scalar;
+  V const a = ConsecutiveFrom<V>(1);
+  V const b = ConsecutiveFrom<V>(1 + V::kSize);
+
+  ForEachPattern<2, V::kSize>([&]<int... kFromB>() {
+    std::array<int, V::kSize> const fromB = {kFromB...};
+    std::array<T, V::kSize> expected{};
+    for (int i = 0; i < V::kSize; ++i) {
+      expected[i] = fromB[i] ? b[i] : a[i];
+    }
+    EXPECT_EQ(Load<V>(expected.data()), Blend<kFromB...>(a, b));
+  });
+}
+
+template <class V>
+void TestBroadcast() {
+  using T = typename V::Scalar;
+  V const v = ConsecutiveFrom<V>(1.1); // Not integers in floating-point types.
+  ForEachPattern<V::kSize, 1>([&]<int i>() {
+    T const scalar = T(i + 1.1);
+    std::array<T, V::kSize> expected{};
+    expected.fill(scalar);
+    EXPECT_EQ(Load<V>(expected.data()), Broadcast<V>(scalar));
+    EXPECT_EQ(Load<V>(expected.data()), Broadcast<V>(&scalar));
+    EXPECT_EQ(Load<V>(expected.data()), Broadcast<i>(v));
+    EXPECT_EQ(Load<V>(expected.data()), Broadcast(v, i));
+  });
+}
+
+template <class V>
+void TestGet() {
+  using T = typename V::Scalar;
+  for (int first = -V::kSize; first <= 1; ++first) { // All signs, in every lane.
+    V const v = ConsecutiveFrom<V>(first);
+    EXPECT_EQ(T(first), Get0(v));
+    ForEachPattern<V::kSize, 1>([&]<int i>() {
+      EXPECT_EQ(T(first + i), Get<i>(v));
+      EXPECT_EQ(T(first + i), v[i]);
+    });
+  }
+}
+
+template <class V>
+void TestGetHalf() {
+  using T = typename V::Scalar;
+  using HalfV = Simd<T, V::kSize / 2>;
+  V const v = ConsecutiveFrom<V>(1);
+  ForEachPattern<2, 1>([&]<int iHalf>() {
+    EXPECT_EQ(ConsecutiveFrom<HalfV>(1 + iHalf * HalfV::kSize), GetHalf<iHalf>(v));
+  });
+}
+
+template <class V>
+void TestSet() {
+  using T = typename V::Scalar;
+  V const v = ConsecutiveFrom<V>(1);
+  for (T const value : {T(99), T(-99)}) {
+    ForEachPattern<V::kSize, 1>([&]<int i>() {
+      std::array<T, V::kSize> expected{};
+      Store(expected.data(), v);
+      expected[i] = value;
+      EXPECT_EQ(Load<V>(expected.data()), Set<i>(v, value));
+      EXPECT_EQ(Load<V>(expected.data()), Set(v, i, value));
+    });
+  }
+}
+
+// Builds every mask with SimdMask, and checks IsTrue<i> for each lane.
+template <class V>
+void TestSimdMaskAndIsTrue() {
+  for (int bits = 0; bits < 1 << V::kSize; ++bits) {
+    auto const isLaneTrue = [bits](int lane) { return ((bits >> lane) & 1) != 0; };
+    V const mask = [&]<int... kLanes>(std::integer_sequence<int, kLanes...>) {
+      return SimdMask<V>(isLaneTrue(kLanes)...);
+    }(std::make_integer_sequence<int, V::kSize>{});
+    ForEachPattern<V::kSize, 1>([&]<int i>() { EXPECT_EQ(isLaneTrue(i), IsTrue<i>(mask) != 0); });
+  }
+}
+
 template <class T, class VecType>
 void TestUnaryFunction(
     std::function<T(T)> scalarFn,

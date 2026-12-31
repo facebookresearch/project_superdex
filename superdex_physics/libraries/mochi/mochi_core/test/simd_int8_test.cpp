@@ -183,63 +183,15 @@ MOCHI_SIMD_TEST_IS_VALID_LOGICAL_MASK(Vec8i);
 MOCHI_SIMD_TEST_BINARY_OP_EXACT(Vec8i, Div, /);
 
 TEST(Vec8i, Get) {
-  auto a = Vec8i{1, 2, 3, 4, 5, 6, 7, 8};
-
-  // Fast template version
-  EXPECT_EQ(1, Get0(a));
-  EXPECT_EQ(1, Get<0>(a));
-  EXPECT_EQ(2, Get<1>(a));
-  EXPECT_EQ(3, Get<2>(a));
-  EXPECT_EQ(4, Get<3>(a));
-  EXPECT_EQ(5, Get<4>(a));
-  EXPECT_EQ(6, Get<5>(a));
-  EXPECT_EQ(7, Get<6>(a));
-  EXPECT_EQ(8, Get<7>(a));
-
-  // Runtime version
-  EXPECT_EQ(1, a[0]);
-  EXPECT_EQ(2, a[1]);
-  EXPECT_EQ(3, a[2]);
-  EXPECT_EQ(4, a[3]);
-  EXPECT_EQ(5, a[4]);
-  EXPECT_EQ(6, a[5]);
-  EXPECT_EQ(7, a[6]);
-  EXPECT_EQ(8, a[7]);
+  TestGet<Vec8i>();
 }
 
 TEST(Vec8i, GetHalf) {
-  auto a = Vec8i{1, 2, 3, 4, 5, 6, 7, 8};
-  auto low = GetHalf<0>(a);
-  auto high = GetHalf<1>(a);
-  EXPECT_EQ(1, low[0]);
-  EXPECT_EQ(2, low[1]);
-  EXPECT_EQ(3, low[2]);
-  EXPECT_EQ(4, low[3]);
-  EXPECT_EQ(5, high[0]);
-  EXPECT_EQ(6, high[1]);
-  EXPECT_EQ(7, high[2]);
-  EXPECT_EQ(8, high[3]);
+  TestGetHalf<Vec8i>();
 }
 
 TEST(Vec8i, Set) {
-  auto a = Vec8i{1, 2, 3, 4, 5, 6, 7, 8};
-  EXPECT_VEC8I(9, 2, 3, 4, 5, 6, 7, 8, Set<0>(a, 9));
-  EXPECT_VEC8I(1, 9, 3, 4, 5, 6, 7, 8, Set<1>(a, 9));
-  EXPECT_VEC8I(1, 2, 9, 4, 5, 6, 7, 8, Set<2>(a, 9));
-  EXPECT_VEC8I(1, 2, 3, 9, 5, 6, 7, 8, Set<3>(a, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 9, 6, 7, 8, Set<4>(a, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 9, 7, 8, Set<5>(a, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 6, 9, 8, Set<6>(a, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 6, 7, 9, Set<7>(a, 9));
-
-  EXPECT_VEC8I(9, 2, 3, 4, 5, 6, 7, 8, Set(a, 0, 9));
-  EXPECT_VEC8I(1, 9, 3, 4, 5, 6, 7, 8, Set(a, 1, 9));
-  EXPECT_VEC8I(1, 2, 9, 4, 5, 6, 7, 8, Set(a, 2, 9));
-  EXPECT_VEC8I(1, 2, 3, 9, 5, 6, 7, 8, Set(a, 3, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 9, 6, 7, 8, Set(a, 4, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 9, 7, 8, Set(a, 5, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 6, 9, 8, Set(a, 6, 9));
-  EXPECT_VEC8I(1, 2, 3, 4, 5, 6, 7, 9, Set(a, 7, 9));
+  TestSet<Vec8i>();
 }
 
 TEST(Vec8i, Sequence) {
@@ -337,53 +289,11 @@ TEST(Vec8i, AnyTrue) {
 }
 
 TEST(Vec8i, Broadcast) {
-  // Broadcast scalar
-  EXPECT_VEC8I(1, 1, 1, 1, 1, 1, 1, 1, Broadcast<Vec8i>(1));
-
-  // Broadcast from address
-  int const s = 2;
-  EXPECT_VEC8I(2, 2, 2, 2, 2, 2, 2, 2, Broadcast<Vec8i>(&s));
-
-  // Broadcast ith element
-  auto v = Vec8i{1, 2, 3, 4, 5, 6, 7, 8};
-  EXPECT_VEC8I(1, 1, 1, 1, 1, 1, 1, 1, Broadcast<0>(v));
-  EXPECT_VEC8I(2, 2, 2, 2, 2, 2, 2, 2, Broadcast<1>(v));
-  EXPECT_VEC8I(3, 3, 3, 3, 3, 3, 3, 3, Broadcast<2>(v));
-  EXPECT_VEC8I(4, 4, 4, 4, 4, 4, 4, 4, Broadcast<3>(v));
-  EXPECT_VEC8I(5, 5, 5, 5, 5, 5, 5, 5, Broadcast<4>(v));
-  EXPECT_VEC8I(6, 6, 6, 6, 6, 6, 6, 6, Broadcast<5>(v));
-  EXPECT_VEC8I(7, 7, 7, 7, 7, 7, 7, 7, Broadcast<6>(v));
-  EXPECT_VEC8I(8, 8, 8, 8, 8, 8, 8, 8, Broadcast<7>(v));
-
-  // Broadcast ith element
-  EXPECT_VEC8I(1, 1, 1, 1, 1, 1, 1, 1, Broadcast(v, 0));
-  EXPECT_VEC8I(2, 2, 2, 2, 2, 2, 2, 2, Broadcast(v, 1));
-  EXPECT_VEC8I(3, 3, 3, 3, 3, 3, 3, 3, Broadcast(v, 2));
-  EXPECT_VEC8I(4, 4, 4, 4, 4, 4, 4, 4, Broadcast(v, 3));
-  EXPECT_VEC8I(5, 5, 5, 5, 5, 5, 5, 5, Broadcast(v, 4));
-  EXPECT_VEC8I(6, 6, 6, 6, 6, 6, 6, 6, Broadcast(v, 5));
-  EXPECT_VEC8I(7, 7, 7, 7, 7, 7, 7, 7, Broadcast(v, 6));
-  EXPECT_VEC8I(8, 8, 8, 8, 8, 8, 8, 8, Broadcast(v, 7));
+  TestBroadcast<Vec8i>();
 }
 
 TEST(Vec8i, IsTrue) {
-  auto a = SimdMask<Vec8i>(true, false, true, false, true, false, true, false);
-  EXPECT_TRUE(IsTrue<0>(a));
-  EXPECT_FALSE(IsTrue<1>(a));
-  EXPECT_TRUE(IsTrue<2>(a));
-  EXPECT_FALSE(IsTrue<3>(a));
-  EXPECT_TRUE(IsTrue<4>(a));
-  EXPECT_FALSE(IsTrue<5>(a));
-  EXPECT_TRUE(IsTrue<6>(a));
-  EXPECT_FALSE(IsTrue<7>(a));
-  EXPECT_FALSE(IsTrue<0>(~a));
-  EXPECT_TRUE(IsTrue<1>(~a));
-  EXPECT_FALSE(IsTrue<2>(~a));
-  EXPECT_TRUE(IsTrue<3>(~a));
-  EXPECT_FALSE(IsTrue<4>(~a));
-  EXPECT_TRUE(IsTrue<5>(~a));
-  EXPECT_FALSE(IsTrue<6>(~a));
-  EXPECT_TRUE(IsTrue<7>(~a));
+  TestSimdMaskAndIsTrue<Vec8i>();
 }
 
 TEST(Vec8i, Greater) {

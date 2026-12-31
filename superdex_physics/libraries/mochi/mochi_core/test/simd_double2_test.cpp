@@ -192,12 +192,7 @@ TEST(Vec2d, AnyTrue) {
 }
 
 TEST(Vec2d, Blend) {
-  auto a = Vec2d{1.0, 2.0};
-  auto b = Vec2d{3.0, 4.0};
-  EXPECT_VEC2D(1.0, 2.0, (Blend<0, 0>(a, b)));
-  EXPECT_VEC2D(1.0, 4.0, (Blend<0, 1>(a, b)));
-  EXPECT_VEC2D(3.0, 2.0, (Blend<1, 0>(a, b)));
-  EXPECT_VEC2D(3.0, 4.0, (Blend<1, 1>(a, b)));
+  TestBlend<Vec2d>();
 }
 
 TEST(Vec2d, IsFinite) {
@@ -223,11 +218,7 @@ TEST(Vec2d, IsFinite) {
 }
 
 TEST(Vec2d, IsTrue) {
-  auto a = SimdMask<Vec2d>(true, false);
-  EXPECT_TRUE(IsTrue<0>(a));
-  EXPECT_FALSE(IsTrue<1>(a));
-  EXPECT_FALSE(IsTrue<0>(~a));
-  EXPECT_TRUE(IsTrue<1>(~a));
+  TestSimdMaskAndIsTrue<Vec2d>();
 }
 
 // Test both Equal and NotEqual
@@ -312,21 +303,7 @@ TEST(Vec2d, VNearZero) {
 }
 
 TEST(Vec2d, Broadcast) {
-  // Broadcast scalar
-  EXPECT_VEC2D(1.0, 1.0, Broadcast<Vec2d>(1.0));
-
-  // Broadcast from address
-  double const s = 2.0;
-  EXPECT_VEC2D(2.0, 2.0, Broadcast<Vec2d>(&s));
-
-  // Broadcast ith element (template)
-  auto v = Vec2d{3.0, 4.0};
-  EXPECT_VEC2D(3.0, 3.0, Broadcast<0>(v));
-  EXPECT_VEC2D(4.0, 4.0, Broadcast<1>(v));
-
-  // Broadcast ith element (dynamic index)
-  EXPECT_VEC2D(3.0, 3.0, Broadcast(v, 0));
-  EXPECT_VEC2D(4.0, 4.0, Broadcast(v, 1));
+  TestBroadcast<Vec2d>();
 }
 
 MOCHI_SIMD_TEST_TERNARY_FN_NEAR(Vec2d, Clamp, Clamp, kEps);
@@ -388,25 +365,11 @@ TEST(Vec2d, Normalize) {
 }
 
 TEST(Vec2d, Get) {
-  auto a = Vec2d{1.0, 2.0};
-
-  // Fast template version
-  EXPECT_EQ(1.0, Get0(a));
-  EXPECT_EQ(1.0, Get<0>(a));
-  EXPECT_EQ(2.0, Get<1>(a));
-
-  // Runtime version
-  EXPECT_EQ(1.0, a[0]);
-  EXPECT_EQ(2.0, a[1]);
+  TestGet<Vec2d>();
 }
 
 TEST(Vec2d, Set) {
-  auto a = Vec2d{1.0, 2.0};
-  EXPECT_VEC2D(9.0, 2.0, Set<0>(a, 9.0));
-  EXPECT_VEC2D(1.0, 9.0, Set<1>(a, 9.0));
-
-  EXPECT_VEC2D(9.0, 2.0, Set(a, 0, 9.0));
-  EXPECT_VEC2D(1.0, 9.0, Set(a, 1, 9.0));
+  TestSet<Vec2d>();
 }
 
 TEST(Vec2d, Greater) {
@@ -604,11 +567,7 @@ TEST(Vec2d, SimdZero) {
 }
 
 TEST(Vec2d, Shuffle) {
-  auto v = Vec2d{1.0, 2.0};
-  EXPECT_VEC2D(1.0, 1.0, (Shuffle<0, 0>(v)));
-  EXPECT_VEC2D(1.0, 2.0, (Shuffle<0, 1>(v)));
-  EXPECT_VEC2D(2.0, 1.0, (Shuffle<1, 0>(v)));
-  EXPECT_VEC2D(2.0, 2.0, (Shuffle<1, 1>(v)));
+  TestShuffle<Vec2d>();
 }
 
 #if MOCHI_USE_SIMD // SignBitMask is a utility only implemented in native SIMD types

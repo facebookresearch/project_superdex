@@ -21,7 +21,6 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
-#include <utility>
 
 using namespace mochi;
 using namespace mochi::simd_test;
@@ -172,24 +171,7 @@ MOCHI_SIMD_TEST_LIMIT_RANGE_UNARY_FN_NEAR(Vec4r, ASin, std::asin, -0.9_r, 0.9_r,
 MOCHI_SIMD_TEST_UNARY_FN_NEAR(Vec4r, ATan, std::atan, kEps);
 
 TEST(Vec4r, Blend) {
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-  auto b = Vec4r{5_r, 6_r, 7_r, 8_r};
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 4_r, (Blend<0, 0, 0, 0>(a, b)));
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 8_r, (Blend<0, 0, 0, 1>(a, b)));
-  EXPECT_VEC4R(1_r, 2_r, 7_r, 4_r, (Blend<0, 0, 1, 0>(a, b)));
-  EXPECT_VEC4R(1_r, 2_r, 7_r, 8_r, (Blend<0, 0, 1, 1>(a, b)));
-  EXPECT_VEC4R(1_r, 6_r, 3_r, 4_r, (Blend<0, 1, 0, 0>(a, b)));
-  EXPECT_VEC4R(1_r, 6_r, 3_r, 8_r, (Blend<0, 1, 0, 1>(a, b)));
-  EXPECT_VEC4R(1_r, 6_r, 7_r, 4_r, (Blend<0, 1, 1, 0>(a, b)));
-  EXPECT_VEC4R(1_r, 6_r, 7_r, 8_r, (Blend<0, 1, 1, 1>(a, b)));
-  EXPECT_VEC4R(5_r, 2_r, 3_r, 4_r, (Blend<1, 0, 0, 0>(a, b)));
-  EXPECT_VEC4R(5_r, 2_r, 3_r, 8_r, (Blend<1, 0, 0, 1>(a, b)));
-  EXPECT_VEC4R(5_r, 2_r, 7_r, 4_r, (Blend<1, 0, 1, 0>(a, b)));
-  EXPECT_VEC4R(5_r, 2_r, 7_r, 8_r, (Blend<1, 0, 1, 1>(a, b)));
-  EXPECT_VEC4R(5_r, 6_r, 3_r, 4_r, (Blend<1, 1, 0, 0>(a, b)));
-  EXPECT_VEC4R(5_r, 6_r, 3_r, 8_r, (Blend<1, 1, 0, 1>(a, b)));
-  EXPECT_VEC4R(5_r, 6_r, 7_r, 4_r, (Blend<1, 1, 1, 0>(a, b)));
-  EXPECT_VEC4R(5_r, 6_r, 7_r, 8_r, (Blend<1, 1, 1, 1>(a, b)));
+  TestBlend<Vec4r>();
 }
 
 TEST(Vec4r, AllTrue) {
@@ -256,15 +238,7 @@ TEST(Vec4r, IsFinite) {
 }
 
 TEST(Vec4r, IsTrue) {
-  auto a = SimdMask<Vec4r>(true, false, true, false);
-  EXPECT_TRUE(IsTrue<0>(a));
-  EXPECT_FALSE(IsTrue<1>(a));
-  EXPECT_TRUE(IsTrue<2>(a));
-  EXPECT_FALSE(IsTrue<3>(a));
-  EXPECT_FALSE(IsTrue<0>(~a));
-  EXPECT_TRUE(IsTrue<1>(~a));
-  EXPECT_FALSE(IsTrue<2>(~a));
-  EXPECT_TRUE(IsTrue<3>(~a));
+  TestSimdMaskAndIsTrue<Vec4r>();
 }
 
 // Test both Equal and NotEqual
@@ -438,25 +412,12 @@ TEST(Vec4r, VNearEqual) {
 }
 
 TEST(Vec4r, Neg4Bools) { // Neg<bool, bool, bool, bool>(Simd<T, N>)
-  // clang-format off
-  auto const a = Vec4r{1_r, -2_r,  3_r, -4_r};
-  EXPECT_VEC4R( 1_r, -2_r,  3_r, -4_r, (Neg<false, false, false, false>(a)));
-  EXPECT_VEC4R( 1_r, -2_r,  3_r,  4_r, (Neg<false, false, false, true >(a)));
-  EXPECT_VEC4R( 1_r, -2_r, -3_r, -4_r, (Neg<false, false, true,  false>(a)));
-  EXPECT_VEC4R( 1_r, -2_r, -3_r,  4_r, (Neg<false, false, true,  true >(a)));
-  EXPECT_VEC4R( 1_r,  2_r,  3_r, -4_r, (Neg<false, true,  false, false>(a)));
-  EXPECT_VEC4R( 1_r,  2_r,  3_r,  4_r, (Neg<false, true,  false, true >(a)));
-  EXPECT_VEC4R( 1_r,  2_r, -3_r, -4_r, (Neg<false, true,  true,  false>(a)));
-  EXPECT_VEC4R( 1_r,  2_r, -3_r,  4_r, (Neg<false, true,  true,  true >(a)));
-  EXPECT_VEC4R(-1_r, -2_r,  3_r, -4_r, (Neg<true,  false, false, false>(a)));
-  EXPECT_VEC4R(-1_r, -2_r,  3_r,  4_r, (Neg<true,  false, false, true >(a)));
-  EXPECT_VEC4R(-1_r, -2_r, -3_r, -4_r, (Neg<true,  false, true,  false>(a)));
-  EXPECT_VEC4R(-1_r, -2_r, -3_r,  4_r, (Neg<true,  false, true,  true >(a)));
-  EXPECT_VEC4R(-1_r,  2_r,  3_r, -4_r, (Neg<true,  true,  false, false>(a)));
-  EXPECT_VEC4R(-1_r,  2_r,  3_r,  4_r, (Neg<true,  true,  false, true >(a)));
-  EXPECT_VEC4R(-1_r,  2_r, -3_r, -4_r, (Neg<true,  true,  true,  false>(a)));
-  EXPECT_VEC4R(-1_r,  2_r, -3_r,  4_r, (Neg<true,  true,  true,  true >(a)));
-  // clang-format on
+  auto const a = Vec4r{1_r, -2_r, 3_r, -4_r};
+  ForEachPattern<2, 4>([&]<int x, int y, int z, int w>() {
+    auto const expected =
+        Vec4r{x ? -a[0] : a[0], y ? -a[1] : a[1], z ? -a[2] : a[2], w ? -a[3] : a[3]};
+    EXPECT_EQ(expected, (Neg<x != 0, y != 0, z != 0, w != 0>(a)));
+  });
 }
 
 TEST(Vec4r, NearZero) {
@@ -507,29 +468,7 @@ TEST(Vec4r, VNearZero) {
 }
 
 TEST(Vec4r, Broadcast) {
-  Vec4r v;
-
-  // Broadcast scalar
-  v = Broadcast<Vec4r>(1_r);
-  EXPECT_VEC4R(1_r, 1_r, 1_r, 1_r, v);
-
-  // Broadcast from address
-  real const f = 2_r;
-  v = Broadcast<Vec4r>(&f);
-  EXPECT_VEC4R(2_r, 2_r, 2_r, 2_r, v);
-
-  // Broadcast ith element
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-  EXPECT_VEC4R(1_r, 1_r, 1_r, 1_r, Broadcast<0>(a));
-  EXPECT_VEC4R(2_r, 2_r, 2_r, 2_r, Broadcast<1>(a));
-  EXPECT_VEC4R(3_r, 3_r, 3_r, 3_r, Broadcast<2>(a));
-  EXPECT_VEC4R(4_r, 4_r, 4_r, 4_r, Broadcast<3>(a));
-
-  // Broadcast ith element
-  EXPECT_VEC4R(1_r, 1_r, 1_r, 1_r, Broadcast(a, 0));
-  EXPECT_VEC4R(2_r, 2_r, 2_r, 2_r, Broadcast(a, 1));
-  EXPECT_VEC4R(3_r, 3_r, 3_r, 3_r, Broadcast(a, 2));
-  EXPECT_VEC4R(4_r, 4_r, 4_r, 4_r, Broadcast(a, 3));
+  TestBroadcast<Vec4r>();
 }
 
 MOCHI_SIMD_TEST_TERNARY_FN_NEAR(Vec4r, Clamp, Clamp, kEps);
@@ -593,46 +532,17 @@ TEST(Vec4r, VEqual) {
 }
 
 TEST(Vec4r, Get) {
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-
-  // Fast template version
-  EXPECT_EQ(1_r, Get0(a));
-  EXPECT_EQ(1_r, Get<0>(a));
-  EXPECT_EQ(2_r, Get<1>(a));
-  EXPECT_EQ(3_r, Get<2>(a));
-  EXPECT_EQ(4_r, Get<3>(a));
-
-  // Runtime version
-  EXPECT_EQ(1_r, a[0]);
-  EXPECT_EQ(2_r, a[1]);
-  EXPECT_EQ(3_r, a[2]);
-  EXPECT_EQ(4_r, a[3]);
+  TestGet<Vec4r>();
 }
 
 #if MOCHI_USE_DOUBLE_PRECISION
 TEST(Vec4r, GetHalf) {
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-  auto low = GetHalf<0>(a);
-  auto high = GetHalf<1>(a);
-  EXPECT_EQ(1_r, low[0]);
-  EXPECT_EQ(2_r, low[1]);
-  EXPECT_EQ(3_r, high[0]);
-  EXPECT_EQ(4_r, high[1]);
+  TestGetHalf<Vec4r>();
 }
 #endif // MOCHI_USE_DOUBLE_PRECISION
 
 TEST(Vec4r, Set) {
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-
-  EXPECT_VEC4R(9_r, 2_r, 3_r, 4_r, Set<0>(a, 9_r));
-  EXPECT_VEC4R(1_r, 9_r, 3_r, 4_r, Set<1>(a, 9_r));
-  EXPECT_VEC4R(1_r, 2_r, 9_r, 4_r, Set<2>(a, 9_r));
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 9_r, Set<3>(a, 9_r));
-
-  EXPECT_VEC4R(9_r, 2_r, 3_r, 4_r, Set(a, 0, 9_r));
-  EXPECT_VEC4R(1_r, 9_r, 3_r, 4_r, Set(a, 1, 9_r));
-  EXPECT_VEC4R(1_r, 2_r, 9_r, 4_r, Set(a, 2, 9_r));
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 9_r, Set(a, 3, 9_r));
+  TestSet<Vec4r>();
 }
 
 TEST(Vec4r, Greater) {
@@ -858,16 +768,12 @@ TEST(Vec4r, Select) {
 }
 
 TEST(Vec4r, SimdBasisVector) {
-  EXPECT_VEC4R(1_r, 0_r, 0_r, 0_r, (SimdBasisVector<0, Vec4r>()));
-  EXPECT_VEC4R(0_r, 1_r, 0_r, 0_r, (SimdBasisVector<1, Vec4r>()));
-  EXPECT_VEC4R(0_r, 0_r, 1_r, 0_r, (SimdBasisVector<2, Vec4r>()));
-  EXPECT_VEC4R(0_r, 0_r, 0_r, 1_r, (SimdBasisVector<3, Vec4r>()));
-
-  // Runtime axis form
-  EXPECT_VEC4R(1_r, 0_r, 0_r, 0_r, SimdBasisVector<Vec4r>(0));
-  EXPECT_VEC4R(0_r, 1_r, 0_r, 0_r, SimdBasisVector<Vec4r>(1));
-  EXPECT_VEC4R(0_r, 0_r, 1_r, 0_r, SimdBasisVector<Vec4r>(2));
-  EXPECT_VEC4R(0_r, 0_r, 0_r, 1_r, SimdBasisVector<Vec4r>(3));
+  ForEachPattern<4, 1>([]<int i>() {
+    std::array<real, 4> expected{};
+    expected[i] = 1_r;
+    EXPECT_EQ(Load<Vec4r>(expected.data()), (SimdBasisVector<i, Vec4r>()));
+    EXPECT_EQ(Load<Vec4r>(expected.data()), SimdBasisVector<Vec4r>(i));
+  });
 }
 
 TEST(Vec4r, SimdMask) {
@@ -887,23 +793,8 @@ TEST(Vec4r, SimdZero) {
   EXPECT_VEC4R(0_r, 0_r, 0_r, 0_r, SimdZero<Vec4r>());
 }
 
-template <int kPattern>
-static void CheckShuffle() {
-  constexpr int x = kPattern % 4;
-  constexpr int y = kPattern / 4 % 4;
-  constexpr int z = kPattern / 16 % 4;
-  constexpr int w = kPattern / 64;
-  auto const a = Vec4r{1_r, 2_r, 3_r, 4_r};
-  auto const b = 10_r * a;
-
-  EXPECT_EQ((Vec4r{a[x], a[y], a[z], a[w]}), (Shuffle<x, y, z, w>(a)));
-  EXPECT_EQ((Vec4r{a[x], a[y], b[z], b[w]}), (Shuffle<x, y, z, w>(a, b)));
-}
-
 TEST(Vec4r, Shuffle) {
-  []<int... kPatterns>(std::integer_sequence<int, kPatterns...>) {
-    (CheckShuffle<kPatterns>(), ...);
-  }(std::make_integer_sequence<int, 256>{});
+  TestShuffle<Vec4r>();
 }
 
 #if MOCHI_USE_SIMD // SignBitMask is a utility only implemented in native SIMD types

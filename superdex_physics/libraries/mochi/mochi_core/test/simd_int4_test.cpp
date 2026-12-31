@@ -160,24 +160,7 @@ MOCHI_SIMD_TEST_BINARY_BITWISE_OP(Vec4i, BitwiseAND, &);
 MOCHI_SIMD_TEST_IS_VALID_LOGICAL_MASK(Vec4i);
 
 TEST(Vec4i, Blend) {
-  auto a = Vec4i{1, 2, 3, 4};
-  auto b = Vec4i{5, 6, 7, 8};
-  EXPECT_VEC4I(1, 2, 3, 4, (Blend<0, 0, 0, 0>(a, b)));
-  EXPECT_VEC4I(1, 2, 3, 8, (Blend<0, 0, 0, 1>(a, b)));
-  EXPECT_VEC4I(1, 2, 7, 4, (Blend<0, 0, 1, 0>(a, b)));
-  EXPECT_VEC4I(1, 2, 7, 8, (Blend<0, 0, 1, 1>(a, b)));
-  EXPECT_VEC4I(1, 6, 3, 4, (Blend<0, 1, 0, 0>(a, b)));
-  EXPECT_VEC4I(1, 6, 3, 8, (Blend<0, 1, 0, 1>(a, b)));
-  EXPECT_VEC4I(1, 6, 7, 4, (Blend<0, 1, 1, 0>(a, b)));
-  EXPECT_VEC4I(1, 6, 7, 8, (Blend<0, 1, 1, 1>(a, b)));
-  EXPECT_VEC4I(5, 2, 3, 4, (Blend<1, 0, 0, 0>(a, b)));
-  EXPECT_VEC4I(5, 2, 3, 8, (Blend<1, 0, 0, 1>(a, b)));
-  EXPECT_VEC4I(5, 2, 7, 4, (Blend<1, 0, 1, 0>(a, b)));
-  EXPECT_VEC4I(5, 2, 7, 8, (Blend<1, 0, 1, 1>(a, b)));
-  EXPECT_VEC4I(5, 6, 3, 4, (Blend<1, 1, 0, 0>(a, b)));
-  EXPECT_VEC4I(5, 6, 3, 8, (Blend<1, 1, 0, 1>(a, b)));
-  EXPECT_VEC4I(5, 6, 7, 4, (Blend<1, 1, 1, 0>(a, b)));
-  EXPECT_VEC4I(5, 6, 7, 8, (Blend<1, 1, 1, 1>(a, b)));
+  TestBlend<Vec4i>();
 }
 
 TEST(Vec4i, AllTrue) {
@@ -221,69 +204,21 @@ TEST(Vec4i, AnyTrue) {
 }
 
 TEST(Vec4i, IsTrue) {
-  auto a = SimdMask<Vec4i>(true, false, true, false);
-  EXPECT_TRUE(IsTrue<0>(a));
-  EXPECT_FALSE(IsTrue<1>(a));
-  EXPECT_TRUE(IsTrue<2>(a));
-  EXPECT_FALSE(IsTrue<3>(a));
-  EXPECT_FALSE(IsTrue<0>(~a));
-  EXPECT_TRUE(IsTrue<1>(~a));
-  EXPECT_FALSE(IsTrue<2>(~a));
-  EXPECT_TRUE(IsTrue<3>(~a));
+  TestSimdMaskAndIsTrue<Vec4i>();
 }
 
 TEST(Vec4i, Broadcast) {
-  // Broadcast scalar
-  EXPECT_VEC4I(1, 1, 1, 1, Broadcast<Vec4i>(1));
-
-  // Broadcast from address
-  int const s = 2;
-  EXPECT_VEC4I(2, 2, 2, 2, Broadcast<Vec4i>(&s));
-
-  // Broadcast ith element
-  auto v = Vec4i{1, 2, 3, 4};
-  EXPECT_VEC4I(1, 1, 1, 1, Broadcast<0>(v));
-  EXPECT_VEC4I(2, 2, 2, 2, Broadcast<1>(v));
-  EXPECT_VEC4I(3, 3, 3, 3, Broadcast<2>(v));
-  EXPECT_VEC4I(4, 4, 4, 4, Broadcast<3>(v));
-
-  // Broadcast ith element
-  EXPECT_VEC4I(1, 1, 1, 1, Broadcast(v, 0));
-  EXPECT_VEC4I(2, 2, 2, 2, Broadcast(v, 1));
-  EXPECT_VEC4I(3, 3, 3, 3, Broadcast(v, 2));
-  EXPECT_VEC4I(4, 4, 4, 4, Broadcast(v, 3));
+  TestBroadcast<Vec4i>();
 }
 
 MOCHI_SIMD_TEST_BINARY_OP_EXACT(Vec4i, Div, /);
 
 TEST(Vec4i, Get) {
-  auto a = Vec4i{1, 2, 3, 4};
-
-  // Fast template version
-  EXPECT_EQ(1, Get0(a));
-  EXPECT_EQ(1, Get<0>(a));
-  EXPECT_EQ(2, Get<1>(a));
-  EXPECT_EQ(3, Get<2>(a));
-  EXPECT_EQ(4, Get<3>(a));
-
-  // Runtime version
-  EXPECT_EQ(1, a[0]);
-  EXPECT_EQ(2, a[1]);
-  EXPECT_EQ(3, a[2]);
-  EXPECT_EQ(4, a[3]);
+  TestGet<Vec4i>();
 }
 
 TEST(Vec4i, Set) {
-  auto a = Vec4i{1, 2, 3, 4};
-  EXPECT_VEC4I(9, 2, 3, 4, Set<0>(a, 9));
-  EXPECT_VEC4I(1, 9, 3, 4, Set<1>(a, 9));
-  EXPECT_VEC4I(1, 2, 9, 4, Set<2>(a, 9));
-  EXPECT_VEC4I(1, 2, 3, 9, Set<3>(a, 9));
-
-  EXPECT_VEC4I(9, 2, 3, 4, Set(a, 0, 9));
-  EXPECT_VEC4I(1, 9, 3, 4, Set(a, 1, 9));
-  EXPECT_VEC4I(1, 2, 9, 4, Set(a, 2, 9));
-  EXPECT_VEC4I(1, 2, 3, 9, Set(a, 3, 9));
+  TestSet<Vec4i>();
 }
 
 TEST(Vec4i, Sequence) {
@@ -518,24 +453,7 @@ TEST(Vec4i, SimdZero) {
 }
 
 TEST(Vec4i, Shuffle) {
-  auto a = Vec4i{1, 2, 3, 4};
-  auto b = Vec4i{5, 6, 7, 8};
-
-  // Shuffle single vector
-  EXPECT_VEC4I(1, 1, 1, 1, (Shuffle<0, 0, 0, 0>(a)));
-  EXPECT_VEC4I(2, 2, 2, 2, (Shuffle<1, 1, 1, 1>(a)));
-  EXPECT_VEC4I(3, 3, 3, 3, (Shuffle<2, 2, 2, 2>(a)));
-  EXPECT_VEC4I(4, 4, 4, 4, (Shuffle<3, 3, 3, 3>(a)));
-  EXPECT_VEC4I(1, 2, 3, 4, (Shuffle<0, 1, 2, 3>(a)));
-  EXPECT_VEC4I(4, 3, 2, 1, (Shuffle<3, 2, 1, 0>(a)));
-  EXPECT_VEC4I(1, 2, 1, 2, (Shuffle<0, 1, 0, 1>(a)));
-  EXPECT_VEC4I(4, 3, 4, 3, (Shuffle<3, 2, 3, 2>(a)));
-
-  // Shuffle two vectors
-  EXPECT_VEC4I(1, 2, 5, 6, (Shuffle<0, 1, 0, 1>(a, b)));
-  EXPECT_VEC4I(1, 2, 7, 8, (Shuffle<0, 1, 2, 3>(a, b)));
-  EXPECT_VEC4I(1, 1, 5, 5, (Shuffle<0, 0, 0, 0>(a, b)));
-  EXPECT_VEC4I(2, 2, 6, 6, (Shuffle<1, 1, 1, 1>(a, b)));
+  TestShuffle<Vec4i>();
 }
 
 MOCHI_SIMD_TEST_UNARY_FN_EXACT(Vec4i, Sqr, ([](auto a) { return a * a; }));

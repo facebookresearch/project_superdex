@@ -21,7 +21,6 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
-#include <utility>
 
 using namespace mochi;
 using namespace mochi::simd_test;
@@ -314,23 +313,7 @@ TEST(Vec8r, IsFinite) {
 }
 
 TEST(Vec8r, IsTrue) {
-  auto a = SimdMask<Vec8r>(true, false, true, false, true, false, true, false);
-  EXPECT_TRUE(IsTrue<0>(a));
-  EXPECT_FALSE(IsTrue<1>(a));
-  EXPECT_TRUE(IsTrue<2>(a));
-  EXPECT_FALSE(IsTrue<3>(a));
-  EXPECT_TRUE(IsTrue<4>(a));
-  EXPECT_FALSE(IsTrue<5>(a));
-  EXPECT_TRUE(IsTrue<6>(a));
-  EXPECT_FALSE(IsTrue<7>(a));
-  EXPECT_FALSE(IsTrue<0>(~a));
-  EXPECT_TRUE(IsTrue<1>(~a));
-  EXPECT_FALSE(IsTrue<2>(~a));
-  EXPECT_TRUE(IsTrue<3>(~a));
-  EXPECT_FALSE(IsTrue<4>(~a));
-  EXPECT_TRUE(IsTrue<5>(~a));
-  EXPECT_FALSE(IsTrue<6>(~a));
-  EXPECT_TRUE(IsTrue<7>(~a));
+  TestSimdMaskAndIsTrue<Vec8r>();
 }
 
 // Test both Equal and NotEqual
@@ -636,37 +619,7 @@ TEST(Vec8r, VNearZero) {
 }
 
 TEST(Vec8r, Broadcast) {
-  // Broadcast scalar
-  auto v = Broadcast<Vec8r>(0_r);
-  EXPECT_VEC8R(0_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, v);
-  v = Broadcast<Vec8r>(1.1_r);
-  EXPECT_VEC8R(1.1_r, 1.1_r, 1.1_r, 1.1_r, 1.1_r, 1.1_r, 1.1_r, 1.1_r, v);
-
-  // Broadcast from address
-  real const s = 2.2_r;
-  v = Broadcast<Vec8r>(&s);
-  EXPECT_VEC8R(2.2_r, 2.2_r, 2.2_r, 2.2_r, 2.2_r, 2.2_r, 2.2_r, 2.2_r, v);
-
-  // Broadcast ith element
-  v = Vec8r{0.1_r, 0.2_r, 0.3_r, 0.4_r, 0.5_r, 0.6_r, 0.7_r, 0.8_r};
-  EXPECT_VEC8R(0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, Broadcast<0>(v));
-  EXPECT_VEC8R(0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, Broadcast<1>(v));
-  EXPECT_VEC8R(0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, Broadcast<2>(v));
-  EXPECT_VEC8R(0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, Broadcast<3>(v));
-  EXPECT_VEC8R(0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, Broadcast<4>(v));
-  EXPECT_VEC8R(0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, Broadcast<5>(v));
-  EXPECT_VEC8R(0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, Broadcast<6>(v));
-  EXPECT_VEC8R(0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, Broadcast<7>(v));
-
-  // Broadcast ith element
-  EXPECT_VEC8R(0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, 0.1_r, Broadcast(v, 0));
-  EXPECT_VEC8R(0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, 0.2_r, Broadcast(v, 1));
-  EXPECT_VEC8R(0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, 0.3_r, Broadcast(v, 2));
-  EXPECT_VEC8R(0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, 0.4_r, Broadcast(v, 3));
-  EXPECT_VEC8R(0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, Broadcast(v, 4));
-  EXPECT_VEC8R(0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, 0.6_r, Broadcast(v, 5));
-  EXPECT_VEC8R(0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, 0.7_r, Broadcast(v, 6));
-  EXPECT_VEC8R(0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, 0.8_r, Broadcast(v, 7));
+  TestBroadcast<Vec8r>();
 }
 
 MOCHI_SIMD_TEST_TERNARY_FN_NEAR(Vec8r, Clamp, Clamp, kEps);
@@ -754,61 +707,15 @@ TEST(Vec8r, Normalize) {
 }
 
 TEST(Vec8r, Get) {
-  Vec8r a = {1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
-
-  EXPECT_NEAR(1_r, Get0(a), kEps);
-  EXPECT_NEAR(1_r, Get<0>(a), kEps);
-  EXPECT_NEAR(2_r, Get<1>(a), kEps);
-  EXPECT_NEAR(3_r, Get<2>(a), kEps);
-  EXPECT_NEAR(4_r, Get<3>(a), kEps);
-  EXPECT_NEAR(5_r, Get<4>(a), kEps);
-  EXPECT_NEAR(6_r, Get<5>(a), kEps);
-  EXPECT_NEAR(7_r, Get<6>(a), kEps);
-  EXPECT_NEAR(8_r, Get<7>(a), kEps);
-
-  EXPECT_NEAR(1_r, a[0], kEps);
-  EXPECT_NEAR(2_r, a[1], kEps);
-  EXPECT_NEAR(3_r, a[2], kEps);
-  EXPECT_NEAR(4_r, a[3], kEps);
-  EXPECT_NEAR(5_r, a[4], kEps);
-  EXPECT_NEAR(6_r, a[5], kEps);
-  EXPECT_NEAR(7_r, a[6], kEps);
-  EXPECT_NEAR(8_r, a[7], kEps);
+  TestGet<Vec8r>();
 }
 
 TEST(Vec8r, GetHalf) {
-  auto a = Vec8r{1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
-  auto low = GetHalf<0>(a);
-  auto high = GetHalf<1>(a);
-  EXPECT_NEAR_EQ(1_r, low[0]);
-  EXPECT_NEAR_EQ(2_r, low[1]);
-  EXPECT_NEAR_EQ(3_r, low[2]);
-  EXPECT_NEAR_EQ(4_r, low[3]);
-  EXPECT_NEAR_EQ(5_r, high[0]);
-  EXPECT_NEAR_EQ(6_r, high[1]);
-  EXPECT_NEAR_EQ(7_r, high[2]);
-  EXPECT_NEAR_EQ(8_r, high[3]);
+  TestGetHalf<Vec8r>();
 }
 
 TEST(Vec8r, Set) {
-  auto a = Vec8r{1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
-  EXPECT_VEC8R(9_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set<0>(a, 9_r));
-  EXPECT_VEC8R(1_r, 9_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set<1>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 9_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set<2>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 9_r, 5_r, 6_r, 7_r, 8_r, Set<3>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 9_r, 6_r, 7_r, 8_r, Set<4>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 9_r, 7_r, 8_r, Set<5>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 9_r, 8_r, Set<6>(a, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 9_r, Set<7>(a, 9_r));
-
-  EXPECT_VEC8R(9_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set(a, 0, 9_r));
-  EXPECT_VEC8R(1_r, 9_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set(a, 1, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 9_r, 4_r, 5_r, 6_r, 7_r, 8_r, Set(a, 2, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 9_r, 5_r, 6_r, 7_r, 8_r, Set(a, 3, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 9_r, 6_r, 7_r, 8_r, Set(a, 4, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 9_r, 7_r, 8_r, Set(a, 5, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 9_r, 8_r, Set(a, 6, 9_r));
-  EXPECT_VEC8R(1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 9_r, Set(a, 7, 9_r));
+  TestSet<Vec8r>();
 }
 
 TEST(Vec8r, Greater) {
@@ -1126,25 +1033,8 @@ TEST(Vec8r, SimdMask) {
   // clang-format on
 }
 
-template <int kPattern>
-static void CheckShuffle() {
-  constexpr int x = kPattern % 4;
-  constexpr int y = kPattern / 4 % 4;
-  constexpr int z = kPattern / 16 % 4;
-  constexpr int w = kPattern / 64;
-  auto const a = Vec8r{1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
-  auto const b = 10_r * a;
-
-  auto const one = Vec8r{a[x], a[y], a[z], a[w], a[4 + x], a[4 + y], a[4 + z], a[4 + w]};
-  auto const two = Vec8r{a[x], a[y], b[z], b[w], a[4 + x], a[4 + y], b[4 + z], b[4 + w]};
-  EXPECT_EQ(one, (Shuffle<x, y, z, w>(a)));
-  EXPECT_EQ(two, (Shuffle<x, y, z, w>(a, b)));
-}
-
 TEST(Vec8r, Shuffle) {
-  []<int... kPatterns>(std::integer_sequence<int, kPatterns...>) {
-    (CheckShuffle<kPatterns>(), ...);
-  }(std::make_integer_sequence<int, 256>{});
+  TestShuffle<Vec8r>();
 }
 
 TEST(Vec8r, SimdZero) {
