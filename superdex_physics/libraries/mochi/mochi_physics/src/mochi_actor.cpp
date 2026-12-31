@@ -3013,7 +3013,7 @@ void experimental::SetActorPreconditionerType(
     supported = preconditionerType == PreconditionerType::Jacobi ||
         preconditionerType == PreconditionerType::BlockJacobi ||
         preconditionerType == PreconditionerType::SymInverse ||
-        preconditionerType == PreconditionerType::ILU0;
+        preconditionerType == PreconditionerType::IC0;
   }
   MOCHI_ERROR_IF_NOT(
       supported, error, "Requested preconditioner type is not supported for this actor.");

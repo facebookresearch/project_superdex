@@ -130,24 +130,6 @@ static RowMatrix<real, 5, 5> U{
     1.61721508012528_r, -0.6183469424008423_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r,
     1.271867547672921_r};
 
-// A random SPD matrix where each block row is coupled to the two before and after it, cyclically.
-template <int kBlockSize>
-[[nodiscard]] static Matrix<real> MakeCyclicMatrix(
-    int numBlocks,
-    mochi_default_random_engine& rng) {
-  auto dense = test::CreateBlockBandedMatrix<real, kBlockSize>(
-      numBlocks, /*bandwidth*/ numBlocks - 1, rng, /*enforceDiagonallyDominant*/ true);
-  for (int i = 0; i < dense.Rows(); ++i) {
-    for (int j = 0; j < dense.Cols(); ++j) {
-      int const distance = Abs(i / kBlockSize - j / kBlockSize);
-      if (Min(distance, numBlocks - distance) > 2) {
-        dense(i, j) = 0_r;
-      }
-    }
-  }
-  return dense;
-}
-
 template <typename Preconditioner, typename MatrixType>
 void CheckExactSolve(Preconditioner const& preconditioner, MatrixType const& matrix, int seed) {
   int const size = matrix.Rows();
@@ -188,7 +170,7 @@ void CheckBlockPrecDroppedFillAndMultiRhs() {
   constexpr int kBlocks = 6;
   constexpr int kSize = kBlocks * kBlockSize;
   auto rng = RandomGenerator(123);
-  auto dense = MakeCyclicMatrix<kBlockSize>(kBlocks, rng);
+  auto dense = test::CreateCyclicBlockPentadiagonalMatrix<real, kBlockSize>(kBlocks, rng);
   auto physical = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
   auto const tolerance = real(256 * kSize) * std::numeric_limits<real>::epsilon();
   BlockPrec<kBlockSize> prec(physical, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
@@ -303,7 +285,7 @@ TEST(IncompleteCholeskyPrec, CyclicBlockPentadiagonal) {
   // With three rows, all of them are neighbors, as in the matrices without wraparound. The first
   // two and the last four rows are special, and some of them coincide up to five rows.
   for (int numBlocks = 3; numBlocks <= 10; ++numBlocks) {
-    auto dense = MakeCyclicMatrix<kBlockSize>(numBlocks, rng);
+    auto dense = test::CreateCyclicBlockPentadiagonalMatrix<real, kBlockSize>(numBlocks, rng);
     auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
     BlockPrecAccess prec(sparse, ExactFactorization{});
     BlockPrecAccess const zeroFillPrec(sparse, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
@@ -320,7 +302,7 @@ TEST(IncompleteCholeskyPrec, CyclicBlockPentadiagonal) {
     };
     check();
 
-    dense = MakeCyclicMatrix<kBlockSize>(numBlocks, rng);
+    dense = test::CreateCyclicBlockPentadiagonalMatrix<real, kBlockSize>(numBlocks, rng);
     sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
     prec.Update(sparse);
     check();
@@ -328,7 +310,8 @@ TEST(IncompleteCholeskyPrec, CyclicBlockPentadiagonal) {
 
   // Swapping two rows and columns keeps the number of blocks of every row.
   auto const swapped = test::ApplySymmetricPermutation<kBlockSize>(
-      MakeCyclicMatrix<kBlockSize>(8, rng), DynamicArray<int>{3, 1, 2, 0, 4, 5, 6, 7});
+      test::CreateCyclicBlockPentadiagonalMatrix<real, kBlockSize>(8, rng),
+      DynamicArray<int>{3, 1, 2, 0, 4, 5, 6, 7});
   EXPECT_FALSE(
       CyclicPentadiagonal::Supports(ToBlockSparseMatrix<kBlockSize>(swapped, /*pruneZeros*/ true)));
 }

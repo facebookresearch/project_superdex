@@ -23,6 +23,7 @@
 #include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <algorithm>
@@ -180,25 +181,18 @@ void TestActorPrecSolve(
         N.Solve(x, Nx);
         break;
       }
+      case PreconditionerType::IC0: // Exact, like the inverse.
       case PreconditionerType::SymInverse: {
         krylov::SymInversePrec<real> P(A);
-        SymInverseActorPrec<real> N(actorPM);
-        EXPECT_EQ(pType, N.GetType());
+        auto const N = CreateActorPreconditioner(pType, actorPM);
+        EXPECT_EQ(pType, N->GetType());
         P.Solve(x, Px);
-        N.Solve(x, Nx);
+        N->Solve(x, Nx);
         break;
       }
       case PreconditionerType::Jacobi: {
         krylov::JacobiPrec<real> P(A);
         BlockJacobiActorPrec<real, 1> N(actorPM);
-        EXPECT_EQ(pType, N.GetType());
-        P.Solve(x, Px);
-        N.Solve(x, Nx);
-        break;
-      }
-      case PreconditionerType::ILU0: {
-        krylov::RelaxedILUPrec<MatType> P(A, /*fillInLevel*/ 0, /*alphaRelax*/ 0_r);
-        ILU0ActorPrec<real, kPrecBlockSize> N(actorPM);
         EXPECT_EQ(pType, N.GetType());
         P.Solve(x, Px);
         N.Solve(x, Nx);
@@ -210,9 +204,10 @@ void TestActorPrecSolve(
 }
 
 template <int kActorBlockSize>
-void TestActorPrecFromBlockSparseActorMatrix(Span<PreconditionerType const> precList) {
-  int const n = 3;
-  auto Ab = mochi::test::MakeBlockSparseMatrix<real, kActorBlockSize>(n, n + 1, n + 2);
+void TestActorPrecFromBlockSparseActorMatrix(
+    Span<PreconditionerType const> precList,
+    BlockSparseMatrix<real, kActorBlockSize> const& Ab =
+        mochi::test::MakeBlockSparseMatrix<real, kActorBlockSize>(3, 4, 5)) {
   BlockSparseMatrix<real, kActorBlockSize> actorMat(Ab);
   int const offsetA = Ab.Rows();
   //--- First "pseudo-contact" matrix
@@ -322,9 +317,17 @@ TEST(ActorPreconditionerTest, ActorPreconditioner) {
 
   // Preconditioners only supported for block sparse actor matrices.
   DynamicArray<PreconditionerType> precBSp(
-      {PreconditionerType::AMG, PreconditionerType::ColoredSSOR, PreconditionerType::ILU0});
+      {PreconditionerType::AMG, PreconditionerType::ColoredSSOR});
   TestActorPrecFromBlockSparseActorMatrix<3>(precBSp);
   TestActorPrecFromBlockSparseActorMatrix<4>(precBSp);
+
+  // IC0 only supports block pentadiagonal matrices with block size 4, cyclic or not. Only cyclic
+  // ones have fill.
+  auto rng = RandomGenerator(123);
+  auto const cyclic = CreateCyclicBlockPentadiagonalMatrix<real, 4>(/*numBlockRows*/ 12, rng);
+  TestActorPrecFromBlockSparseActorMatrix<4>(
+      DynamicArray<PreconditionerType>{PreconditionerType::IC0},
+      ToBlockSparseMatrix<4>(cyclic, /*pruneZeros*/ true));
 }
 
 TEST(ActorPreconditionerTest, MissingInteractionEntryPolicies) {

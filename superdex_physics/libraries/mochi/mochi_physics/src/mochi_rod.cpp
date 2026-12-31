@@ -1383,10 +1383,9 @@ void mochi::InitRodActor(
   auto const& actorSnle = reg.emplace<CActorSnle>(
       e,
       BlockSparseMatrix<real, kNumDofsPerNode>(numNodes, nbs.GetNToN()),
-      // Use ILU0 actor preconditioner (O(n) and exact for rods).
-      // NOTE: IC0 is also O(n) and exact, but it may break down with
-      // AssemblyParams::psdDRes = false.
-      PreconditionerType::ILU0);
+      // O(n), and exact unless contact couples more distant nodes: otherwise, each node is only
+      // coupled to the two before and after it, cyclically in closed rods.
+      PreconditionerType::IC0);
 
   // For open rods, the last twist DoF is artificial padding for the block structure, so it is
   // permanently fixed to zero. For closed-loop rods, all twist DoFs are physical.

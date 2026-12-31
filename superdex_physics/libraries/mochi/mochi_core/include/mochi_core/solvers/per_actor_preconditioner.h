@@ -1187,9 +1187,9 @@ struct PerActorPrec final : Preconditioner<T> {
     // Minimum estimated work per row for Solve to apply an actor on another thread. The serial
     // Krylov solvers write the input of Solve and read its output on the calling thread, so
     // applying an actor on another thread moves its rows of both between cores. That costs about as
-    // much as block Jacobi's own work per row but far less than, e.g., ILU0's or AMG's, so the
-    // threshold keeps block Jacobi (at most 8 units per row) on the calling thread and lets ILU0
-    // (13 or more) run elsewhere. This holds while the input and output fit in the caches, which
+    // much as block Jacobi's own work per row but less than, e.g., IC0's or AMG's, so the
+    // threshold keeps block Jacobi (at most 8 units per row) on the calling thread and lets IC0
+    // (17 or more) run elsewhere. This holds while the input and output fit in the caches, which
     // covers islands far larger than typical ones.
     constexpr double kMinSolveCostPerRow = 10.0;
 

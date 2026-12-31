@@ -450,4 +450,32 @@ Matrix<Scalar> CreateBlockBandedMatrix(
   return A;
 }
 
+/**
+ * @brief Create a dense random SPD matrix where each block row is coupled to the two before and
+ * after it, cyclically.
+ *
+ * @tparam Scalar Scalar type.
+ * @tparam kBlockSize Block size.
+ * @tparam RandomEngine Random engine type.
+ * @param[in] numBlockRows Number of block rows.
+ * @param[in,out] rng Random engine (state will be modified).
+ * @return Dense symmetric matrix ready for conversion to sparse.
+ */
+template <typename Scalar, int kBlockSize, typename RandomEngine>
+[[nodiscard]] Matrix<Scalar> CreateCyclicBlockPentadiagonalMatrix(
+    int numBlockRows,
+    RandomEngine& rng) {
+  auto A = CreateBlockBandedMatrix<Scalar, kBlockSize>(
+      numBlockRows, /*bandwidth*/ numBlockRows - 1, rng, /*enforceDiagonallyDominant*/ true);
+  for (int i = 0; i < A.Rows(); ++i) {
+    for (int j = 0; j < A.Cols(); ++j) {
+      int const distance = Abs(i / kBlockSize - j / kBlockSize);
+      if (Min(distance, numBlockRows - distance) > 2) {
+        A(i, j) = Scalar(0);
+      }
+    }
+  }
+  return A;
+}
+
 } // namespace mochi::test

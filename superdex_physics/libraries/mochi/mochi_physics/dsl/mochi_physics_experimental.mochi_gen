@@ -77,7 +77,7 @@ fn experimental::GetContactForceWorldBatch(Span<Actor const* const> actors, Span
 //   PreconditionerType::Jacobi, @ref PreconditionerType::BlockJacobi, @ref PreconditionerType::AMG,
 //   and @ref PreconditionerType::SymInverse.
 // - Rod actors: @ref PreconditionerType::Jacobi, @ref PreconditionerType::BlockJacobi, @ref
-//   PreconditionerType::ILU0, and @ref PreconditionerType::SymInverse.
+//   PreconditionerType::IC0, and @ref PreconditionerType::SymInverse.
 // @note All other actors are unsupported, including static actors and nested link actors.
 fn experimental::SetActorPreconditionerType(Actor* actor, PreconditionerType preconditionerType) -> void [mochi_error];
 

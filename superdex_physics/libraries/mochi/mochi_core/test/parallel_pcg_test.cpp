@@ -20,8 +20,10 @@
 #include <mochi_core/solvers/actor_preconditioner.h>
 #include <mochi_core/solvers/linear_solver.h>
 #include <mochi_core/solvers/per_actor_preconditioner.h>
+#include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -589,29 +591,25 @@ TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, SolvesWithMixedModePerActorPrecond
   constexpr int kNumRows = kSingleWorkerActorSize + kSynchronizedActorSize + kActorSize;
 
   Matrix<real> A = Matrix<real>::Zero(kNumRows, kNumRows);
-  auto makeActorMatrix = [&A](int offset, int size) {
-    auto actorMatrix = Matrix<real>::Zero(size, size);
-    for (int row = 0; row < size; ++row) {
-      actorMatrix(row, row) = 4_r + static_cast<real>(row % 5);
-      if (row + kBlockSize < size) {
-        actorMatrix(row, row + kBlockSize) = -1_r;
-        actorMatrix(row + kBlockSize, row) = -1_r;
-      }
-    }
-    for (int row = 0; row < size; ++row) {
-      for (int col = 0; col < size; ++col) {
-        A(offset + row, offset + col) = actorMatrix(row, col);
-      }
-    }
-    return ToBlockSparseMatrix<kBlockSize>(actorMatrix, true);
+  auto rng = RandomGenerator(26);
+  // Block pentadiagonal, as IC0 requires.
+  auto makeActorMatrix = [&]<int kActorBlockSize>(int offset, int size) {
+    auto const actorMatrix = test::CreateBlockBandedMatrix<real, kActorBlockSize>(
+        size / kActorBlockSize, /*bandwidth*/ 2, rng, /*enforceDiagonallyDominant*/ true);
+    A.Block(offset, offset, size, size) = actorMatrix;
+    return ToBlockSparseMatrix<kActorBlockSize>(actorMatrix, /*pruneZeros*/ true);
   };
   // Last, so no worker boundary splits the independent-row actor off its row blocks.
   constexpr int kSynchronizedOffset = kSingleWorkerActorSize;
   constexpr int kIndependentOffset = kSingleWorkerActorSize + kSynchronizedActorSize;
-  auto const singleWorkerMatrix = makeActorMatrix(0, kSingleWorkerActorSize);
-  auto const independentMatrix = makeActorMatrix(kIndependentOffset, kActorSize);
-  auto const synchronizedMatrix = makeActorMatrix(kSynchronizedOffset, kSynchronizedActorSize);
-  ILU0ActorPrec<real, kBlockSize> singleWorkerPrec{
+  auto const singleWorkerMatrix =
+      makeActorMatrix.template operator()<IC0ActorPrec<real>::kBlockSize>(
+          0, kSingleWorkerActorSize);
+  auto const independentMatrix =
+      makeActorMatrix.template operator()<kBlockSize>(kIndependentOffset, kActorSize);
+  auto const synchronizedMatrix =
+      makeActorMatrix.template operator()<kBlockSize>(kSynchronizedOffset, kSynchronizedActorSize);
+  IC0ActorPrec<real> singleWorkerPrec{
       {0, AnyMatrixView<real const>{AsConstView(singleWorkerMatrix)}, {}}};
   BlockJacobiActorPrec<real, kBlockSize> independentPrec{
       {kIndependentOffset, AnyMatrixView<real const>{AsConstView(independentMatrix)}, {}}};

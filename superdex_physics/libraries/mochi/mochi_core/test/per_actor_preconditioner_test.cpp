@@ -924,27 +924,40 @@ TEST_IF(
   auto actorMatrix = ToBlockSparseMatrix<kBlockSize>(denseActorMatrix, true);
   AnyMatrixView<real const> const actorMatrixView{AsConstView(actorMatrix)};
 
+  // IC0 has its own block size.
+  int constexpr kIC0Offset = 3 * kActorSize;
+  int constexpr kIC0Size = 2 * IC0ActorPrec<real>::kBlockSize;
+  int constexpr kNumRows = kIC0Offset + kIC0Size;
+  Matrix<real> denseIC0Matrix(kIC0Size, kIC0Size);
+  denseIC0Matrix.SetConstant(-0.25_r);
+  for (int i = 0; i < kIC0Size; ++i) {
+    denseIC0Matrix(i, i) = 4_r;
+  }
+  auto const ic0Matrix = ToBlockSparseMatrix<IC0ActorPrec<real>::kBlockSize>(denseIC0Matrix, true);
+
   DynamicArray<real> const reference{0_r, 0_r, 0_r, 1_r, 0_r, 0_r};
   DynamicArray<real> const displacement(kActorSize, 0_r);
 
   ActorPseudoMatrix<real> const firstActorMatrix{0, actorMatrixView, {}};
   ActorPseudoMatrix<real> const secondActorMatrix{kActorSize, actorMatrixView, {}};
-  ActorPseudoMatrix<real> const thirdActorMatrix{2 * kActorSize, actorMatrixView, {}};
-  ActorPseudoMatrix<real> const fourthActorMatrix{
-      3 * kActorSize,
-      actorMatrixView,
-      {},
-      {.reference = MakeConstSpan(reference), .displacement = MakeConstSpan(displacement)}};
+  ActorPseudoMatrix<real> const thirdActorMatrix{
+      .offset = 2 * kActorSize,
+      .actorMatrix = actorMatrixView,
+      .interactionMatrices = {},
+      .nodePositions = {
+          .reference = MakeConstSpan(reference), .displacement = MakeConstSpan(displacement)}};
   BlockJacobiActorPrec<real, kBlockSize> blockJacobiPrec{firstActorMatrix};
   SymInverseActorPrec<real> symInversePrec{firstActorMatrix};
-  AMGActorPrec<real, kBlockSize> amgPrec{thirdActorMatrix};
-  RigidBodyModesAMGActorPrec<real> rigidBodyModesAMGPrec{fourthActorMatrix};
-  ILU0ActorPrec<real, kBlockSize> ilu0Prec{firstActorMatrix};
-  ColoredSSORActorPrec<real, kBlockSize> coloredSSORPrec{secondActorMatrix};
+  AMGActorPrec<real, kBlockSize> amgPrec{secondActorMatrix};
+  RigidBodyModesAMGActorPrec<real> rigidBodyModesAMGPrec{thirdActorMatrix};
+  IC0ActorPrec<real> ic0Prec{
+      {.offset = kIC0Offset,
+       .actorMatrix = AnyMatrixView<real const>{AsConstView(ic0Matrix)},
+       .interactionMatrices = {}}};
+  ColoredSSORActorPrec<real, kBlockSize> coloredSSORPrec{firstActorMatrix};
 
   ASSERT_EQ(
-      ActorPreconditionerParallelMode::SingleWorker,
-      ilu0Prec.GetConcurrentSolveRequirements().mode);
+      ActorPreconditionerParallelMode::SingleWorker, ic0Prec.GetConcurrentSolveRequirements().mode);
   ASSERT_EQ(
       ActorPreconditionerParallelMode::SynchronizedTeam,
       coloredSSORPrec.GetConcurrentSolveRequirements().mode);
@@ -961,23 +974,25 @@ TEST_IF(
   ExpectCost(symInversePrec.GetConcurrentSolveCost(), {0.0, 66.0, 6, 0});
   ExpectCost(amgPrec.GetConcurrentSolveCost(), {14.4, 201.6, 2, 4});
   ExpectCost(rigidBodyModesAMGPrec.GetConcurrentSolveCost(), {14.4, 201.6, 2, 5});
-  ExpectCost(ilu0Prec.GetConcurrentSolveCost(), {78.0, 0.0, 1, 0});
+  ExpectCost(
+      ic0Prec.GetConcurrentSolveCost(),
+      {.fixedCost = 136.0, .parallelCost = 0.0, .maxUsefulWorkers = 1});
   ExpectCost(coloredSSORPrec.GetConcurrentSolveCost(), {84.0, 0.0, 1, 6});
   EXPECT_EQ(2, coloredSSORPrec.prec->NumColors());
 
-  // ILU0 covers SingleWorker; colored SSOR and both AMGs cover SynchronizedTeam.
+  // IC0 covers SingleWorker; colored SSOR and both AMGs cover SynchronizedTeam.
   PerActorPrec<real> prec(
       {
-          {0, kActorSize, ilu0Prec},
-          {kActorSize, kActorSize, coloredSSORPrec},
-          {2 * kActorSize, kActorSize, amgPrec},
-          {3 * kActorSize, kActorSize, rigidBodyModesAMGPrec},
+          {0, kActorSize, coloredSSORPrec},
+          {kActorSize, kActorSize, amgPrec},
+          {2 * kActorSize, kActorSize, rigidBodyModesAMGPrec},
+          {kIC0Offset, kIC0Size, ic0Prec},
       },
       PreconditionerType::PerActor);
 
-  ColumnVector<real> x(4 * kActorSize);
-  ColumnVector<real> serialResult(4 * kActorSize);
-  ColumnVector<real> parallelResult(4 * kActorSize);
+  ColumnVector<real> x(kNumRows);
+  ColumnVector<real> serialResult(kNumRows);
+  ColumnVector<real> parallelResult(kNumRows);
   x.SetRandom(17);
   serialResult.SetZero();
   prec.Solve(x, serialResult);
@@ -988,8 +1003,8 @@ TEST_IF(
     EXPECT_TRUE(mochi::test::NearEqualMatrices(serialResult, parallelResult, 1e-5_r));
   };
 
-  expectPlanMatchesSerial({0, 3, 6, 9, 12, 15, 18, 21, 24});
-  expectPlanMatchesSerial({0, 6, 12, 18, 24});
+  expectPlanMatchesSerial({0, 3, 6, 9, 12, 15, 18, 22, 26});
+  expectPlanMatchesSerial({0, 6, 12, 18, 26});
 }
 
 TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SolveSplitsActorsAcrossThreads) {

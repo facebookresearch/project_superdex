@@ -146,6 +146,9 @@ TEST_F(ActorPreconditionerTest, PassesNodePositionsAndSupportsOnlyCompatibleType
           reg.get<CDofOffset const>(actor).dofsOffset,
           &ActorPreconditionerInfo<real>::offset);
       ASSERT_NE(problem.actorPreconditioners.end(), it);
+      if (actor == GetEntity(rod)) {
+        EXPECT_EQ(PreconditionerType::IC0, it->type);
+      }
       auto const& [reference, displacement] = it->nodePositions;
       if (!actorSnle->UseReduced() && reg.any_of<TagSoftActor, TagShellActor>(actor)) {
         auto const expectedReference =
@@ -189,7 +192,7 @@ TEST_F(ActorPreconditionerTest, PassesNodePositionsAndSupportsOnlyCompatibleType
       {PreconditionerType::Jacobi,
        PreconditionerType::BlockJacobi,
        PreconditionerType::SymInverse,
-       PreconditionerType::ILU0});
+       PreconditionerType::IC0});
   EXPECT_EQ(4, expectWarning._messagesReceived);
 }
 

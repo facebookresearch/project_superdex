@@ -21,7 +21,7 @@
 #include <mochi_core/linear_algebra/krylov/amg/amg_prec.h>
 #include <mochi_core/linear_algebra/krylov/amg/rigid_body_modes_amg_prec.h>
 #include <mochi_core/linear_algebra/krylov/block_jacobi_prec.h>
-#include <mochi_core/linear_algebra/krylov/relaxed_ilu_prec.h>
+#include <mochi_core/linear_algebra/krylov/incomplete_cholesky_prec.h>
 #include <mochi_core/linear_algebra/krylov/sym_inverse_prec.h>
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/solvers/interaction_matrix_info.h>
@@ -598,22 +598,25 @@ class ColoredSSORActorPrec : public ActorPreconditioner<T> {
 };
 
 /**
- * @brief ILU0 actor preconditioner.
+ * @brief IC0 actor preconditioner. It keeps all fill, so it's an exact Cholesky factorization of
+ * the actor's matrix without the interaction entries outside its sparsity pattern.
  *
  * @note Requires @ref ActorPseudoMatrix to be convertible to a block-sparse matrix with block size
- * @c kBlockSize.
+ * @c kBlockSize and at least two block rows, where each one holds exactly the blocks of the rows up
+ * to two before and after it, either cyclically or not.
  */
-template <typename T, int kBlockSize>
-class ILU0ActorPrec : public ActorPreconditioner<T> {
+template <typename T>
+class IC0ActorPrec : public ActorPreconditioner<T> {
  public:
-  static_assert(kBlockSize > 0, "Preconditioner block size must be positive");
+  static constexpr int kBlockSize = 4;
+  // TODO: Compensate the discarded entries. Without them, the matrix may not be positive definite.
   static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::Discard;
 
-  explicit ILU0ActorPrec(ActorPseudoMatrix<T> const& A_) {
+  explicit IC0ActorPrec(ActorPseudoMatrix<T> const& A_) {
     MOCHI_ASSERT_VERBOSE(A_.Rows() > 0, "Actor row count must be positive.");
     A = ToBlockSparseMatrix<kBlockSize, kMissingSparsityPolicy>(A_);
-    prec = std::make_unique<krylov::RelaxedILUPrec<BlockSparseMatrix<T, kBlockSize>>>(
-        A, /*fillInLevel*/ 0, /*alphaRelax*/ T{0});
+    prec = std::make_unique<krylov::IncompleteCholeskyPrec<BlockSparseMatrix<T, kBlockSize>>>(
+        A, krylov::ExactFactorization{});
   }
 
   void Solve(ColumnVectorView<T const> x, ColumnVectorView<T> Px) const override {
@@ -626,6 +629,7 @@ class ILU0ActorPrec : public ActorPreconditioner<T> {
     prec->Update(A);
   }
 
+  /** @brief Estimated cost, without the fill of cyclic matrices. */
   [[nodiscard]] ActorPreconditionerCost GetConcurrentSolveCost() const override {
     double const solveCost =
         details::BlockMatVecCost(static_cast<int>(A.NumNonZeroBlocks()), kBlockSize) + A.Rows();
@@ -634,13 +638,13 @@ class ILU0ActorPrec : public ActorPreconditioner<T> {
   }
 
   constexpr PreconditionerType GetType() const override {
-    return PreconditionerType::ILU0;
+    return PreconditionerType::IC0;
   }
 
-  // TODO: Explore passing the actor matrix to RelaxedILUPrec instead of copying it when no
+  // TODO: Explore passing the actor matrix to IncompleteCholeskyPrec instead of copying it when no
   // interaction falls in its rows.
   BlockSparseMatrix<T, kBlockSize> A;
-  std::unique_ptr<krylov::RelaxedILUPrec<BlockSparseMatrix<T, kBlockSize>>> prec;
+  std::unique_ptr<krylov::IncompleteCholeskyPrec<BlockSparseMatrix<T, kBlockSize>>> prec;
 };
 
 // experimental::SetActorPreconditionerType accepts a subset of the preconditioner types supported
@@ -683,12 +687,11 @@ auto CreateActorPreconditioner(
               "Per-actor colored SSOR preconditioner is only enabled for block sparse actors with block size of 3.");
           return std::unique_ptr<ActorPreconditioner<T>>{
               new ColoredSSORActorPrec<T, 3>{actorPseudoMatrix}};
-        } else if (precType == PreconditionerType::ILU0) {
+        } else if (precType == PreconditionerType::IC0) {
           MOCHI_ASSERT(
               (std::is_same_v<MatType, BlockSparseMatrixView<T const, 4>>),
-              "Per-actor ILU0 preconditioner is only enabled for block sparse actors with block size of 4.");
-          return std::unique_ptr<ActorPreconditioner<T>>{
-              new ILU0ActorPrec<T, 4>{actorPseudoMatrix}};
+              "Per-actor IC0 preconditioner is only enabled for block sparse actors with block size of 4.");
+          return std::unique_ptr<ActorPreconditioner<T>>{new IC0ActorPrec<T>{actorPseudoMatrix}};
         } else if (precType == PreconditionerType::Jacobi) {
           return std::unique_ptr<ActorPreconditioner<T>>{
               new BlockJacobiActorPrec<T, 1>{actorPseudoMatrix}};
