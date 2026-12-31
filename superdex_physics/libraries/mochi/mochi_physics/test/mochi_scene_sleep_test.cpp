@@ -3697,7 +3697,7 @@ TEST_F(SceneSleep, RestoreStateRepeatsRegionWakeUp) {
       TransformRT{Real3{aabb.GetMax()[0] + 0.001_r, 0_r, aabb.GetMin()[2]}}, test::ExpectOK{});
   auto const& requests = GetRegistry().ctx<CWakeUpRequests const>();
   ASSERT_FALSE(requests.regions.empty());
-  auto const numRegions = requests.regions.size();
+  auto const regions = requests.regions;
   StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
   DynamicArray<DynamicArray<ActorReplayState>> steps;
   for (double dt : {0.01, 0.0075, 0.0125}) {
@@ -3710,7 +3710,11 @@ TEST_F(SceneSleep, RestoreStateRepeatsRegionWakeUp) {
   sleep::WakeAll(GetRegistry());
   _scene->RestoreState(captured, /*releaseImmediately=*/false, test::ExpectOK{});
   EXPECT_FALSE(requests.wakeAll);
-  EXPECT_EQ(numRegions, requests.regions.size());
+  ASSERT_EQ(regions.size(), requests.regions.size());
+  for (size_t i = 0; i < regions.size(); ++i) {
+    EXPECT_EQ(regions[i].min, requests.regions[i].min);
+    EXPECT_EQ(regions[i].max, requests.regions[i].max);
+  }
   int i = 0;
   for (double dt : {0.01, 0.0075, 0.0125}) {
     _scene->Step(dt);

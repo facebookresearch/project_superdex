@@ -38,7 +38,9 @@
 #include "mochi_step.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
+#include <mochi_core/geometry/aabb.h>
 #include <mochi_core/geometry/geometry_utils.h>
+#include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/matrix_utils.h>
@@ -127,12 +129,13 @@ static void AddWakeUpRegionForStaticCollider(ecs::Registry& reg, ecs::Entity e) 
     return; // Cannot touch anything
   }
   // Same swept bounds as the broadphase uses for static colliders.
-  reg.ctx<CWakeUpRequests>().regions.push_back(GetStaticColliderStepBounds(
+  Aabb const region = GetStaticColliderStepBounds(
       *root,
       *bounds,
       *contactParams,
       ecs::TryGet<CStaticPrescribedMotion const>(reg, e),
-      GetStaticColliderStageFractionRange(reg)));
+      GetStaticColliderStageFractionRange(reg));
+  reg.ctx<CWakeUpRequests>().regions.push_back({.min = region.GetMin(), .max = region.GetMax()});
 }
 
 static void AddWakeUpRegionsForStaticDescendants(ecs::Registry& reg, ecs::Entity e) {
@@ -219,13 +222,24 @@ void sleep::EnsureAllIslandsAwake(ecs::Registry& reg) {
   }
 }
 
-static void EmplaceTagWakeUpOnOverlappingIslands(ecs::Registry& reg, Span<Aabb const> regions) {
+static void EmplaceTagWakeUpOnOverlappingIslands(
+    ecs::Registry& reg,
+    Span<WakeUpRegion const> regions) {
+  // Expand each region once so the inner loop can load both corners as full SIMD vectors.
+  constexpr size_t kStackBytes = 128 * sizeof(Aabb);
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, kStackBytes);
+  DynamicArray<Aabb> bounds(&allocator);
+  bounds.reserve(regions.size());
+  for (WakeUpRegion const& region : regions) {
+    bounds.emplace_back(region.min, region.max);
+  }
+
   for (auto&& [e, stepBounds, memberInfo] :
        ecs::GetView<CConservativeStepBounds const, CIslandMemberInfo const>(reg).each()) {
     if (ecs::Has<TagWakeUp>(reg, memberInfo.island)) {
       continue;
     }
-    for (Aabb const& region : regions) {
+    for (Aabb const& region : bounds) {
       if (HasOverlap(stepBounds.worldAabb, region)) {
         reg.emplace<TagWakeUp>(memberInfo.island);
         break;

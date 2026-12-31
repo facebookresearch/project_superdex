@@ -19,9 +19,9 @@
 #include "mochi_attributes.h"
 #include "mochi_ecs.h"
 
-#include <mochi_core/geometry/aabb.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/error.h>
+#include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/no_copy.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics_experimental.h>
@@ -155,6 +155,17 @@ struct CIslandSleepState : NoCopy {
   DynamicArray<real> restPose;
 };
 
+// A captured wake region stores only the spatial coordinates of its two corners.
+struct WakeUpRegion {
+  Real3 min{};
+  Real3 max{};
+
+  MOCHI_STRUCT_BEGIN(mochi::WakeUpRegion);
+  MOCHI_FIELD(min);
+  MOCHI_FIELD(max);
+  MOCHI_STRUCT_END();
+};
+
 // Scene-global state which may cause islands to wake up.
 struct CWakeUpRequests : NoCopy {
   // Request that all islands wake before the next step.
@@ -162,7 +173,7 @@ struct CWakeUpRequests : NoCopy {
 
   // World-space regions that changed (e.g. static actors that moved). Sleeping islands with actors
   // overlapping any region will wake up before the next step.
-  DynamicArray<Aabb> regions;
+  DynamicArray<WakeUpRegion> regions;
 
   MOCHI_STRUCT_BEGIN(mochi::CWakeUpRequests);
   MOCHI_ATTRIBUTE(CaptureStateCtx);
