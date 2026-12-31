@@ -32,6 +32,9 @@
 
 namespace mochi::krylov::details {
 
+template <typename T>
+class CyclicBlockPentadiagonalCholesky;
+
 /// @brief Block LDL^T factorization of a symmetric positive definite block pentadiagonal matrix of
 /// 4x4 blocks.
 ///
@@ -82,19 +85,19 @@ class BlockPentadiagonalCholesky {
     MOCHI_ASSERT_VERBOSE(
         A.BlockRows() == _numBlockRows && Supports(A), "Sparsity pattern mismatch.");
     int row = 0;
-    Pending<V8> ends{.pivot = LoadBlocks<V8>(A, 0, 0)};
+    Pending<V8> ends{.pivot = LoadBlocks<V8>(A, _numBlockRows, 0, 0)};
     for (auto& endFactor : _ends) {
-      EliminateRow(A, row++, ends, endFactor);
+      EliminateRow(A, _numBlockRows, row++, ends, endFactor);
     }
 
     // The ends meet at the last two rows. If there's one more row, the first end takes it.
     auto first = GetEnd<0>(ends);
     auto const last = GetEnd<1>(ends);
     if (_numBlockRows % 2 != 0) {
-      EliminateRow(A, row++, first, _extraRow.emplace());
+      EliminateRow(A, _numBlockRows, row++, first, _extraRow.emplace());
     }
-    auto const w =
-        LoadBlocks<V4>(A, row, 1) - first.couplingUpdate - Transpose4x4(last.couplingUpdate);
+    auto const w = LoadBlocks<V4>(A, _numBlockRows, row, 1) - first.couplingUpdate -
+        Transpose4x4(last.couplingUpdate);
     auto const pivot = FactorizePivot(first.pivot - last.nextPivotUpdate);
     auto const u = ForwardSubstitute(pivot, w);
     auto const scaledU = pivot.invDd * u;
@@ -109,23 +112,12 @@ class BlockPentadiagonalCholesky {
   /// @param[out] y Solutions, with the size of @p x. May be the same matrix as @p x.
   template <typename Input, typename Output>
   void Solve(Input const& x, Output&& y) const {
-    if constexpr (
-        mochi::details::MatTraits<Input>::kMajorDir == Direction::ColMajor &&
-        mochi::details::MatTraits<Output>::kMajorDir == Direction::ColMajor) {
-      for (int c = 0; c < y.Cols(); ++c) {
-        SolveColumn(x.Col(c).data(), y.Col(c).data());
-      }
-    } else {
-      ColumnVector<T> column;
-      for (int c = 0; c < y.Cols(); ++c) {
-        column = x.Col(c);
-        SolveColumn(column.data(), column.data());
-        y.Col(c) = column;
-      }
-    }
+    SolveColumns(x, y, [this](T const* xColumn, T* yColumn) { SolveColumn(xColumn, yColumn); });
   }
 
  private:
+  friend class CyclicBlockPentadiagonalCholesky<T>;
+
   using V4 = Simd<T, 4>;
   using V8 = Simd<T, 8>;
 
@@ -170,6 +162,14 @@ class BlockPentadiagonalCholesky {
     Block<V> invDd; // Row i repeats element i of D_d^-1 over each block's lanes.
   };
 
+  /// Results of the elimination of a row that are needed to update other rows.
+  template <typename V>
+  struct EliminatedRow {
+    PivotFactors<V> pivot;
+    Block<V> u1; // L_d^-1 times the couplings to the next two rows.
+    Block<V> u2;
+  };
+
   template <int kEnd>
   [[nodiscard]] static MOCHI_FORCE_INLINE Block<V4> GetEnd(Block<V8> const& a) {
     return {GetHalf<kEnd>(a[0]), GetHalf<kEnd>(a[1]), GetHalf<kEnd>(a[2]), GetHalf<kEnd>(a[3])};
@@ -183,29 +183,40 @@ class BlockPentadiagonalCholesky {
         .nextPivotUpdate = GetEnd<kEnd>(a.nextPivotUpdate)};
   }
 
+  /// Put one block of each end into the halves of a block with 8 lanes.
+  [[nodiscard]] static MOCHI_FORCE_INLINE Block<V8> Combine(
+      Block<V4> const& a,
+      Block<V4> const& b) {
+    return {V8{a[0], b[0]}, V8{a[1], b[1]}, V8{a[2], b[2]}, V8{a[3], b[3]}};
+  }
+
+  template <typename MatrixBlock>
+  [[nodiscard]] static MOCHI_FORCE_INLINE Block<V4> LoadBlock(MatrixBlock const& block) {
+    return {
+        Load<V4>(&block(0, 0)),
+        Load<V4>(&block(1, 0)),
+        Load<V4>(&block(2, 0)),
+        Load<V4>(&block(3, 0))};
+  }
+
   [[nodiscard]] static MOCHI_FORCE_INLINE int FirstColumn(int row) {
     return Max(row - 2, 0);
   }
 
-  /// Load block (row, row + distance) and, with 8 lanes, its mirror image from the other end.
+  /// Load block (row, row + distance) and, with 8 lanes, its mirror image from the other end of the
+  /// first @p numRows rows. The rows may also hold blocks in later columns.
   template <typename V, typename MatrixType>
   [[nodiscard]] static MOCHI_FORCE_INLINE Block<V>
-  LoadBlocks(MatrixType const& A, int row, int distance) {
-    auto const load = [&](int i, int j) MOCHI_FORCE_INLINE_LAMBDA -> Block<V4> {
-      auto const block = A.Values(i)[j - FirstColumn(i)];
-      return {
-          Load<V4>(&block(0, 0)),
-          Load<V4>(&block(1, 0)),
-          Load<V4>(&block(2, 0)),
-          Load<V4>(&block(3, 0))};
+  LoadBlocks(MatrixType const& A, int numRows, int row, int distance) {
+    auto const load = [&](int i, int j) MOCHI_FORCE_INLINE_LAMBDA {
+      return LoadBlock(A.Values(i)[j - FirstColumn(i)]);
     };
     auto const a = load(row, row + distance);
     if constexpr (V::kSize == 4) {
       return a;
     } else {
-      int const mirrorRow = A.BlockRows() - 1 - row;
-      auto const b = load(mirrorRow, mirrorRow - distance);
-      return {V{a[0], b[0]}, V{a[1], b[1]}, V{a[2], b[2]}, V{a[3], b[3]}};
+      int const mirrorRow = numRows - 1 - row;
+      return Combine(a, load(mirrorRow, mirrorRow - distance));
     }
   }
 
@@ -231,6 +242,12 @@ class BlockPentadiagonalCholesky {
   [[nodiscard]] static MOCHI_FORCE_INLINE V SubtractDot(V c, V a, Block<V> const& b) {
     return (c - Splat<0>(a) * b[0] - Splat<1>(a) * b[1]) -
         (Splat<2>(a) * b[2] + Splat<3>(a) * b[3]);
+  }
+
+  /// a^T B
+  template <typename V>
+  [[nodiscard]] static MOCHI_FORCE_INLINE V Dot(V a, Block<V> const& b) {
+    return Splat<0>(a) * b[0] + Splat<1>(a) * b[1] + Splat<2>(a) * b[2] + Splat<3>(a) * b[3];
   }
 
   /// The sum of each row's elements.
@@ -345,22 +362,24 @@ class BlockPentadiagonalCholesky {
   /// u = L_d^-1 W and scaledU = D_d^-1 u, so L^T = S^-1 W = L_d^-T scaledU, and
   /// W^T S^-1 W = u^T scaledU.
   template <typename V, typename MatrixType>
-  static MOCHI_FORCE_INLINE void
-  EliminateRow(MatrixType const& A, int row, Pending<V>& pending, FactorRow<V>& out) {
+  static MOCHI_FORCE_INLINE EliminatedRow<V>
+  EliminateRow(MatrixType const& A, int numRows, int row, Pending<V>& pending, FactorRow<V>& out) {
     // The next pivot comes first, because the next row waits for it.
     auto const pivot = FactorizePivot(pending.pivot);
-    auto const u1 = ForwardSubstitute(pivot, LoadBlocks<V>(A, row, 1) - pending.couplingUpdate);
+    auto const u1 =
+        ForwardSubstitute(pivot, LoadBlocks<V>(A, numRows, row, 1) - pending.couplingUpdate);
     auto const scaledU1 = pivot.invDd * u1;
-    pending.pivot =
-        SubtractTransposeDot(LoadBlocks<V>(A, row + 1, 0) - pending.nextPivotUpdate, u1, scaledU1);
+    pending.pivot = SubtractTransposeDot(
+        LoadBlocks<V>(A, numRows, row + 1, 0) - pending.nextPivotUpdate, u1, scaledU1);
     out.lT1 = BackSubstitute(pivot, scaledU1);
     out.invD = Inverse(pivot);
 
-    auto const u2 = ForwardSubstitute(pivot, LoadBlocks<V>(A, row, 2));
+    auto const u2 = ForwardSubstitute(pivot, LoadBlocks<V>(A, numRows, row, 2));
     auto const scaledU2 = pivot.invDd * u2;
     out.lT2 = BackSubstitute(pivot, scaledU2);
     pending.couplingUpdate = TransposeDot(u1, scaledU2);
     pending.nextPivotUpdate = TransposeDot(u2, scaledU2);
+    return {pivot, u1, u2};
   }
 
   /// Solve L z = x for one row, and move on to the next one.
@@ -384,6 +403,25 @@ class BlockPentadiagonalCholesky {
             invD[1] * z - lT2[1] * next2 - lT1[1] * next1,
             invD[2] * z - lT2[2] * next2 - lT1[2] * next1,
             invD[3] * z - lT2[3] * next2 - lT1[3] * next1});
+  }
+
+  /// Call solveColumn(T const*, T*) for each column of x and y, which may be the same matrix.
+  template <typename Input, typename Output, typename SolveColumnFn>
+  static void SolveColumns(Input const& x, Output& y, SolveColumnFn const& solveColumn) {
+    if constexpr (
+        mochi::details::MatTraits<Input>::kMajorDir == Direction::ColMajor &&
+        mochi::details::MatTraits<Output>::kMajorDir == Direction::ColMajor) {
+      for (int c = 0; c < y.Cols(); ++c) {
+        solveColumn(x.Col(c).data(), y.Col(c).data());
+      }
+    } else {
+      ColumnVector<T> column;
+      for (int c = 0; c < y.Cols(); ++c) {
+        column = x.Col(c);
+        solveColumn(column.data(), column.data());
+        y.Col(c) = column;
+      }
+    }
   }
 
   /// Solve for one right-hand side. x and y may be the same array.

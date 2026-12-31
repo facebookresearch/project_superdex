@@ -435,7 +435,7 @@ void RelaxedILUPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>:
       // store's address is known early and the CPU doesn't speculate that read past the store and
       // flush the pipeline.
       // TODO: Explore a more principled fix, e.g. precomputing the update destinations once per
-      // factor sparsity pattern, as IncompleteCholeskyPrec's natural-order productTargets do.
+      // factor sparsity pattern.
       NonConstPtr pw = p + 1;
       if ((pw == colIdx.size()) || (jColIdx[pp] != colIdx[pw])) {
         pw = iw[jColIdx[pp]];

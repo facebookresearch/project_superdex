@@ -130,35 +130,18 @@ static RowMatrix<real, 5, 5> U{
     1.61721508012528_r, -0.6183469424008423_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r,
     1.271867547672921_r};
 
-[[nodiscard]] static Graph<int, int> MakeClosedDistanceTwoGraph(int numVertices) {
-  std::vector<std::vector<int>> rows(numVertices);
-  for (int row = 0; row < numVertices; ++row) {
-    for (int offset = -2; offset <= 2; ++offset) {
-      int const col = (row + offset + numVertices) % numVertices;
-      rows[row].push_back(col);
-    }
-  }
-  return MakeSparsityGraph(std::move(rows), numVertices);
-}
-
-// A symmetric matrix with the block pattern of MakeClosedDistanceTwoGraph. For block sizes above 1,
-// its off-diagonal blocks aren't symmetric themselves.
-template <int kBlockSize, int kBlocks>
-[[nodiscard]] static auto MakeClosedDistanceTwoMatrix(real diagonal, real diagonalStep) {
-  constexpr int kSize = kBlockSize * kBlocks;
-  auto dense = RowMatrix<real, kSize, kSize>::Zero();
-  for (int i = 0; i < kSize; ++i) {
-    dense(i, i) = diagonal + real(i) * diagonalStep;
-  }
-  for (int block = 0; block < kBlocks; ++block) {
-    for (int distance = 1; distance <= 2; ++distance) {
-      int const neighbor = (block + distance) % kBlocks;
-      for (int i = 0; i < kBlockSize; ++i) {
-        for (int j = 0; j < kBlockSize; ++j) {
-          real const value = -0.01_r * real(1 + i + kBlockSize * j);
-          dense(block * kBlockSize + i, neighbor * kBlockSize + j) = value;
-          dense(neighbor * kBlockSize + j, block * kBlockSize + i) = value;
-        }
+// A random SPD matrix where each block row is coupled to the two before and after it, cyclically.
+template <int kBlockSize>
+[[nodiscard]] static Matrix<real> MakeCyclicMatrix(
+    int numBlocks,
+    mochi_default_random_engine& rng) {
+  auto dense = test::CreateBlockBandedMatrix<real, kBlockSize>(
+      numBlocks, /*bandwidth*/ numBlocks - 1, rng, /*enforceDiagonallyDominant*/ true);
+  for (int i = 0; i < dense.Rows(); ++i) {
+    for (int j = 0; j < dense.Cols(); ++j) {
+      int const distance = Abs(i / kBlockSize - j / kBlockSize);
+      if (Min(distance, numBlocks - distance) > 2) {
+        dense(i, j) = 0_r;
       }
     }
   }
@@ -166,96 +149,17 @@ template <int kBlockSize, int kBlocks>
 }
 
 template <typename Preconditioner, typename MatrixType>
-void CheckNaturalOrderSolve(
-    Preconditioner const& preconditioner,
-    MatrixType const& matrix,
-    int seed) {
+void CheckExactSolve(Preconditioner const& preconditioner, MatrixType const& matrix, int seed) {
   int const size = matrix.Rows();
   Matrix<real> expected(size, 3), rhs(size, 3), result(size, 3);
   expected.SetRandom(seed);
   rhs = matrix * expected;
   preconditioner(rhs, result);
-  auto const tolerance = 1024_r * size * std::numeric_limits<real>::epsilon();
+  auto const tolerance = 8_r * size * std::numeric_limits<real>::epsilon();
   EXPECT_TRUE(test::NearEqualMatrices(result, expected, tolerance));
 
   preconditioner(rhs, rhs); // In place
   EXPECT_TRUE(test::NearEqualMatrices(rhs, expected, tolerance));
-}
-
-template <int kBlockSize>
-void CheckNaturalOrderCompletionConstructAndUpdate() {
-  int constexpr kBlocks = 8;
-  int constexpr kSize = kBlockSize * kBlocks;
-  auto dense =
-      MakeClosedDistanceTwoMatrix<kBlockSize, kBlocks>(/*diagonal*/ 8_r, /*diagonalStep*/ 0.01_r);
-  auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
-  using Prec = IncompleteCholeskyPrec<decltype(sparse)>;
-  Prec prec(sparse, NaturalOrderCompletion{}, /*alphaShift*/ 0_r);
-  EXPECT_EQ(PreconditionerType::IC0, prec.GetType());
-  CheckNaturalOrderSolve(prec, dense, 123);
-  auto const baselineDense = dense;
-  auto baselinePrec = prec;
-
-  for (int i = 0; i < kSize; ++i) {
-    dense(i, i) += 0.5_r;
-    sparse.SetValue(i, i, dense(i, i));
-  }
-  prec.Update(sparse);
-  CheckNaturalOrderSolve(baselinePrec, baselineDense, 124);
-  CheckNaturalOrderSolve(prec, dense, 124);
-
-  dense(0, kBlockSize + 1) = -0.1_r;
-  dense(kBlockSize + 1, 0) = -0.1_r;
-  sparse.SetValue(0, kBlockSize + 1, dense(0, kBlockSize + 1));
-  sparse.SetValue(kBlockSize + 1, 0, dense(kBlockSize + 1, 0));
-  prec.Update(sparse);
-  CheckNaturalOrderSolve(prec, dense, 125);
-
-  real constexpr kAlphaShift = 0.1_r;
-  Prec shiftedPrec(sparse, NaturalOrderCompletion{}, kAlphaShift);
-  auto checkShifted = [&](int seed) {
-    auto shiftedDense = dense;
-    real const shift = kAlphaShift * Trace(dense) / dense.Rows();
-    for (int i = 0; i < kSize; ++i) {
-      shiftedDense(i, i) += shift;
-    }
-    CheckNaturalOrderSolve(shiftedPrec, shiftedDense, seed);
-  };
-  checkShifted(126);
-  for (int update = 0; update < 2; ++update) {
-    dense(update, update) += 0.25_r;
-    sparse.SetValue(update, update, dense(update, update));
-    shiftedPrec.Update(sparse);
-    checkShifted(127 + update);
-  }
-}
-
-TEST(IncompleteCholeskyPrec, NaturalOrderCompletionConstructAndUpdate) {
-  EXPECT_EQ(0, krylov::details::CompleteCholeskyPatternNaturalOrder(Graph<int, int>{}).size());
-  int constexpr kPatternBlocks = 256;
-  auto completed = krylov::details::CompleteCholeskyPatternNaturalOrder(
-      MakeClosedDistanceTwoGraph(kPatternBlocks));
-  EXPECT_EQ(9 * kPatternBlocks - 20, completed.NumTargets());
-
-  CheckNaturalOrderCompletionConstructAndUpdate<1>();
-  CheckNaturalOrderCompletionConstructAndUpdate<2>();
-  CheckNaturalOrderCompletionConstructAndUpdate<3>();
-  CheckNaturalOrderCompletionConstructAndUpdate<4>();
-  CheckNaturalOrderCompletionConstructAndUpdate<5>();
-
-  int constexpr kChordalBlockSize = 2;
-  auto chordal = A;
-  auto chordalSparse = ToBlockSparseMatrix<kChordalBlockSize>(chordal, /*pruneZeros*/ true);
-  using ChordalPrec = IncompleteCholeskyPrec<decltype(chordalSparse)>;
-  ChordalPrec chordalPrec(chordalSparse, NaturalOrderCompletion{}, /*alphaShift*/ 0_r);
-  CheckNaturalOrderSolve(chordalPrec, chordal, 127);
-
-  chordal(0, kChordalBlockSize + 1) = -0.08_r;
-  chordal(kChordalBlockSize + 1, 0) = -0.08_r;
-  chordalSparse.SetValue(0, kChordalBlockSize + 1, chordal(0, kChordalBlockSize + 1));
-  chordalSparse.SetValue(kChordalBlockSize + 1, 0, chordal(kChordalBlockSize + 1, 0));
-  chordalPrec.Update(chordalSparse);
-  CheckNaturalOrderSolve(chordalPrec, chordal, 128);
 }
 
 template <int kBlockSize>
@@ -283,8 +187,8 @@ template <int kBlockSize>
 void CheckBlockPrecDroppedFillAndMultiRhs() {
   constexpr int kBlocks = 6;
   constexpr int kSize = kBlocks * kBlockSize;
-  auto dense =
-      MakeClosedDistanceTwoMatrix<kBlockSize, kBlocks>(/*diagonal*/ 4_r, /*diagonalStep*/ 0.05_r);
+  auto rng = RandomGenerator(123);
+  auto dense = MakeCyclicMatrix<kBlockSize>(kBlocks, rng);
   auto physical = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
   auto const tolerance = real(256 * kSize) * std::numeric_limits<real>::epsilon();
   BlockPrec<kBlockSize> prec(physical, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
@@ -332,9 +236,12 @@ TEST(IncompleteCholeskyPrec, BlockDroppedFillAndMultiRhs) {
   CheckBlockPrecDroppedFillAndMultiRhs<4>();
 }
 
+using CyclicPentadiagonal = mochi::krylov::details::CyclicBlockPentadiagonalCholesky<real>;
+
 class BlockPrecAccess : public BlockPrec<4> {
  public:
   using BlockPrec<4>::IncompleteCholeskyPrec;
+  using BlockPrec<4>::_cyclicPentadiagonal;
   using BlockPrec<4>::_pentadiagonal;
 };
 
@@ -353,16 +260,17 @@ TEST(IncompleteCholeskyPrec, BlockPentadiagonal) {
     auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
     // There's no fill, so every fill level gives the exact factorization.
     BlockPrecAccess prec(sparse, /*fillInLevel*/ numBlocks % 3, /*alphaShift*/ 0_r);
-    BlockPrecAccess completedPrec(sparse, NaturalOrderCompletion{}, /*alphaShift*/ 0_r);
     BlockPrecAccess const shiftedPrec(sparse, /*fillInLevel*/ 0, /*alphaShift*/ 0.1_r);
     EXPECT_EQ(numBlocks > 1, prec._pentadiagonal.has_value());
-    EXPECT_EQ(numBlocks > 1, completedPrec._pentadiagonal.has_value());
     EXPECT_FALSE(shiftedPrec._pentadiagonal.has_value());
+    EXPECT_FALSE(CyclicPentadiagonal::Supports(sparse));
+    if (numBlocks > 1) {
+      CheckExactSolve(BlockPrecAccess(sparse, ExactFactorization{}), dense, 122);
+    }
 
     auto const check = [&] {
       int const size = dense.Rows();
-      CheckNaturalOrderSolve(prec, dense, 123);
-      CheckNaturalOrderSolve(completedPrec, dense, 124);
+      CheckExactSolve(prec, dense, 123);
 
       auto const tolerance = real(256 * size) * std::numeric_limits<real>::epsilon();
       CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, size, 126, tolerance);
@@ -374,7 +282,6 @@ TEST(IncompleteCholeskyPrec, BlockPentadiagonal) {
     dense = makeMatrix(numBlocks);
     sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
     prec.Update(sparse);
-    completedPrec.Update(sparse);
     check();
   }
 
@@ -386,6 +293,43 @@ TEST(IncompleteCholeskyPrec, BlockPentadiagonal) {
       /*fillInLevel*/ 0,
       /*alphaShift*/ 0_r);
   EXPECT_FALSE(swappedPrec._pentadiagonal.has_value());
+}
+
+TEST(IncompleteCholeskyPrec, CyclicBlockPentadiagonal) {
+  constexpr int kBlockSize = 4;
+
+  auto rng = RandomGenerator(123);
+  // With three rows, all of them are neighbors, as in the matrices without wraparound. The first
+  // two and the last four rows are special, and some of them coincide up to five rows.
+  for (int numBlocks = 3; numBlocks <= 10; ++numBlocks) {
+    auto dense = MakeCyclicMatrix<kBlockSize>(numBlocks, rng);
+    auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
+    BlockPrecAccess prec(sparse, ExactFactorization{});
+    BlockPrecAccess const zeroFillPrec(sparse, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
+    EXPECT_EQ(PreconditionerType::IC0, prec.GetType());
+    EXPECT_EQ(numBlocks == 3, prec._pentadiagonal.has_value());
+    EXPECT_EQ(numBlocks > 3, prec._cyclicPentadiagonal.has_value());
+    EXPECT_FALSE(zeroFillPrec._cyclicPentadiagonal.has_value());
+
+    auto const check = [&] {
+      int const size = dense.Rows();
+      CheckExactSolve(prec, dense, 123);
+      auto const tolerance = real(256 * size) * std::numeric_limits<real>::epsilon();
+      CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, size, 124, tolerance);
+    };
+    check();
+
+    dense = MakeCyclicMatrix<kBlockSize>(numBlocks, rng);
+    sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
+    prec.Update(sparse);
+    check();
+  }
+
+  // Swapping two rows and columns keeps the number of blocks of every row.
+  auto const swapped = test::ApplySymmetricPermutation<kBlockSize>(
+      MakeCyclicMatrix<kBlockSize>(8, rng), DynamicArray<int>{3, 1, 2, 0, 4, 5, 6, 7});
+  EXPECT_FALSE(
+      CyclicPentadiagonal::Supports(ToBlockSparseMatrix<kBlockSize>(swapped, /*pruneZeros*/ true)));
 }
 
 TEST(IncompleteCholeskyPrec, BlockFillAndUpdateAreExact) {
