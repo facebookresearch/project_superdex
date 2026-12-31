@@ -21,6 +21,7 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 using namespace mochi;
 using namespace mochi::simd_test;
@@ -886,26 +887,23 @@ TEST(Vec4r, SimdZero) {
   EXPECT_VEC4R(0_r, 0_r, 0_r, 0_r, SimdZero<Vec4r>());
 }
 
+template <int kPattern>
+static void CheckShuffle() {
+  constexpr int x = kPattern % 4;
+  constexpr int y = kPattern / 4 % 4;
+  constexpr int z = kPattern / 16 % 4;
+  constexpr int w = kPattern / 64;
+  auto const a = Vec4r{1_r, 2_r, 3_r, 4_r};
+  auto const b = 10_r * a;
+
+  EXPECT_EQ((Vec4r{a[x], a[y], a[z], a[w]}), (Shuffle<x, y, z, w>(a)));
+  EXPECT_EQ((Vec4r{a[x], a[y], b[z], b[w]}), (Shuffle<x, y, z, w>(a, b)));
+}
+
 TEST(Vec4r, Shuffle) {
-  auto a = Vec4r{1_r, 2_r, 3_r, 4_r};
-  auto b = Vec4r{5_r, 6_r, 7_r, 8_r};
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 4_r, a);
-  EXPECT_VEC4R(5_r, 6_r, 7_r, 8_r, b);
-
-  // Shuffle single Vec4r
-  EXPECT_VEC4R(1_r, 2_r, 3_r, 4_r, (Shuffle<0, 1, 2, 3>(a))); // same
-  EXPECT_VEC4R(2_r, 3_r, 4_r, 1_r, (Shuffle<1, 2, 3, 0>(a))); // left shift
-  EXPECT_VEC4R(4_r, 1_r, 2_r, 3_r, (Shuffle<3, 0, 1, 2>(a))); // right shift
-  EXPECT_VEC4R(2_r, 1_r, 4_r, 3_r, (Shuffle<1, 0, 3, 2>(a))); // flip pairs
-  EXPECT_VEC4R(4_r, 3_r, 2_r, 1_r, (Shuffle<3, 2, 1, 0>(a))); // reverse
-  EXPECT_VEC4R(1_r, 1_r, 1_r, 1_r, (Shuffle<0, 0, 0, 0>(a))); // broadcast 0
-  EXPECT_VEC4R(2_r, 2_r, 2_r, 2_r, (Shuffle<1, 1, 1, 1>(a))); // broadcast 1
-
-  // Shuffle two Vec4fs
-  EXPECT_VEC4R(1_r, 2_r, 5_r, 6_r, (Shuffle<0, 1, 0, 1>(a, b)));
-  EXPECT_VEC4R(1_r, 2_r, 7_r, 8_r, (Shuffle<0, 1, 2, 3>(a, b)));
-  EXPECT_VEC4R(1_r, 1_r, 5_r, 5_r, (Shuffle<0, 0, 0, 0>(a, b)));
-  EXPECT_VEC4R(2_r, 2_r, 6_r, 6_r, (Shuffle<1, 1, 1, 1>(a, b)));
+  []<int... kPatterns>(std::integer_sequence<int, kPatterns...>) {
+    (CheckShuffle<kPatterns>(), ...);
+  }(std::make_integer_sequence<int, 256>{});
 }
 
 #if MOCHI_USE_SIMD // SignBitMask is a utility only implemented in native SIMD types
