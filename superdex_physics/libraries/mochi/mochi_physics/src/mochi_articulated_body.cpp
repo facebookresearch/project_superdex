@@ -964,7 +964,9 @@ void articulated::compound::InitializeDifferentiablePoseController(
     ecs::Entity e) {
   // Component to store gradients wrt pose targets.
   auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
-  reg.emplace<CDiffTargetPoseGrad>(e, props.reducedDofsDim);
+  reg.emplace<CDiffTargetPoseGrad<InputGradSlot::Current>>(e, props.reducedDofsDim);
+  reg.emplace<CDiffTargetPoseGrad<InputGradSlot::Previous>>(e, props.reducedDofsDim);
+  reg.emplace<CDiffTargetPoseGrad<InputGradSlot::Propagated>>(e, props.reducedDofsDim);
   reg.emplace<CDiffControllerForceGrad>(e, props.reducedDofsDim);
 
   // Component to track which forward function owns each controller-target gradient.
@@ -997,7 +999,12 @@ void articulated::compound::RemoveDifferentiablePoseController(ecs::Registry& re
 
   // Remove/resize components of the articulated actor
   ecs::Get<CActorDiffInputInfo>(reg, e).dofsSize = 0;
-  reg.remove<CDiffTargetPoseGrad, CDiffControllerForceGrad, CTargetOwners>(e);
+  reg.remove<
+      CDiffTargetPoseGrad<InputGradSlot::Current>,
+      CDiffTargetPoseGrad<InputGradSlot::Previous>,
+      CDiffTargetPoseGrad<InputGradSlot::Propagated>,
+      CDiffControllerForceGrad,
+      CTargetOwners>(e);
 
   // Remove components of the links
   for (auto link : ecs::Get<CGroupMembers const>(reg, e).actors) {

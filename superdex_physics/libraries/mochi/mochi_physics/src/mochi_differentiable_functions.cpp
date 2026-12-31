@@ -381,8 +381,9 @@ static void AddControllerTargetVelocityGradient(
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
   ColumnVector<real> rotationIncrement((-dtCurrent) * velocity, &allocator);
   // Target covectors are pose-dual, not normalized velocity adjoints.
-  ColumnVector<real> gradient(
-      (-dtCurrent) * ecs::Get<CDiffTargetPoseGrad const>(reg, e).previous, &allocator);
+  auto const& previousGrad =
+      ecs::Get<CDiffTargetPoseGrad<InputGradSlot::Previous> const>(reg, e).value;
+  ColumnVector<real> gradient((-dtCurrent) * previousGrad, &allocator);
   articulated::TransportInputOfLieJacobian(
       joints->jointTypes,
       joints->dofInfo,
@@ -406,9 +407,10 @@ TargetPoseBackward(Actor const* actor, TargetOwner owner, Span<real> outGradPose
     return;
   }
 
-  // `current` already includes the old-target pullback when a velocity target was imposed,
+  // `Current` already includes the old-target pullback when a velocity target was imposed,
   // including the zero target velocity of a reset.
-  AsView(outGradPose) = AsConstView(ecs::Get<CDiffTargetPoseGrad const>(reg, e).current);
+  AsView(outGradPose) =
+      AsConstView(ecs::Get<CDiffTargetPoseGrad<InputGradSlot::Current> const>(reg, e).value);
 
   // Convert from Lie gradient to rotation vector gradient.
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradPose);
@@ -506,10 +508,11 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   }
 
   if (ecs::Has<CControllerConstraints>(reg, e)) {
-    auto const& targetPoseGrad = ecs::Get<CDiffTargetPoseGrad const>(reg, e);
     auto const& owner = ecs::Get<CTargetOwners const>(reg, e);
     if (owner.newPoseOwner == TargetOwner::PoseFromJoints) {
-      outGrad += AsConstView(targetPoseGrad.current);
+      auto const& targetPoseGrad =
+          ecs::Get<CDiffTargetPoseGrad<InputGradSlot::Current> const>(reg, e);
+      outGrad += AsConstView(targetPoseGrad.value);
     }
   }
 
@@ -563,7 +566,8 @@ void diffsim::SetExternalForcesOnDofsBackward(
   }
 
   int const numDofs = actor->GetNumDofs();
-  auto const& forceGrad = ecs::Get<CDiffExternalForceGrad const>(reg, e).current;
+  auto const& forceGrad =
+      ecs::Get<CDiffExternalForceGrad<InputGradSlot::Current> const>(reg, e).value;
 
   for (int i = 0; i < isize(dofIndices); ++i) {
     MOCHI_ERROR_IF(dofIndices[i] >= numDofs || dofIndices[i] < 0, error, "DOF index out of range.");

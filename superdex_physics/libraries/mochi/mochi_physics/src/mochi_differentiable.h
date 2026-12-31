@@ -162,24 +162,32 @@ struct CDiffContainerState : public ColumnVector<real> {
 struct CDiffContainerDerivedState : public ColumnVector<real> {
   using ColumnVector<real>::ColumnVector;
 };
-// Component to store gradients wrt pose targets computed during the back-propagation step.
+
+// Input duals read Current and Previous for this step. Only Propagated carries across steps.
+enum class InputGradSlot { Current, Previous, Propagated };
+
+} // namespace mochi
+MOCHI_ENUM_BEGIN(mochi::InputGradSlot);
+MOCHI_ENUM_ITEM(Current);
+MOCHI_ENUM_ITEM(Previous);
+MOCHI_ENUM_ITEM(Propagated);
+MOCHI_ENUM_END();
+namespace mochi {
+
+// Lie gradients wrt pose targets. Current includes the pullback of a reconstructed old target.
+// Previous holds the old-target gradient before the controller chain pullback.
+template <InputGradSlot kSlot>
 struct CDiffTargetPoseGrad : NoCopy {
-  ColumnVector<real> current; // Current-target Lie gradient, including a reconstructed old target
-  ColumnVector<real> previous; // Old-target Lie gradient before the controller chain pullback
-  ColumnVector<real> propagated; // Gradient accumulated from previous steps
+  ColumnVector<real> value;
 
   CDiffTargetPoseGrad() = default;
-  explicit CDiffTargetPoseGrad(int size)
-      : current(ColumnVector<real>::Zero(size)),
-        previous(ColumnVector<real>::Zero(size)),
-        propagated(ColumnVector<real>::Zero(size)) {}
+  explicit CDiffTargetPoseGrad(int size) : value(ColumnVector<real>::Zero(size)) {}
 
-  MOCHI_STRUCT_BEGIN(mochi::CDiffTargetPoseGrad);
-  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_TEMPLATE_BEGIN(mochi::CDiffTargetPoseGrad, kSlot);
+  MOCHI_ATTRIBUTE_IF(kSlot == InputGradSlot::Propagated, CaptureState);
   MOCHI_ATTRIBUTE(HasAdjoint);
-  MOCHI_FIELD(propagated);
-  // `current` and `previous` are not captured.
-  MOCHI_STRUCT_END();
+  MOCHI_FIELD(value);
+  MOCHI_TEMPLATE_END();
 };
 // Component to store the adjoint z of the back-propagation solve in the DoFs of an actor, read by
 // the friction anchor adjoints. On articulated links, it is the adjoint in their rigid DoFs, set
@@ -208,23 +216,21 @@ struct CExternalForcesSetStep {
   MOCHI_FIELD(value);
   MOCHI_STRUCT_END();
 };
-// Component to store the gradient wrt the external forces of an actor as they were written, read by
-// SetExternalForcesOnDofsBackward. Forces persist across steps, so it includes the gradient of the
-// later steps that inherited them.
+// SetExternalForcesOnDofsBackward reads Current, the gradient wrt the forces as written.
+// Propagated carries the contribution of later steps that inherited the forces.
+template <InputGradSlot kSlot>
 struct CDiffExternalForceGrad : NoCopy {
-  ColumnVector<real> current; // Gradient wrt the forces of the step and of later inheriting steps
-  ColumnVector<real> propagated; // Gradient from later steps that inherited the forces
+  static_assert(kSlot != InputGradSlot::Previous);
+  ColumnVector<real> value;
 
   CDiffExternalForceGrad() = default;
-  explicit CDiffExternalForceGrad(int size)
-      : current(ColumnVector<real>::Zero(size)), propagated(ColumnVector<real>::Zero(size)) {}
+  explicit CDiffExternalForceGrad(int size) : value(ColumnVector<real>::Zero(size)) {}
 
-  MOCHI_STRUCT_BEGIN(mochi::CDiffExternalForceGrad);
-  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_TEMPLATE_BEGIN(mochi::CDiffExternalForceGrad, kSlot);
+  MOCHI_ATTRIBUTE_IF(kSlot == InputGradSlot::Propagated, CaptureState);
   MOCHI_ATTRIBUTE(HasAdjoint);
-  MOCHI_FIELD(propagated);
-  // `current` is not captured.
-  MOCHI_STRUCT_END();
+  MOCHI_FIELD(value);
+  MOCHI_TEMPLATE_END();
 };
 // Anchor-offset adjoints parallel to the corresponding Active/Pending anchor set. Pending carries
 // incoming and handed-off state adjoints; Active accumulates the step-used-anchor adjoints.
@@ -319,8 +325,8 @@ void EmplaceConstraintDifferentiabilityComponents(ecs::Registry& reg, ecs::Entit
 void ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
     CDiffDerivedVelGrad& outDerivedVelGrad,
-    CDiffExternalForceGrad& outExternalForceGrad,
-    CDiffTargetPoseGrad* outTargetPoseGrad);
+    CDiffExternalForceGrad<InputGradSlot::Propagated>& outExternalForceGrad,
+    CDiffTargetPoseGrad<InputGradSlot::Propagated>* outTargetPoseGrad);
 
 // System to reset the friction anchor adjoints between runs. Separate from
 // ResetBackPropagationContainers, because articulated links have anchor adjoints but no state

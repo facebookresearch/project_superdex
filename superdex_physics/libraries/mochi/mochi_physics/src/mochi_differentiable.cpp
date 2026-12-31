@@ -91,35 +91,37 @@ static void UpdateTargetPoseGrad(
     CTargetOwners const& owner,
     CArticulatedBodyShape const& bodyShape,
     CControllerPrescribedMotion const& motion,
-    CDiffTargetPoseGrad& outTargetPoseGrad) {
+    CDiffTargetPoseGrad<InputGradSlot::Current>& outCurrentGrad,
+    CDiffTargetPoseGrad<InputGradSlot::Previous>& outPreviousGrad,
+    CDiffTargetPoseGrad<InputGradSlot::Propagated>& outPropagatedGrad) {
   MOCHI_ASSERT_VERBOSE(owner.velStep < stepCounter, "Inconsistent step counter");
   MOCHI_ASSERT_VERBOSE(owner.newPoseStep < stepCounter, "Inconsistent step counter");
 
   // Accumulate current input gradient (adds propagated from previous step).
-  outTargetPoseGrad.current =
-      outTargetPoseGrad.propagated + currentGrad.MiddleRows(offset.dofsOffset, size.dofsSize);
+  outCurrentGrad.value =
+      outPropagatedGrad.value + currentGrad.MiddleRows(offset.dofsOffset, size.dofsSize);
 
   // Set previous input gradient.
-  outTargetPoseGrad.previous = previousGrad.MiddleRows(offset.dofsOffset, size.dofsSize);
+  outPreviousGrad.value = previousGrad.MiddleRows(offset.dofsOffset, size.dofsSize);
 
   // Reconstructed old targets pull back by Exp(-dtCurrent * omega)^T.
   if (owner.velStep == stepCounter - 1) {
     real const dtCurrent = backPropStep->dtCurrent;
     MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
-    ColumnVector<real> oldPoseGrad(outTargetPoseGrad.previous, &allocator);
+    ColumnVector<real> oldPoseGrad(outPreviousGrad.value, &allocator);
     ColumnVector<real> rotationIncrement((-dtCurrent) * motion.targetVelocity, &allocator);
     auto const* joints = bodyShape.shape->GetJointsData();
     articulated::TransportArticulatedGradientByRotationIncrement(
         joints->jointTypes, joints->dofInfo, AsConstView(rotationIncrement), AsView(oldPoseGrad));
-    outTargetPoseGrad.current += oldPoseGrad;
-    outTargetPoseGrad.propagated.SetZero();
+    outCurrentGrad.value += oldPoseGrad;
+    outPropagatedGrad.value.SetZero();
   } else {
     // Without a pending velocity, the old target was copied from the last step's current target.
-    outTargetPoseGrad.propagated = outTargetPoseGrad.previous;
+    outPropagatedGrad.value = outPreviousGrad.value;
   }
   // Propagate newPose gradient only if newPose was inherited (not set at this step).
   if (owner.newPoseStep < stepCounter - 1) {
-    outTargetPoseGrad.propagated += outTargetPoseGrad.current;
+    outPropagatedGrad.value += outCurrentGrad.value;
   }
 }
 
@@ -716,14 +718,15 @@ static void SetSolveAdjoint(
     CDofOffset const& offset,
     CExternalForcesSetStep const& setStep,
     CDiffSolveAdjoint& outSolveAdjoint,
-    CDiffExternalForceGrad& outExternalForceGrad) {
+    CDiffExternalForceGrad<InputGradSlot::Current>& outCurrentForceGrad,
+    CDiffExternalForceGrad<InputGradSlot::Propagated>& outPropagatedForceGrad) {
   MOCHI_ASSERT_VERBOSE(setStep.value < stepCounter, "Inconsistent step counter");
   outSolveAdjoint = zSolve.MiddleRows(offset.dofsOffset, size.dofsSize);
-  outExternalForceGrad.current = outExternalForceGrad.propagated - AsConstView(outSolveAdjoint);
+  outCurrentForceGrad.value = outPropagatedForceGrad.value - AsConstView(outSolveAdjoint);
   if (setStep.value < stepCounter - 1) {
-    outExternalForceGrad.propagated = outExternalForceGrad.current;
+    outPropagatedForceGrad.value = outCurrentForceGrad.value;
   } else {
-    outExternalForceGrad.propagated.SetZero();
+    outPropagatedForceGrad.value.SetZero();
   }
 }
 
@@ -1102,12 +1105,13 @@ void mochi::EmplaceDifferentiabilityComponents(
   reg.emplace<CDiffContainerState>(e, dofInfo.dofsSize);
   reg.emplace<CDiffContainerDerivedState>(e, numDerivedStateDofs);
   reg.emplace<CDiffSolveAdjoint>(e, dofInfo.dofsSize);
+  reg.emplace<CDiffExternalForceGrad<InputGradSlot::Current>>(e, dofInfo.dofsSize);
   reg.emplace<CExternalForcesSetStep>(e);
 
   // Emplace components to store adjoints per-entity across BackPropagate calls.
   reg.emplace<CDiffStateGrad>(e, dofInfo.dofsSize);
   reg.emplace<CDiffDerivedVelGrad>(e, numDerivedStateDofs);
-  reg.emplace<CDiffExternalForceGrad>(e, dofInfo.dofsSize);
+  reg.emplace<CDiffExternalForceGrad<InputGradSlot::Propagated>>(e, dofInfo.dofsSize);
 }
 
 // Emplaces the anchor-offset adjoints of an actor with friction anchors, and the index of its
@@ -1149,13 +1153,13 @@ void mochi::EmplaceConstraintDifferentiabilityComponents(ecs::Registry& reg, ecs
 void mochi::ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
     CDiffDerivedVelGrad& outDerivedVelGrad,
-    CDiffExternalForceGrad& outExternalForceGrad,
-    CDiffTargetPoseGrad* outTargetPoseGrad) {
+    CDiffExternalForceGrad<InputGradSlot::Propagated>& outExternalForceGrad,
+    CDiffTargetPoseGrad<InputGradSlot::Propagated>* outTargetPoseGrad) {
   outGradState.value.SetZero();
   outDerivedVelGrad.value.SetZero();
-  outExternalForceGrad.propagated.SetZero();
+  outExternalForceGrad.value.SetZero();
   if (outTargetPoseGrad) {
-    outTargetPoseGrad->propagated.SetZero();
+    outTargetPoseGrad->value.SetZero();
   }
 }
 
@@ -1212,8 +1216,11 @@ void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CDiffContainerDerivedState>(reg);
   ecs::RegisterComponent<CDiffSolveAdjoint>(reg);
   ecs::RegisterComponent<CExternalForcesSetStep>(reg);
-  ecs::RegisterComponent<CDiffExternalForceGrad>(reg);
-  ecs::RegisterComponent<CDiffTargetPoseGrad>(reg);
+  ecs::RegisterComponent<CDiffExternalForceGrad<InputGradSlot::Current>>(reg);
+  ecs::RegisterComponent<CDiffExternalForceGrad<InputGradSlot::Propagated>>(reg);
+  ecs::RegisterComponent<CDiffTargetPoseGrad<InputGradSlot::Current>>(reg);
+  ecs::RegisterComponent<CDiffTargetPoseGrad<InputGradSlot::Previous>>(reg);
+  ecs::RegisterComponent<CDiffTargetPoseGrad<InputGradSlot::Propagated>>(reg);
   ecs::RegisterComponent<CDiffControllerForceGrad>(reg);
   ecs::RegisterComponent<CDiffStateGrad>(reg);
   ecs::RegisterComponent<CDiffDerivedVelGrad>(reg);
