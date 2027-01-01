@@ -409,7 +409,7 @@ class AMGActorPrec : public ActorPreconditioner<T> {
   static_assert(kBlockSize > 0, "Preconditioner block size must be positive");
   // Compensating the interaction entries outside the pattern, instead of discarding them, keeps
   // the fine matrix SPD whenever the full matrix is, as AMG requires.
-  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::AddAbsToDiagonal;
+  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::AddAbsBlocksToDiagonal;
 
   explicit AMGActorPrec(ActorPseudoMatrix<T> const& A) {
     MOCHI_ASSERT_VERBOSE(A.Rows() > 0, "Actor row count must be positive.");
@@ -473,7 +473,7 @@ class RigidBodyModesAMGActorPrec : public ActorPreconditioner<T> {
  public:
   // Compensating the interaction entries outside the pattern, instead of discarding them, keeps
   // the fine matrix SPD whenever the full matrix is, as AMG requires.
-  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::AddAbsToDiagonal;
+  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::AddAbsBlocksToDiagonal;
 
   explicit RigidBodyModesAMGActorPrec(ActorPseudoMatrix<T> const& A) {
     MOCHI_ASSERT_VERBOSE(A.Rows() > 0, "Actor row count must be positive.");

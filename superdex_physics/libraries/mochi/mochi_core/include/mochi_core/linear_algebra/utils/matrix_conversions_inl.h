@@ -19,6 +19,9 @@
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <algorithm>
+#include <array>
+#include <functional>
+#include <limits>
 
 namespace mochi::details {
 
@@ -86,6 +89,74 @@ void CheckDimensionsOffsets(
 }
 
 /**
+ * @brief Add to @p sum the compensation D of a missing block B on the diagonal block of its row:
+ * |B| if B is symmetric semidefinite, or else the absolute sum of each row, as a diagonal matrix.
+ *
+ * @details Removing B and its transpose, and adding the compensation of each one, changes the
+ * matrix by [D(B), -B; -B^T, D(B^T)]. This is positive semidefinite in both cases, up to rounding.
+ * For a symmetric semidefinite B, |B| is the smallest such D.
+ */
+template <typename BlockType, typename Scalar, int kBlockSize>
+MOCHI_FORCE_INLINE void AddAbsoluteBlock(
+    BlockType const& block,
+    RowMatrix<Scalar, kBlockSize, kBlockSize>& sum) {
+  Scalar trace{};
+  for (int i = 0; i < kBlockSize; ++i) {
+    trace += block(i, i);
+  }
+
+  // Rounding can turn the zero eigenvalues of a singular block into small ones of either sign, so
+  // accept B if it's semidefinite and symmetric up to this tolerance.
+  Scalar constexpr kRelativeTolerance = 10 * std::numeric_limits<Scalar>::epsilon();
+  Scalar const tolerance = kRelativeTolerance * Abs(trace);
+  Scalar const sign = Sign(trace);
+  bool isSemidefinite = trace != 0; // Only the zero block is semidefinite with a zero trace.
+  Scalar const invTrace = isSemidefinite ? 1 / trace : Scalar(0);
+  Matrix<Scalar, kBlockSize, kBlockSize> absoluteBlock MOCHI_NO_INIT;
+  // B / trace + kRelativeTolerance * I, which has no scale. Only the lower triangle.
+  Matrix<Scalar, kBlockSize, kBlockSize> normalized MOCHI_NO_INIT;
+  for (int i = 0; i < kBlockSize; ++i) {
+    absoluteBlock(i, i) = sign * block(i, i);
+    normalized(i, i) = invTrace * block(i, i) + kRelativeTolerance;
+    for (int j = 0; j < i; ++j) {
+      isSemidefinite &= Abs(block(i, j) - block(j, i)) <= tolerance;
+      Scalar const mean = Scalar(0.5) * (block(i, j) + block(j, i));
+      absoluteBlock(i, j) = sign * mean;
+      absoluteBlock(j, i) = absoluteBlock(i, j);
+      normalized(i, j) = invTrace * mean;
+    }
+  }
+
+  // B is semidefinite if Gaussian elimination finds only positive pivots. Scaling the other rows by
+  // the pivot, instead of dividing by it, preserves the signs.
+  for (int k = 0; k < kBlockSize; ++k) {
+    isSemidefinite &= normalized(k, k) > 0;
+    for (int i = k + 1; i < kBlockSize; ++i) {
+      for (int j = k + 1; j <= i; ++j) {
+        normalized(i, j) =
+            normalized(k, k) * normalized(i, j) - normalized(i, k) * normalized(j, k);
+      }
+    }
+  }
+
+  if (isSemidefinite) {
+    // D + B and D - B must be semidefinite. One of them is 2 * absoluteBlock, whose eigenvalues can
+    // be as low as -2 * tolerance, so add that much. The rest covers rounding and the asymmetry of
+    // B.
+    for (int i = 0; i < kBlockSize; ++i) {
+      absoluteBlock(i, i) += 4 * tolerance;
+    }
+    sum += absoluteBlock;
+  } else {
+    for (int i = 0; i < kBlockSize; ++i) {
+      for (int j = 0; j < kBlockSize; ++j) {
+        sum(i, i) += Abs(block(i, j));
+      }
+    }
+  }
+}
+
+/**
  * @brief Add the interaction matrices of an actor pseudo-matrix to a block sparse copy of its actor
  * matrix.
  *
@@ -104,6 +175,7 @@ void AddInteractionToBlockSparseMatrix(
     ActorPseudoMatrix<Scalar> const& actorMatrix,
     BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int>& ABsr) {
   using NonConstScalar = std::remove_const_t<Scalar>;
+  using Block = RowMatrix<NonConstScalar, kBlockSize, kBlockSize>;
   auto const& interactionMatrices = actorMatrix.interactionMatrices;
   int const AOffset = actorMatrix.offset;
   CheckDimensionsOffsets<kBlockSize>(interactionMatrices, ABsr, AOffset);
@@ -121,24 +193,59 @@ void AddInteractionToBlockSparseMatrix(
       Min(MakeConstSpan(params.dofScales)) > 0, "The scales of the DoFs must be positive.");
   auto const invDofScales = NonConstScalar(1) / params.dofScales;
 
-  [[maybe_unused]] auto const isCompensated = [&](int blockRow,
-                                                  int blockCol) MOCHI_FORCE_INLINE_LAMBDA {
-    if constexpr (kNearbyOnly) {
-      int const distance = Abs(blockRow - blockCol);
-      return Min(distance, ABsr.BlockRows() - distance) <= params.maxBlockDistance;
-    } else {
-      return true;
+  // Adds blocks to a block row. forEachBlock calls its argument once per block, with the column and
+  // the values, in ascending order of columns.
+  auto const addBlocks = [&](int blockRow, auto const& forEachBlock) MOCHI_FORCE_INLINE_LAMBDA {
+    auto const colIndices = ABsr.Indices(blockRow);
+    auto values = ABsr.Values(blockRow);
+    Block compensation = Block::Zero(); // On the diagonal block. Diagonal if kNearbyOnly.
+    bool hasMissingBlock = false;
+    auto target = colIndices.begin(); // Only moves forward, because the blocks are in order.
+    forEachBlock([&](int blockCol, auto const& block) MOCHI_FORCE_INLINE_LAMBDA {
+      while (target != colIndices.end() && *target < blockCol) {
+        ++target;
+      }
+      if (target != colIndices.end() && *target == blockCol) MOCHI_LIKELY {
+        values[static_cast<int>(target - colIndices.begin())] += block;
+        ++target;
+        return;
+      }
+
+      if constexpr (!kDiscard) {
+        int const distance = Abs(blockRow - blockCol);
+        if (kNearbyOnly && Min(distance, ABsr.BlockRows() - distance) > params.maxBlockDistance) {
+          return;
+        }
+        hasMissingBlock = true;
+        if constexpr (kNearbyOnly) {
+          for (int i = 0; i < kBlockSize; ++i) {
+            NonConstScalar rowSum{};
+            for (int j = 0; j < kBlockSize; ++j) {
+              rowSum += Abs(block(i, j)) * invDofScales[j];
+            }
+            compensation(i, i) += params.dofScales[i] * rowSum;
+          }
+        } else {
+          AddAbsoluteBlock(block, compensation);
+        }
+      }
+    });
+
+    if (hasMissingBlock) {
+      auto const diagonal = std::lower_bound(colIndices.begin(), colIndices.end(), blockRow);
+      MOCHI_ASSERT_VERBOSE(
+          diagonal != colIndices.end() && *diagonal == blockRow,
+          "Target matrix must contain every diagonal block.");
+      auto diagonalBlock = values[static_cast<int>(diagonal - colIndices.begin())];
+      if constexpr (kNearbyOnly) {
+        for (int i = 0; i < kBlockSize; ++i) {
+          diagonalBlock(i, i) += compensation(i, i);
+        }
+      } else {
+        diagonalBlock += compensation;
+      }
     }
   };
-  // What a compensated entry adds to the diagonal of its row.
-  [[maybe_unused]] auto const compensation =
-      [&](NonConstScalar value, int localRow, int localCol) MOCHI_FORCE_INLINE_LAMBDA {
-        if constexpr (kNearbyOnly) {
-          return Abs(value) * params.dofScales[localRow] * invDofScales[localCol];
-        } else {
-          return Abs(value);
-        }
-      };
 
   for (auto const& info : interactionMatrices) {
     auto const rOffset = info.rowOffset;
@@ -175,57 +282,17 @@ void AddInteractionToBlockSparseMatrix(
             continue;
           }
           MOCHI_ASSERT_VERBOSE(
-              std::is_sorted(blockColIdx.begin(), blockColIdx.end()), "Row entries are not sorted");
+              std::ranges::adjacent_find(blockColIdx, std::greater_equal<>{}) == blockColIdx.end(),
+              "The blocks of a row must be sorted and unique.");
           auto const blockValues = interactionBsr.Values(br);
-          int const aBlock = blockShift + br;
-          auto const aBlockColIdx = ABsr.Indices(aBlock);
-          auto aBlockValues = ABsr.Values(aBlock);
-          [[maybe_unused]] NonConstScalar diagonalIncrements[kBlockSize]{};
-          [[maybe_unused]] bool hasMissingBlock = false;
-          // The added blocks come in ascending order, so each search scans forward: past a hit, or
-          // from the first larger block after a miss.
-          auto searchBegin = aBlockColIdx.begin();
-          for (int k = static_cast<int>(
-                   std::ranges::lower_bound(blockColIdx, bStart) - blockColIdx.begin());
-               (k < isize(blockColIdx)) && (blockColIdx[k] < bEnd);
-               ++k) {
-            auto const aLocalBlock = blockShift + blockColIdx[k];
-            auto const targetBlock = std::find_if(
-                searchBegin, aBlockColIdx.end(), [&](int c) { return c >= aLocalBlock; });
-            bool const targetBlockIsMissing =
-                targetBlock == aBlockColIdx.end() || *targetBlock != aLocalBlock;
-            searchBegin = targetBlockIsMissing ? targetBlock : targetBlock + 1;
-            if (targetBlockIsMissing) MOCHI_UNLIKELY {
-              if constexpr (!kDiscard) {
-                if (isCompensated(aBlock, aLocalBlock)) {
-                  hasMissingBlock = true;
-                  for (int localRow = 0; localRow < kBlockSize; ++localRow) {
-                    for (int localCol = 0; localCol < kBlockSize; ++localCol) {
-                      diagonalIncrements[localRow] +=
-                          compensation(blockValues[k](localRow, localCol), localRow, localCol);
-                    }
-                  }
-                }
-              }
-              continue;
+          addBlocks(blockShift + br, [&](auto const& addBlock) MOCHI_FORCE_INLINE_LAMBDA {
+            for (int k = static_cast<int>(
+                     std::ranges::lower_bound(blockColIdx, bStart) - blockColIdx.begin());
+                 (k < isize(blockColIdx)) && (blockColIdx[k] < bEnd);
+                 ++k) {
+              addBlock(blockShift + blockColIdx[k], blockValues[k]);
             }
-            auto const targetBlockIndex = int(targetBlock - aBlockColIdx.begin());
-            aBlockValues[targetBlockIndex] += blockValues[k];
-          }
-          if constexpr (!kDiscard) {
-            if (hasMissingBlock) {
-              auto const diagonalBlock =
-                  std::lower_bound(aBlockColIdx.begin(), aBlockColIdx.end(), aBlock);
-              MOCHI_ASSERT_VERBOSE(
-                  diagonalBlock != aBlockColIdx.end() && *diagonalBlock == aBlock,
-                  "Target matrix must contain every diagonal block.");
-              auto diagonalValues =
-                  aBlockValues[static_cast<int>(diagonalBlock - aBlockColIdx.begin())];
-              for (int localRow = 0; localRow < kBlockSize; ++localRow) {
-                diagonalValues(localRow, localRow) += diagonalIncrements[localRow];
-              }
-            }
-          }
+          });
         }
       };
       // TODO Generalize the heuristic '100' value for any block size
@@ -245,85 +312,90 @@ void AddInteractionToBlockSparseMatrix(
       if (localNnz == 0) {
         continue;
       }
-      auto workerTask = [&, AOffset, rOffset, cOffset, localColStart, localColEnd](
-                            int rStart, int rEnd) {
-        auto const& interactionSparse = *sp;
-        for (int r = rStart; r < rEnd; ++r) {
-          auto const localColIdx = interactionSparse.Indices(r);
-          if (localColIdx.empty()) {
+      int const shift = AOffset - rOffset; // From the DoFs of ABsr to those of the interaction.
+      auto workerTask = [&, shift, localRowStart, localRowEnd, localColStart, localColEnd](
+                            int blockRowInit, int blockRowStop) {
+        for (int blockRow = blockRowInit; blockRow < blockRowStop; ++blockRow) {
+          int const firstRow = blockRow * kBlockSize + shift;
+          if (sp->NumNonZerosInRowRange(
+                  Max(firstRow, localRowStart), Min(firstRow + kBlockSize, localRowEnd)) == 0) {
             continue;
           }
-          MOCHI_ASSERT_VERBOSE(
-              std::is_sorted(localColIdx.begin(), localColIdx.end()), "Row entries are not sorted");
 
-          // Performance note: The implementation could be optimized if (a) the sparse matrix is
-          // blockable in the overlap region or (b) consecutive rows of the interaction matrix share
-          // the same sparsity.
-          auto const values = interactionSparse.Values(r);
-          auto const aRow = r + rOffset - AOffset;
-          auto const aBlockRow = aRow / kBlockSize;
-          auto const aLocalRow = aRow % kBlockSize;
-
-          auto const aBlockColIdx = ABsr.Indices(aBlockRow);
-          auto aBlockValues = ABsr.Values(aBlockRow);
-
-          // Track current block to avoid repeated searches for consecutive columns in same block.
-          // The columns come in ascending order, so each search scans forward: past a hit, or from
-          // the first larger block after a miss.
-          int currentTargetBlock = -1;
-          int currentTargetBlockIndex = -1;
-          auto searchBegin = aBlockColIdx.begin();
-          [[maybe_unused]] NonConstScalar diagonalIncrement{};
-
-          for (int k = static_cast<int>(
-                   std::ranges::lower_bound(localColIdx, localColStart) - localColIdx.begin());
-               (k < isize(localColIdx)) && (localColIdx[k] < localColEnd);
-               ++k) {
-            auto const globalCol = cOffset + localColIdx[k];
-            auto const aCol = globalCol - AOffset;
-            auto const aBlockCol = aCol / kBlockSize;
-            auto const aLocalCol = aCol % kBlockSize;
-
-            // Find the block index (reuse if same block as previous iteration).
-            if (aBlockCol != currentTargetBlock) {
-              auto const targetBlock = std::find_if(
-                  searchBegin, aBlockColIdx.end(), [&](int c) { return c >= aBlockCol; });
-              bool const targetBlockIsMissing =
-                  targetBlock == aBlockColIdx.end() || *targetBlock != aBlockCol;
-              searchBegin = targetBlockIsMissing ? targetBlock : targetBlock + 1;
-              currentTargetBlock = aBlockCol;
-              currentTargetBlockIndex =
-                  targetBlockIsMissing ? -1 : static_cast<int>(targetBlock - aBlockColIdx.begin());
-            }
-            if (currentTargetBlockIndex < 0) MOCHI_UNLIKELY {
-              if constexpr (!kDiscard) {
-                if (isCompensated(aBlockRow, aBlockCol)) {
-                  diagonalIncrement += compensation(values[k], aLocalRow, aLocalCol);
-                }
-              }
-              continue;
-            }
-            aBlockValues[currentTargetBlockIndex](aLocalRow, aLocalCol) += values[k];
-          }
-          if constexpr (!kDiscard) {
-            if (diagonalIncrement != NonConstScalar{}) {
-              auto const diagonalBlock =
-                  std::lower_bound(aBlockColIdx.begin(), aBlockColIdx.end(), aBlockRow);
+          // The rows of a block row may have different columns, so go through them together.
+          std::array<Span<int const>, kBlockSize> cols;
+          std::array<Scalar const*, kBlockSize> values{};
+          for (int i = 0; i < kBlockSize; ++i) {
+            int const row = firstRow + i;
+            if (row >= localRowStart && row < localRowEnd) {
+              auto const rowCols = sp->Indices(row);
               MOCHI_ASSERT_VERBOSE(
-                  diagonalBlock != aBlockColIdx.end() && *diagonalBlock == aBlockRow,
-                  "Target matrix must contain every diagonal block.");
-              int const diagonalBlockIndex = static_cast<int>(diagonalBlock - aBlockColIdx.begin());
-              aBlockValues[diagonalBlockIndex](aLocalRow, aLocalRow) += diagonalIncrement;
+                  std::ranges::adjacent_find(rowCols, std::greater_equal<>{}) == rowCols.end(),
+                  "The entries of a row must be sorted and unique.");
+              auto const first = std::ranges::lower_bound(rowCols, localColStart) - rowCols.begin();
+              cols[i] = rowCols.subspan(first);
+              values[i] = sp->Values(row).data() + first;
             }
           }
+          addBlocks(blockRow, [&](auto const& addBlock) MOCHI_FORCE_INLINE_LAMBDA {
+            while (true) {
+              int nextCol = localColEnd;
+              for (auto const& rowCols : cols) {
+                nextCol = rowCols.empty() ? nextCol : Min(nextCol, rowCols.front());
+              }
+              if (nextCol == localColEnd) {
+                return;
+              }
+              int const blockCol = (nextCol - shift) / kBlockSize;
+              int const colBegin = blockCol * kBlockSize + shift;
+
+              // Full blocks need no zero fill and no lookup of each column.
+              bool isFull = true;
+              for (auto const& rowCols : cols) {
+                isFull = isFull && isize(rowCols) >= kBlockSize && rowCols[0] == colBegin &&
+                    rowCols[kBlockSize - 1] == colBegin + kBlockSize - 1;
+              }
+              if (isFull) {
+                Block block MOCHI_NO_INIT;
+                for (int i = 0; i < kBlockSize; ++i) {
+                  for (int j = 0; j < kBlockSize; ++j) {
+                    block(i, j) = values[i][j];
+                  }
+                  cols[i] = cols[i].subspan(kBlockSize);
+                  values[i] += kBlockSize;
+                }
+                addBlock(blockCol, block);
+                continue;
+              }
+
+              int const colEnd = Min(colBegin + kBlockSize, localColEnd);
+              auto block = Block::Zero();
+              for (int i = 0; i < kBlockSize; ++i) {
+                int k = 0;
+                for (; k < isize(cols[i]) && cols[i][k] < colEnd; ++k) {
+                  block(i, cols[i][k] - colBegin) = values[i][k];
+                }
+                cols[i] = cols[i].subspan(k);
+                values[i] += k;
+              }
+              addBlock(blockCol, block);
+            }
+          });
         }
       };
       // TODO Generalize the heuristic '300' value for any block size
       constexpr long long kMinValuesPerTask = 300;
-      int const minRowsPerTask =
-          Max(1, static_cast<int>((kMinValuesPerTask * (localRowEnd - localRowStart)) / localNnz));
+      int const blockRowBegin = (localRowStart - shift) / kBlockSize;
+      int const blockRowEnd = (localRowEnd - shift - 1) / kBlockSize + 1;
+      int const minBlockRowsPerTask =
+          Max(1, static_cast<int>((kMinValuesPerTask * (blockRowEnd - blockRowBegin)) / localNnz));
       ParallelForRange(
-          "AddSparseInteraction", localRowStart, localRowEnd, minRowsPerTask, INT_MAX, workerTask);
+          "AddSparseInteraction",
+          blockRowBegin,
+          blockRowEnd,
+          minBlockRowsPerTask,
+          INT_MAX,
+          workerTask);
     }
   }
 }

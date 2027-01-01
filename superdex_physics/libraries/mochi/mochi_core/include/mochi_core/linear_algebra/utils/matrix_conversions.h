@@ -372,18 +372,23 @@ enum class MissingSparsityPolicy {
   /// @brief Discard source entries absent from the destination sparsity pattern.
   Discard,
 
-  /// @brief Add each absent source entry's magnitude to the corresponding destination diagonal.
+  /// @brief Add the absolute value of each absent block to its row's diagonal block: the block or
+  /// its negative if it is symmetric semidefinite up to rounding, or else the magnitudes of its
+  /// entries, each on the diagonal entry of its row.
   ///
   /// @note The destination sparsity pattern must contain all diagonal blocks.
-  /// @note The resulting contribution is positive semidefinite if the source matrix is symmetric
-  /// positive semidefinite and the destination sparsity pattern is symmetric.
-  AddAbsToDiagonal,
+  /// @note Up to rounding, the resulting contribution is positive semidefinite if the source matrix
+  /// is symmetric positive semidefinite and the destination sparsity pattern is symmetric.
+  AddAbsBlocksToDiagonal,
 
-  /// @brief As @ref AddAbsToDiagonal for absent entries near the diagonal, with scaled DoFs, and as
-  /// @ref Discard for the others. See @ref AddNearbyAbsToDiagonalParams.
+  /// @brief Add the magnitude of each absent entry near the diagonal to the diagonal entry of its
+  /// row, with scaled DoFs, and discard the others. See @ref AddNearbyAbsToDiagonalParams.
   ///
+  /// @note Unlike @ref AddAbsBlocksToDiagonal, it goes by entries even if a block is symmetric
+  /// semidefinite.
+  /// @note The destination sparsity pattern must contain all diagonal blocks.
   /// @note Compensated entries keep the contribution positive semidefinite as with @ref
-  /// AddAbsToDiagonal, whatever the scales, but discarded entries may not.
+  /// AddAbsBlocksToDiagonal, whatever the scales, but discarded entries may not.
   AddNearbyAbsToDiagonal,
 };
 
@@ -404,6 +409,7 @@ enum class MissingSparsityPolicy {
 /// @note A dense interaction must not overlap the actor in both its row and column ranges.
 /// @note Scalar-sparse interactions' offsets need not align with the actor's block boundaries, and
 /// their sparsity need not be blockable.
+/// @note The rows of an overlapping interaction must have sorted and unique columns.
 template <int kBlockSize, MissingSparsityPolicy kMissingSparsityPolicy, typename Scalar>
 BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int> ToBlockSparseMatrix(
     ActorPseudoMatrix<Scalar> const& in);

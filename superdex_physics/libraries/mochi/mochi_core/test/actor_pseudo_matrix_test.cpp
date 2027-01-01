@@ -562,14 +562,16 @@ static void ExpectRandomInteractionAddedExactly(
   BlockSparseMatrix<real, kBlockSize> actorBsr{
       kNumBlocks, std::move(pointers), std::move(indices), std::move(values)};
 
-  // Island-wide interaction; half-integer values keep every sum exact, in any order.
+  // Island-wide interaction; half-integer values keep every sum exact, in any order. Blocks without
+  // diagonal entries aren't semidefinite, so AddAbsBlocksToDiagonal adds their absolute row sums.
+  bool constexpr kSkipDiagonal = kPolicy == MissingSparsityPolicy::AddAbsBlocksToDiagonal;
   auto denseInteraction = RowMatrix<real>::Zero(kIslandDofs, kIslandDofs);
   for (int ib = 0; ib < kIslandBlocks; ++ib) {
     for (int jb = 0; jb < kIslandBlocks; ++jb) {
       bool const added = chance(20);
       for (int i = 0; added && i < kBlockSize; ++i) {
         for (int j = 0; j < kBlockSize; ++j) {
-          if (chance(70)) {
+          if (chance(70) && (!kSkipDiagonal || i != j)) {
             denseInteraction(kBlockSize * ib + i, kBlockSize * jb + j) =
                 static_cast<real>(rng() % 10) - 4.5_r;
           }
@@ -588,7 +590,7 @@ static void ExpectRandomInteractionAddedExactly(
         real const value = denseInteraction(actorOffset + r, actorOffset + c);
         if (std::binary_search(blockCols.begin(), blockCols.end(), c / kBlockSize)) {
           expected(r, c) += value;
-        } else if constexpr (kPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
+        } else if constexpr (kPolicy == MissingSparsityPolicy::AddAbsBlocksToDiagonal) {
           expected(r, r) += Abs(value);
         } else if constexpr (kPolicy == MissingSparsityPolicy::AddNearbyAbsToDiagonal) {
           int const distance = Abs(r / kBlockSize - c / kBlockSize);
@@ -622,11 +624,13 @@ TEST(ActorPseudoMatrix, RandomInteractionAddedExactly) {
       .maxBlockDistance = 6, .dofScales = {1_r, 2_r, 0.25_r, 0.5_r}};
   for (unsigned seed = 0; seed < 3; ++seed) {
     ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::Discard>(seed, params);
-    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddAbsToDiagonal>(seed, params);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddAbsBlocksToDiagonal>(
+        seed, params);
     ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddNearbyAbsToDiagonal>(
         seed, params);
     ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::Discard>(seed, params);
-    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddAbsToDiagonal>(seed, params);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddAbsBlocksToDiagonal>(
+        seed, params);
     ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddNearbyAbsToDiagonal>(
         seed, params);
   }

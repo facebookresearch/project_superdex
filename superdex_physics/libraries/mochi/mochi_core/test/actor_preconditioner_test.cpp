@@ -28,6 +28,8 @@
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -366,12 +368,82 @@ TEST(ActorPreconditionerTest, MissingInteractionEntryPolicies) {
         5, AsConstView(actor), {{5, 5, interaction, /*symmetricPair*/ std::nullopt}}};
     auto const discardResult = ToBlockSparseMatrix<3, MissingSparsityPolicy::Discard>(pseudoMatrix);
     auto const compensatedResult =
-        ToBlockSparseMatrix<3, MissingSparsityPolicy::AddAbsToDiagonal>(pseudoMatrix);
+        ToBlockSparseMatrix<3, MissingSparsityPolicy::AddAbsBlocksToDiagonal>(pseudoMatrix);
     EXPECT_TRUE(NearEqualMatrices(expectedDiscard, ToMatrix(discardResult), 0_r));
     EXPECT_TRUE(NearEqualMatrices(expectedCompensated, ToMatrix(compensatedResult), 0_r));
   };
   checkInteractionFormat(sparseInteraction);
   checkInteractionFormat(blockSparseInteraction);
+}
+
+TEST(ActorPreconditionerTest, CompensatesMissingBlocksByDefiniteness) {
+  real constexpr kEpsilon = std::numeric_limits<real>::epsilon();
+  Matrix3x3r const identity{Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}};
+  // Negative semidefinite up to rounding.
+  Matrix3x3r const negative{
+      Real3{-1_r, -2_r, 0_r}, Real3{-2_r, -4_r, 0_r}, Real3{0_r, 0_r, kEpsilon}};
+  Matrix3x3r const positive{Real3{2_r, 1_r, 0_r}, Real3{1_r, 2_r, 0_r}, Real3{0_r, 0_r, 1_r}};
+  Matrix3x3r const indefinite{Real3{1_r, -2_r, 0_r}, Real3{-2_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}};
+  Matrix3x3r const indefiniteRowSums{
+      Real3{3_r, 0_r, 0_r}, Real3{0_r, 3_r, 0_r}, Real3{0_r, 0_r, 1_r}};
+
+  auto const setBlock = [](RowMatrix<real>& matrix, int row, int col, Matrix3x3r const& block) {
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        matrix(3 * row + i, 3 * col + j) = block[i][j];
+      }
+    }
+  };
+  int constexpr kNumDofs = 12;
+  auto actorDense = RowMatrix<real>::Zero(kNumDofs, kNumDofs);
+  for (int i = 0; i < 4; ++i) {
+    setBlock(actorDense, i, i, identity);
+  }
+
+  // Couple node 0 to each other node, outside of the actor's pattern.
+  auto interactionDense = RowMatrix<real>::Zero(kNumDofs, kNumDofs);
+  for (auto const& [node, block] : {std::pair{1, negative}, {2, positive}, {3, indefinite}}) {
+    setBlock(interactionDense, 0, node, block);
+    setBlock(interactionDense, node, 0, block);
+  }
+  // Rounding can make a block and its transpose slightly unsymmetric.
+  interactionDense(0, 7) += kEpsilon;
+  interactionDense(7, 0) = interactionDense(0, 7);
+
+  auto expected = RowMatrix<real>::Zero(kNumDofs, kNumDofs);
+  setBlock(expected, 0, 0, identity - negative + positive + indefiniteRowSums);
+  setBlock(expected, 1, 1, identity - negative);
+  setBlock(expected, 2, 2, identity + positive);
+  setBlock(expected, 3, 3, identity + indefiniteRowSums);
+
+  auto const checkInteractionFormat = [&](auto const& toInteractionFormat, int offset) {
+    // The rule doesn't depend on the scale, not even if products of two entries overflow.
+    int constexpr kLargeExponent = std::numeric_limits<real>::max_exponent / 2 + 1;
+    for (int const exponent : {0, -kLargeExponent, kLargeExponent}) {
+      real const scale = std::ldexp(1_r, exponent);
+      auto const actor =
+          ToBlockSparseMatrix<3>(RowMatrix<real>(scale * actorDense), /*pruneZeros*/ true);
+      auto islandDense = RowMatrix<real>::Zero(offset + kNumDofs, offset + kNumDofs);
+      islandDense.Block(offset, offset, kNumDofs, kNumDofs) = scale * interactionDense;
+      auto const interaction = toInteractionFormat(islandDense);
+      ActorPseudoMatrix<real> const pseudoMatrix{
+          .offset = offset,
+          .actorMatrix = AsConstView(actor),
+          .interactionMatrices = {{0, 0, interaction, /*symmetricPair*/ std::nullopt}}};
+      RowMatrix<real> const actual = (1_r / scale) *
+          ToMatrix(ToBlockSparseMatrix<3, MissingSparsityPolicy::AddAbsBlocksToDiagonal>(
+              pseudoMatrix));
+      EXPECT_TRUE(NearEqualMatrices(expected, actual, 1e-4_r));
+      EXPECT_TRUE(NearEqualMatrices(actual, RowMatrix<real>(actual.Transpose()), 0_r));
+      // Four times the tolerance is added too: 4 * 10 epsilon * 5, as the trace of the block is -5.
+      EXPECT_EQ(expected(5, 5) + 200_r * kEpsilon, actual(5, 5));
+    }
+  };
+  auto const toSparse = [](auto const& dense) { return ToSparseMatrix(dense, true); };
+  auto const toBlockSparse = [](auto const& dense) { return ToBlockSparseMatrix<3>(dense, true); };
+  checkInteractionFormat(toSparse, /*offset*/ 0);
+  checkInteractionFormat(toSparse, /*offset*/ 1); // Not a multiple of the block size.
+  checkInteractionFormat(toBlockSparse, /*offset*/ 0);
 }
 
 TEST_IF(MOCHI_HAS_THREADS, ActorPreconditionerTest, RefreshBlockSparseCopyAcrossWorkers) {
@@ -397,7 +469,7 @@ TYPED_TEST(
     AMGActorPreconditionerTest,
     CompensatesMissingInteractionEntriesAndUpdatesLikeConstruction) {
   // The actor couples nodes 0 and 1 to node 2. The interaction couples nodes 0 and 1, outside the
-  // actor's pattern.
+  // actor's pattern, only in the direction (1, 1, 0).
   auto actorDense = RowMatrix<real>::Zero(9, 9);
   for (int i = 0; i < actorDense.Rows(); ++i) {
     actorDense(i, i) = 10_r;
@@ -409,8 +481,15 @@ TYPED_TEST(
   auto actor = ToBlockSparseMatrix<3>(actorDense, true);
 
   auto interactionDense = RowMatrix<real>::Zero(9, 9);
-  interactionDense(0, 3) = -2_r;
-  interactionDense(3, 0) = -2_r;
+  auto expected = actorDense;
+  for (int const i : {0, 1}) {
+    for (int const j : {0, 1}) {
+      interactionDense(i, 3 + j) = -2_r;
+      interactionDense(3 + i, j) = -2_r;
+      expected(i, j) += 2_r;
+      expected(3 + i, 3 + j) += 2_r;
+    }
+  }
   auto interaction = ToSparseMatrix(interactionDense, true);
   DynamicArray<real> const reference{0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 0_r};
   DynamicArray<real> displacement(9, 0_r);
@@ -422,10 +501,7 @@ TYPED_TEST(
   pseudoMatrix.addNearbyAbsToDiagonalParams.maxBlockDistance = 0; // Must have no effect.
 
   TypeParam preconditioner(pseudoMatrix);
-  auto expected = actorDense;
-  expected(0, 0) += 2_r;
-  expected(3, 3) += 2_r;
-  EXPECT_TRUE(NearEqualMatrices(expected, ToMatrix(preconditioner.Afine), 0_r));
+  EXPECT_TRUE(NearEqualMatrices(expected, ToMatrix(preconditioner.Afine), 1e-4_r));
 
   actor.SetValue(0, 0, 20_r);
   interaction.SetValue(0, 3, -5_r);
