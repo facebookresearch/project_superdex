@@ -82,7 +82,7 @@ struct NodeMotion {
 } // namespace
 
 // Visit each node once, in order. Each lane transports one edge; the closing edge, if any,
-// reuses the first node in the scalar tail. outAxes may alias refAxes.
+// reuses the first node after the scalar tail. outAxes may alias refAxes.
 template <class MoveNode, class Twist>
 static void TransportFrameAxes(
     int numNodes,
@@ -113,14 +113,21 @@ static void TransportFrameAxes(
     StoreTransposed(outAxes[i].data(), result);
   }
 
-  for (; i < isize(refAxes); ++i) {
-    NodeMotion const end = i + 1 == numNodes ? first : moveNode(i + 1);
+  auto const transport = [&](NodeMotion const& end) MOCHI_FORCE_INLINE_LAMBDA {
     outAxes[i] = fem::TransportFrameAxis(
         ToReal3(fem::ComputeRodElementEdge(start.X, end.X, start.uBefore, end.uBefore)),
         ToReal3(fem::ComputeRodElementEdge(start.X, end.X, start.uAfter, end.uAfter)),
         twist(i),
         refAxes[i]);
+  };
+  for (; i + 1 < numNodes; ++i) {
+    NodeMotion const end = moveNode(i + 1);
+    transport(end);
     start = end;
+  }
+  // The closing edge comes after the loop, because MSVC 19.39 reads the wrong nodes otherwise.
+  if (i < isize(refAxes)) {
+    transport(first);
   }
 }
 

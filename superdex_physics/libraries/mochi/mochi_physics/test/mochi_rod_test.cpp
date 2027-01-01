@@ -729,13 +729,12 @@ TEST(RodApplyLieDeltaToPose, ZeroDeltaPreservesPose) {
 }
 
 TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
-  // The first batch uses small twists, the second includes larger ones. The last two
+  // The first batch uses small twists, the second includes larger ones. The last four
   // elements, including the closing edge, use the scalar path. The reference twists are
-  // exact in binary, so the twist DoF difference equals the increment. The elements are a few
-  // millimeters long, with positions and displacements of 16 m, where edges between displaced
-  // positions would be rounded. The expected axes come from the same rod with positions close to
-  // the origin.
-  constexpr int kCount = 10;
+  // exact in binary, so the twist DoF difference equals the increment. The elements are short, with
+  // positions and displacements of 16 m, where edges between displaced positions would be rounded.
+  // The expected axes come from the same rod with positions close to the origin.
+  constexpr int kCount = 12;
   constexpr real kSpacing = 1_r / 1024_r;
   DynamicArray<Real3> localNodes(kCount);
   DynamicArray<Real3> nodes(kCount);
