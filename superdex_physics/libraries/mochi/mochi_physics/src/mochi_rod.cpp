@@ -713,10 +713,13 @@ static real ComputeMaxSkinSpeed(
       finiteTwistRate = Sin(twistAngle) * invTimeStep;
       finiteTwistContractionRate = -2_r * Sqr(Sin(0.5_r * twistAngle)) * invTimeStep;
     }
+    // A twist only moves the part of the frame axis that is perpendicular to the edge. That's the
+    // whole axis if the edge has no length.
+    Vec4r const perpendicularAxis = frameAxis - differential.tiltOverLength * edge;
     Vec4r const frameAxisVelocity = differential.FrameAxisChange(frameAxis, edgeVelocity) +
-        finiteTwistRate * differential.binormal + finiteTwistContractionRate * frameAxis;
+        finiteTwistRate * differential.binormal + finiteTwistContractionRate * perpendicularAxis;
     Vec4r const binormalVelocity = differential.BinormalChange(edgeVelocity) -
-        finiteTwistRate * frameAxis + finiteTwistContractionRate * differential.binormal;
+        finiteTwistRate * perpendicularAxis + finiteTwistContractionRate * differential.binormal;
     Vec4r const midpointVelocity = 0.5_r * (velocity0 + velocity1);
     elemVelocityTransforms[e] =
         VMatrix4x4r{edgeVelocity, frameAxisVelocity, binormalVelocity, midpointVelocity};

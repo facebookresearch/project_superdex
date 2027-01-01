@@ -1517,39 +1517,37 @@ TEST_F(MochiRodSurfaceMeshes, CenterlineMaxGeometrySpeedIgnoresUnusedContactSkin
 }
 
 TEST_F(MochiRodSurfaceMeshes, SurfaceContactMaxGeometrySpeedIncludesTwist) {
+  // The second vertex moves fastest. It has an offset along the frame axis and the binormal.
+  real constexpr kOffset = 0.125_r;
+  Real3 constexpr kMidpoint{0.375_r, 0_r, 0_r};
+  _visNodePositions = {
+      kMidpoint, kMidpoint + Real3{0_r, kOffset, kOffset}, kMidpoint + Real3{0_r, 0_r, kOffset}};
+  _elementIndices = {1, 1, 1};
+  _weights = {1_r, 1_r, 1_r};
   ShapeHandle const shape = CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false);
   Actor* const actor = CreateTestRodActorWithContactSkin(shape);
   ecs::Entity const entity = GetEntity(actor);
+  auto& reg = GetRegistry();
 
+  // Tilt the frame axis along the rod, as rounding does over long runs. Only the perpendicular part
+  // moves with the twist.
+  reg.get<CRodPose<TimeStep::Current>>(entity).value.frameAxes[1] = {-0.6_r, 0.8_r, 0_r};
+
+  // A quarter turn moves the vertex along -y, like the translation.
   real constexpr kTranslationSpeed = 3_r;
-  real constexpr kTwistRate = 40_r;
+  real const timeStep = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
   for (int node = 0; node < kNumNodes; ++node) {
-    velocity[node * fem::kNumRodFields] = kTranslationSpeed;
+    velocity[node * fem::kNumRodFields + 1] = -kTranslationSpeed;
   }
-  velocity[fem::kNumRodFields + fem::kRodThetaDofOffset] = kTwistRate;
+  velocity[fem::kNumRodFields + fem::kRodThetaDofOffset] = 0.5_r * kPI / timeStep;
   actor->SetNodeVelocitiesLocal(MakeConstSpan(velocity), test::ExpectOK{});
 
-  UpdateMaxGeometrySpeeds(GetRegistry());
-
-  real const timeStep = static_cast<real>(GetRegistry().ctx<CSceneTime const>().DeltaTime());
-  real const twistAngle = kTwistRate * timeStep;
-  Real3 constexpr kElementMidpoint{0.375_r, 0_r, 0_r};
-  Real3 constexpr kTangent{1_r, 0_r, 0_r};
-  Real3 constexpr kCenterlineVelocity{kTranslationSpeed, 0_r, 0_r};
-  real expectedMaxSpeed = 0_r;
-  Span<Real3 const> const surfacePositions =
-      Unflatten<Real3 const>(actor->GetContactSkinMesh().coordinates);
-  for (Real3 const& surfacePosition : surfacePositions) {
-    Real3 const radialOffset = surfacePosition - kElementMidpoint;
-    Real3 const rotatedOffset =
-        Cos(twistAngle) * radialOffset + Sin(twistAngle) * Cross(kTangent, radialOffset);
-    Real3 const expectedVelocity = kCenterlineVelocity + (rotatedOffset - radialOffset) / timeStep;
-    expectedMaxSpeed = Max(expectedMaxSpeed, Norm(expectedVelocity));
-  }
+  UpdateMaxGeometrySpeeds(reg);
 
   EXPECT_NEAR_EQ(
-      expectedMaxSpeed, GetRegistry().get<CConservativeStepBounds const>(entity).maxGeometrySpeed);
+      kTranslationSpeed + 2_r * 0.8_r * kOffset / timeStep,
+      reg.get<CConservativeStepBounds const>(entity).maxGeometrySpeed);
 }
 
 TEST_F(
