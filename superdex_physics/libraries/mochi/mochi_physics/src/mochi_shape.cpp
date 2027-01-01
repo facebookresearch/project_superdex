@@ -238,11 +238,7 @@ static SkinningData ToSkinningData(LinearMeshEmbedding const& embedding) {
 }
 
 static SkinningData ToSkinningData(RodSurfaceEmbeddingData const& embedding) {
-  SkinningData data;
-  data.weightsPerNode = embedding.weightsPerNode;
-  data.indices = embedding.elementIndices;
-  data.weights = embedding.weights;
-  return data;
+  return embedding.skinning;
 }
 
 template <typename EmbeddingT>

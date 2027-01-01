@@ -366,10 +366,10 @@ struct ContactSkinElementColumns {
   }
 };
 
-// Sparse Jacobian from embedded contact-skin nodes to actor DoFs (one row per skin node, one Real3
-// entry per DoF), plus the contact Jacobian columns of the skin's elements. Rebuild the columns
-// whenever the surface connectivity or the Jacobian's sparsity changes; value-only updates keep
-// them valid.
+// Sparse Jacobian from embedded contact-skin nodes to actor DoFs (one row per skin node of Real3
+// entries, in any order; entries for the same DoF add up), plus the contact Jacobian columns of the
+// skin's elements. Rebuild the columns whenever the surface connectivity or the Jacobian's sparsity
+// changes; value-only updates keep them valid.
 //
 // Note: only used by rods with a contact skin. Linear contact skins use
 // CLinearContactSkinElementMap instead.

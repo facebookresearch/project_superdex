@@ -1357,6 +1357,18 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     }
   }
 
+  // For the closed rod, whose elements are 0 to 3. The first skin node follows the elements at both
+  // ends, the second one all elements, listed last to first, and the third one two that share no
+  // node, one of them twice. The slots without weight name other elements.
+  void UseBlendedClosedLoopContactSkin() {
+    _visNodePositions = {
+        Real3{0.1_r, 0.1_r, 0.1_r}, Real3{0.6_r, -0.1_r, 0.5_r}, Real3{0.2_r, 0.1_r, 0.6_r}};
+    _visTriangles = {Int3{0, 1, 2}};
+    _weightsPerNode = 4;
+    _elementIndices = {0, 2, 3, 1, 3, 2, 1, 0, 2, 0, 2, 1};
+    _weights = {0.6_r, 0_r, 0.4_r, 0_r, 0.2_r, 0.4_r, 0.3_r, 0.1_r, 0.5_r, 0.3_r, 0.2_r, 0_r};
+  }
+
   // Verify skinning Jacobian FD consistency at reference config, after a deformation step, and with
   // the frame axes then tilted toward the element tangents. Rounding tilts them slowly over long
   // runs; the large tilt here makes frame derivatives that assume orthogonal axes fail.
@@ -1447,32 +1459,20 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
       auto positionsMinus = computeSurfacePositions(perturbedPoseMinus);
 
       for (int surfaceNodeIdx = 0; surfaceNodeIdx < numSurfaceNodes; ++surfaceNodeIdx) {
-        auto const colIndices = jac.Indices(surfaceNodeIdx);
-
-        auto const* it = std::ranges::find(colIndices, dofIdx);
-
-        if (it == colIndices.end()) {
-          for (int d = 0; d < 3; ++d) {
-            real const fdDeriv =
-                (positionsPlus[3 * surfaceNodeIdx + d] - positionsMinus[3 * surfaceNodeIdx + d]) /
-                (2_r * kFdEps);
-            EXPECT_NEAR(0_r, fdDeriv, kFdTol)
-                << "DoF " << dofIdx << " should not affect surface node " << surfaceNodeIdx
-                << " component " << d;
+        // Zero for DoFs that the row doesn't list. It can list one twice.
+        Real3 analytic{};
+        for (int i = 0; i < isize(jac.Indices(surfaceNodeIdx)); ++i) {
+          if (jac.Indices(surfaceNodeIdx)[i] == dofIdx) {
+            analytic += jac.Values(surfaceNodeIdx)[i];
           }
-          continue;
         }
-
-        int const localCol = static_cast<int>(it - colIndices.begin());
 
         for (int d = 0; d < 3; ++d) {
           real const fdDeriv =
               (positionsPlus[3 * surfaceNodeIdx + d] - positionsMinus[3 * surfaceNodeIdx + d]) /
               (2_r * kFdEps);
 
-          real const analyticDeriv = jac.Values(surfaceNodeIdx)[localCol][d];
-
-          EXPECT_NEAR(analyticDeriv, fdDeriv, kFdTol)
+          EXPECT_NEAR(analytic[d], fdDeriv, kFdTol)
               << "Mismatch at dPosition_surface[" << surfaceNodeIdx << "][" << d << "] / dDoF["
               << dofIdx << "]";
         }
@@ -1560,7 +1560,7 @@ TEST_F(
   _visTriangles = {Int3{0, 1, 2}};
   _weightsPerNode = 2;
   _elementIndices = {3, 0, 3, 1, 3, 2};
-  _weights = {0.25_r, 0.75_r, 0.4_r, 0.6_r, 0.65_r, 0.35_r};
+  _weights = {0.25_r, 0.75_r, 0_r, 1_r, 0.65_r, 0.35_r};
   ShapeHandle const shape = CreateRodShapeWithContactSkin(
       /*includeVisualMesh=*/false, /*isClosedLoop=*/true);
   Actor* const actor = CreateTestRodActorWithContactSkin(shape);
@@ -2247,10 +2247,13 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinJacobian_FiniteDifferenceConsistency) {
   VerifySkinningJacobianFDAtRefAndDeformed(actor);
 }
 
-// Contact skins of the colliding Jacobian test: on one rod element, on two (see
-// UseTwoElementContactSkin), on the closing element of a closed loop, and on a wide stencil (see
-// UseWideStencilContactSkin).
-enum class ContactSkinLayout { OneElement, TwoElements, ClosedLoop, WideStencil };
+enum class ContactSkinLayout {
+  OneElement,
+  TwoElements,
+  ClosedLoop,
+  BlendedClosedLoop,
+  WideStencil,
+};
 
 struct ContactSkinCollidingJacobianParam {
   std::string name;
@@ -2266,11 +2269,15 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
   ContactSkinLayout const layout = GetParam().layout;
   if (layout == ContactSkinLayout::TwoElements) {
     UseTwoElementContactSkin();
+  } else if (layout == ContactSkinLayout::BlendedClosedLoop) {
+    UseBlendedClosedLoopContactSkin();
   } else if (layout == ContactSkinLayout::WideStencil) {
     UseWideStencilContactSkin();
   }
-  ShapeHandle const shape = CreateRodShapeWithContactSkin(
-      /*includeVisualMesh=*/false, /*isClosedLoop=*/layout == ContactSkinLayout::ClosedLoop);
+  bool const isClosedLoop =
+      layout == ContactSkinLayout::ClosedLoop || layout == ContactSkinLayout::BlendedClosedLoop;
+  ShapeHandle const shape =
+      CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false, isClosedLoop);
   RodActorParams params =
       GetRodActorParams(shape, /*useContactSkin=*/true, ActorBoundaryElementType::P1Q3);
   // A self-colliding point cloud is its own candidate, so the detection passes below update its
@@ -2449,6 +2456,10 @@ INSTANTIATE_TEST_SUITE_P(
         ContactSkinCollidingJacobianParam{"OneElement", ContactSkinLayout::OneElement, 8},
         ContactSkinCollidingJacobianParam{"TwoElements", ContactSkinLayout::TwoElements, 12},
         ContactSkinCollidingJacobianParam{"ClosedLoop", ContactSkinLayout::ClosedLoop, 8},
+        ContactSkinCollidingJacobianParam{
+            "BlendedClosedLoop",
+            ContactSkinLayout::BlendedClosedLoop,
+            16},
         ContactSkinCollidingJacobianParam{"WideStencil", ContactSkinLayout::WideStencil, 112}),
     [](::testing::TestParamInfo<ContactSkinCollidingJacobianParam> const& info) {
       return info.param.name;
@@ -2464,9 +2475,25 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinJacobian_FiniteDifferenceConsistency_Wi
 TEST_F(
     MochiRodSurfaceMeshes,
     ResolveContactSkinningJacobian_FiniteDifferenceConsistency_ClosedLoop) {
+  UseBlendedClosedLoopContactSkin();
   ShapeHandle shape = CreateRodShapeWithContactSkin(
       /*includeVisualMesh=*/false, /*isClosedLoop=*/true);
   Actor* actor = CreateTestRodActorWithContactSkin(shape);
+
+  // The rod nodes of each row, in blocks of 4 DoFs. Consecutive elements share the node between
+  // them. The node at the seam has two blocks.
+  auto const& jacobian = GetRegistry().get<CContactSkinningData const>(GetEntity(actor)).jacobian;
+  auto const getRodNodes = [&](int row) {
+    DynamicArray<int> rodNodes;
+    for (int i = 0; i < isize(jacobian.Indices(row)); i += fem::kNumRodFields) {
+      rodNodes.push_back(jacobian.Indices(row)[i] / fem::kNumRodFields);
+    }
+    return rodNodes;
+  };
+  EXPECT_SPAN_EQ((DynamicArray<int>{0, 1, 3, 0}), getRodNodes(0));
+  EXPECT_SPAN_EQ((DynamicArray<int>{0, 1, 2, 3, 0}), getRodNodes(1));
+  EXPECT_SPAN_EQ((DynamicArray<int>{0, 1, 2, 3, 2, 3}), getRodNodes(2));
+
   VerifySkinningJacobianFDAtRefAndDeformed(actor);
 }
 

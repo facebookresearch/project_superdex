@@ -1123,11 +1123,7 @@ static std::optional<SkinningDataView> MakeSkinningDataView(
   if (!embedding) {
     return std::nullopt;
   }
-  SkinningDataView view;
-  view.weightsPerNode = embedding->weightsPerNode;
-  view.indices = embedding->elementIndices;
-  view.weights = embedding->weights;
-  return view;
+  return embedding->skinning;
 }
 
 static MeshDataView MakeAuxiliaryMeshDataView(

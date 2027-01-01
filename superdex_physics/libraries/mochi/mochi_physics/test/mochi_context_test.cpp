@@ -3301,10 +3301,13 @@ static ModelData CreatePolylineModelWithVisualMesh(bool includeSkinning = true) 
   model.visualMesh->connectivity = Flatten(MakeSpan(triMesh.second));
 
   if (includeSkinning) {
-    model.visualMesh->skinning.emplace();
-    model.visualMesh->skinning->weightsPerNode = 1;
-    model.visualMesh->skinning->indices.resize(numVisualNodes, 0);
-    model.visualMesh->skinning->weights.resize(numVisualNodes, 1_r);
+    // Unsorted elements and a slot without weight, which have to survive as they are.
+    auto& skinning = model.visualMesh->skinning.emplace();
+    skinning.weightsPerNode = 3;
+    for (int i = 0; i < numVisualNodes; ++i) {
+      skinning.indices.append(Int3{1, 0, 1});
+      skinning.weights.append(Real3{0.25_r, 0.75_r, 0_r});
+    }
   }
 
   return model;

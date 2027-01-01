@@ -118,13 +118,9 @@ void mochi::InitializeContactSkinElementColumns(
             skinNode >= 0 && skinNode < skinningJacobian.Rows(),
             "Contact-surface node is outside the skinning Jacobian.");
         auto const rowDofs = skinningJacobian.Indices(skinNode);
-        for (int i = 0; i < isize(rowDofs); ++i) {
+        for ([[maybe_unused]] int const dof : rowDofs) {
           MOCHI_ASSERT_VERBOSE(
-              rowDofs[i] >= 0 && rowDofs[i] < skinningJacobian.Cols(),
-              "Skinning Jacobian DoF is out of range.");
-          MOCHI_ASSERT_VERBOSE(
-              i == 0 || rowDofs[i - 1] < rowDofs[i],
-              "Skinning Jacobian rows must be sorted and duplicate-free.");
+              dof >= 0 && dof < skinningJacobian.Cols(), "Skinning Jacobian DoF is out of range.");
         }
         elementDofs.append(rowDofs);
       }

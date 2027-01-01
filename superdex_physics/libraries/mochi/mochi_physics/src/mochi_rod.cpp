@@ -499,19 +499,44 @@ void ComputeRodNodeCurvatureBinormals(
   }
 }
 
-// Compute deformed triangular-surface node positions from a rod pose.
-// Writes either every surface node or the requested node subset to outPositions (must be
-// pre-sized). outputNodeIndices uses full-mesh node indices and preserves its input ordering.
+// Calls fn(i, x) for each surface node i, where x is the sum of its weighted points, each mapped by
+// the affine transform of its element. The transforms are transposed, as for DotVecMat4x4.
+template <typename Fn>
+static MOCHI_FORCE_INLINE void ForEachSurfaceNode(
+    int numSurfaceNodes,
+    Graph<RodSurfaceInfluence, int> const& influences,
+    Span<VMatrix4x4r const> elemTransforms,
+    Fn&& fn) {
+  MOCHI_ASSERT_VERBOSE(influences.size() == numSurfaceNodes);
+  // The stores of fn can't alias these locals, so the loop needn't reload them.
+  Span<int const> const nodeOffsets = influences.GetPointers();
+  RodSurfaceInfluence const* const begin = influences.GetTargets().data();
+  RodSurfaceInfluence const* influence = begin;
+  auto const mapPoint = [&]() MOCHI_FORCE_INLINE_LAMBDA {
+    auto const weightedPoint = Load<Vec4r>(influence->weightedPoint.data());
+    return DotVecMat4x4(weightedPoint, elemTransforms[influence->elementIndex]);
+  };
+
+  for (int i = 0; i < numSurfaceNodes; ++i) {
+    auto const* const end = begin + nodeOffsets[i + 1];
+    Vec4r x = mapPoint();
+    while (++influence != end) {
+      x += mapPoint();
+    }
+    fn(i, x);
+  }
+}
+
+// Compute deformed triangular-surface node positions from a rod pose. outPositions must be
+// pre-sized.
 //
 // Implementation: two passes, with SIMD-friendly per-element transforms.
 //   Pass 1 (per element, with periodic wrap): cache the per-element affine map
-//     [scaledTDef | dDef | bDef | midDef] as the **transpose** of a 4x4 (VMatrix4x4r), with each
-//     row holding one column of the affine. scaledTDef = (x1 - x0) / referenceLength is the
-//     stretched unit tangent. Lane 3 of each stored row is intentionally unconstrained; it
-//     would correspond to the affine's bottom row, which never reaches outPositions.
-//   Pass 2 (per surface node × per weight): evaluate affine · [xi[0], xi[1], xi[2], 1] via
-//     DotVecMat4x4 and accumulate the weighted contribution from each contributing element.
-//     The meaningless homogeneous-output lane is discarded by Store<3>.
+//     [edge | dDef | bDef | midDef] as the **transpose** of a 4x4 (VMatrix4x4r), with each row
+//     holding one column of the affine. Lane 3 of each stored row is intentionally unconstrained;
+//     it would correspond to the affine's bottom row, which never reaches outPositions.
+//   Pass 2 (per surface node): map its weighted points. The meaningless homogeneous-output lane is
+//     discarded by Store<3>.
 static void ComputeDeformedSurfaceNodePositions(
     TriangularMesh const& surfaceMesh,
     RodSurfaceEmbeddingData const& embedding,
@@ -519,7 +544,6 @@ static void ComputeDeformedSurfaceNodePositions(
     RodPose const& rodPose,
     Span<real> outPositions) {
   int const numSurfaceNodes = surfaceMesh.GetNumNodes();
-  int const K = embedding.weightsPerNode;
   int const numElements = polylineMesh.NumElements();
   auto const centerlineNodes = polylineMesh.nodes;
   auto const& displacements = rodPose.displacements;
@@ -527,13 +551,10 @@ static void ComputeDeformedSurfaceNodePositions(
 
   MOCHI_ASSERT_VERBOSE(
       isize(outPositions) == kSpaceDim3 * numSurfaceNodes, "outPositions must be pre-sized");
-  MOCHI_ASSERT_VERBOSE(
-      isize(embedding.invReferenceLengths) == numElements,
-      "invReferenceLengths size must match number of elements");
 
   // Pass 1: per-element affine transform stored as the transpose of a 4x4 (VMatrix4x4r).
   // Each VMatrix4x4r's rows are the four columns of the affine map
-  // [scaledTDef | dDef | bDef | midDef]. The stack page is sized for ~64 elements; the
+  // [edge | dDef | bDef | midDef]. The stack page is sized for ~64 elements; the
   // FiloAllocator transparently allocates additional heap pages on overflow.
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 64 * sizeof(VMatrix4x4r));
   DynamicArray<VMatrix4x4r> elemTransforms(&allocator);
@@ -546,29 +567,19 @@ static void ComputeDeformedSurfaceNodePositions(
     auto const u1 = Load<Vec4r>(&displacements[fem::kNumRodFields * en[1]]);
     Vec4r const tDef = fem::ComputeRodElementEdge(X0, X1, u0, u1);
     Vec4r const eHat = Normalize<3>(tDef);
-    Vec4r const dDef = ToSimd(frameAxes[e], 0_r);
+    auto const dDef = Load<3, Vec4r>(frameAxes[e].data());
     Vec4r const bDef = Cross3(eHat, dDef);
-    Vec4r const scaledTDef = embedding.invReferenceLengths[e] * tDef;
     Vec4r const midDef = (X0 + u0) + 0.5_r * tDef;
-    elemTransforms[e] = VMatrix4x4r{scaledTDef, dDef, bDef, midDef};
+    elemTransforms[e] = VMatrix4x4r{tDef, dDef, bDef, midDef};
   }
 
-  // Pass 2: per-surface-node skinning. Evaluate affine · [xi, 1] via DotVecMat4x4 on the
-  // transposed transform; lane 3 of the result is meaningless and discarded by Store<3>.
-  for (int i = 0; i < numSurfaceNodes; ++i) {
-    Vec4r xSurface{};
-    for (int m = 0; m < K; ++m) {
-      int const idx = i * K + m;
-      int const elemIdx = embedding.elementIndices[idx];
-      real const w = embedding.weights[idx];
-      Real3 const xi = embedding.localCoordinates[idx];
-
-      Vec4r const localHom{xi[0], xi[1], xi[2], 1_r};
-      Vec4r const xElem = DotVecMat4x4(localHom, elemTransforms[elemIdx]);
-      xSurface += w * xElem;
-    }
-    Store<3>(&outPositions[kSpaceDim3 * i], xSurface);
-  }
+  // Pass 2: per-surface-node skinning.
+  ForEachSurfaceNode(
+      numSurfaceNodes,
+      embedding.influences,
+      MakeConstSpan(elemTransforms),
+      [&](int i, Vec4r const& x)
+          MOCHI_FORCE_INLINE_LAMBDA { Store<3>(&outPositions[kSpaceDim3 * i], x); });
 }
 
 template <TimeStep kStep>
@@ -666,7 +677,6 @@ static real ComputeMaxSkinSpeed(
   auto const& embedding = *rodEmbedding.data;
   int const numSurfaceNodes = surfaceMesh.GetNumNodes();
   int const numElements = polylineMesh.NumElements();
-  int const K = embedding.weightsPerNode;
   auto const centerlineNodes = polylineMesh.nodes;
   auto const& displacements = rodPose.displacements;
   auto const& frameAxes = rodPose.frameAxes;
@@ -674,9 +684,6 @@ static real ComputeMaxSkinSpeed(
   MOCHI_ASSERT_VERBOSE(
       dofVelocity.Rows() == fem::kNumRodFields * isize(centerlineNodes),
       "Rod velocity size must match the rod node count");
-  MOCHI_ASSERT_VERBOSE(
-      isize(embedding.invReferenceLengths) == numElements,
-      "invReferenceLengths size must match number of elements");
 
   // Stack memory for 256 rod elements
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(VMatrix4x4r));
@@ -692,7 +699,7 @@ static real ComputeMaxSkinSpeed(
         Load<3, Vec4r>(centerlineNodes[en[1]].data()),
         Load<Vec4r>(&displacements[node0Offset]),
         Load<Vec4r>(&displacements[node1Offset]));
-    Vec4r const frameAxis = ToSimd(frameAxes[e], 0_r);
+    auto const frameAxis = Load<3, Vec4r>(frameAxes[e].data());
     auto const differential = fem::ComputeRodElementFrameDifferential(edge, frameAxis);
 
     auto const velocity0 = Load<Vec4r>(&dofVelocity[node0Offset]);
@@ -706,29 +713,22 @@ static real ComputeMaxSkinSpeed(
       finiteTwistRate = Sin(twistAngle) * invTimeStep;
       finiteTwistContractionRate = -2_r * Sqr(Sin(0.5_r * twistAngle)) * invTimeStep;
     }
-    Vec4r const frameAxisVelocity = DotMatVec3x3(differential.dFrameAxisDEdge, edgeVelocity) +
+    Vec4r const frameAxisVelocity = differential.FrameAxisChange(frameAxis, edgeVelocity) +
         finiteTwistRate * differential.binormal + finiteTwistContractionRate * frameAxis;
-    Vec4r const binormalVelocity = DotMatVec3x3(differential.dBinormalDEdge, edgeVelocity) -
+    Vec4r const binormalVelocity = differential.BinormalChange(edgeVelocity) -
         finiteTwistRate * frameAxis + finiteTwistContractionRate * differential.binormal;
-    Vec4r const scaledTangentVelocity = embedding.invReferenceLengths[e] * edgeVelocity;
     Vec4r const midpointVelocity = 0.5_r * (velocity0 + velocity1);
     elemVelocityTransforms[e] =
-        VMatrix4x4r{scaledTangentVelocity, frameAxisVelocity, binormalVelocity, midpointVelocity};
+        VMatrix4x4r{edgeVelocity, frameAxisVelocity, binormalVelocity, midpointVelocity};
   }
 
   real maxSpeedSqr = 0_r;
-  for (int i = 0; i < numSurfaceNodes; ++i) {
-    Vec4r surfaceVelocity{};
-    for (int m = 0; m < K; ++m) {
-      int const idx = i * K + m;
-      int const elemIdx = embedding.elementIndices[idx];
-      real const w = embedding.weights[idx];
-      Real3 const xi = embedding.localCoordinates[idx];
-      surfaceVelocity +=
-          w * DotVecMat4x4(Vec4r{xi[0], xi[1], xi[2], 1_r}, elemVelocityTransforms[elemIdx]);
-    }
-    maxSpeedSqr = Max(maxSpeedSqr, NormSqr<3>(surfaceVelocity));
-  }
+  ForEachSurfaceNode(
+      numSurfaceNodes,
+      embedding.influences,
+      MakeConstSpan(elemVelocityTransforms),
+      [&](int /*i*/, Vec4r const& velocity)
+          MOCHI_FORCE_INLINE_LAMBDA { maxSpeedSqr = Max(maxSpeedSqr, NormSqr<3>(velocity)); });
   return Sqrt(maxSpeedSqr);
 }
 
@@ -777,42 +777,41 @@ RodSurfaceEmbeddingData mochi::ComputeRodSurfaceEmbedding(
   int const weightsPerNode = skinning.weightsPerNode;
   int const numSurfaceNodes = surfaceMesh.GetNumNodes();
   int const numNodes = isize(nodes);
-  int const numElements = isClosedLoop ? numNodes : numNodes - 1;
+  [[maybe_unused]] int const numElements = isClosedLoop ? numNodes : numNodes - 1;
   MOCHI_ASSERT(
       isize(frameAxes) == numElements,
       "frameAxes must have one entry per polyline element (caller should generate if needed)");
 
-  RodSurfaceEmbeddingData embedding;
-  embedding.weightsPerNode = weightsPerNode;
-  embedding.elementIndices = std::move(skinning.indices);
-  embedding.weights = std::move(skinning.weights);
-  embedding.localCoordinates.resize(numSurfaceNodes * weightsPerNode);
-
-  // Precompute reciprocal reference lengths once per element, so the per-(surface node, element)
-  // ξ solve below builds a unit-reference-tangent basis that is well conditioned independent of
-  // edge length.
-  embedding.invReferenceLengths.resize_noinit(numElements);
-  for (int e = 0; e < numElements; ++e) {
-    real const referenceLength = Norm(nodes[(e + 1) % numNodes] - nodes[e]);
-    MOCHI_ASSERT_VERBOSE(referenceLength > 0_r, "Rod element has zero reference length");
-    embedding.invReferenceLengths[e] = 1_r / referenceLength;
-  }
+  DynamicArray<int> offsets;
+  offsets.reserve(numSurfaceNodes + 1);
+  offsets.push_back(0);
+  DynamicArray<RodSurfaceInfluence> influences;
+  influences.reserve(isize(skinning.weights) - std::ranges::count(skinning.weights, 0_r));
+  real weightedRadiusSqr = 0_r;
+  real totalWeight = 0_r;
 
   auto const surfaceCoordinates = surfaceMesh.GetNodeCoordinates();
   for (int i = 0; i < numSurfaceNodes; ++i) {
     for (int m = 0; m < weightsPerNode; ++m) {
       int const idx = i * weightsPerNode + m;
-      int const elemIdx = embedding.elementIndices[idx];
+      real const weight = skinning.weights[idx];
+      if (weight == 0_r) {
+        continue; // The slot is unused.
+      }
+      int const elemIdx = skinning.indices[idx];
       MOCHI_ASSERT_VERBOSE(elemIdx >= 0 && elemIdx < numElements);
 
       Int2 const en = {elemIdx, (elemIdx + 1) % numNodes};
       Real3 const x0 = nodes[en[0]];
       Real3 const x1 = nodes[en[1]];
       Real3 const mid = 0.5_r * (x0 + x1);
-      // Use a *unit* reference tangent so xi[0] is in arc-length units. This makes the local solve
-      // independent of the element edge length and keeps the runtime skinning frame well
-      // conditioned under stretch (cf. xi[0] is rescaled by invReferenceLengths at runtime).
-      Real3 const unitReferenceT = embedding.invReferenceLengths[elemIdx] * (x1 - x0);
+      Real3 const referenceEdge = x1 - x0;
+      real const referenceLength = Norm(referenceEdge);
+      MOCHI_ASSERT_VERBOSE(referenceLength > 0_r, "Rod element has zero reference length");
+      real const invReferenceLength = 1_r / referenceLength;
+      // Solve in the basis of a *unit* reference tangent, which is well conditioned for any element
+      // edge length, and scale xi[0] to a fraction of the edge afterwards.
+      Real3 const unitReferenceT = invReferenceLength * referenceEdge;
       Real3 const d = frameAxes[elemIdx];
       Real3 const b = Cross(unitReferenceT, d);
 
@@ -820,10 +819,24 @@ RodSurfaceEmbeddingData mochi::ComputeRodSurfaceEmbedding(
       // Solve [unitReferenceT | d | b] * xi = rhs. Since (unitReferenceT, d, b) form an
       // orthonormal basis, the matrix is a rotation and its inverse equals its transpose.
       Real3 const xi = DotMatVec(Matrix3x3r{unitReferenceT, d, b}, rhs);
-      embedding.localCoordinates[idx] = xi;
+      weightedRadiusSqr += Abs(weight) * (Sqr(xi[1]) + Sqr(xi[2])); // Weights can be negative.
+      totalWeight += Abs(weight);
+      influences.push_back(
+          {.elementIndex = elemIdx,
+           .weightedPoint = weight * Real4{invReferenceLength * xi[0], xi[1], xi[2], 1_r}});
     }
+    MOCHI_ASSERT_VERBOSE(isize(influences) > offsets.back(), "Surface node has no weights");
+    std::ranges::sort(
+        influences.begin() + offsets.back(),
+        influences.end(),
+        {},
+        &RodSurfaceInfluence::elementIndex);
+    offsets.push_back(isize(influences));
   }
-  return embedding;
+  return {
+      .skinning = std::move(skinning),
+      .influences = {std::move(offsets), std::move(influences)},
+      .rmsRadius = Sqrt(weightedRadiusSqr / totalWeight)};
 }
 
 // Compute deformed node positions and (optionally) normals of an auxiliary (visual or contact skin)
@@ -893,66 +906,49 @@ void mochi::rod::UpdateQueryContactSkinNodePositionsAndNormals(
   return true;
 }
 
+// Whether two elements that a skin node follows are consecutive, so that the skinning Jacobian has
+// a single block for the rod node between them. This excludes the last and the first element of a
+// closed rod: the node at the seam gets two blocks, whose entries add up.
+[[nodiscard]] static MOCHI_FORCE_INLINE bool AreConsecutive(
+    RodSurfaceInfluence const& influence,
+    RodSurfaceInfluence const& nextInfluence) {
+  return influence.elementIndex + 1 == nextInfluence.elementIndex;
+}
+
 void mochi::rod::InitializeContactSkinningJacobian(
     CContactSkinMesh const& contactSkin,
     CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
     CContactSkinningData& outSkinning) {
-  auto const& embData = *rodEmbedding.data;
+  auto const& influences = rodEmbedding.data->influences;
   int const numContactSkinNodes = contactSkin.mesh->GetNumNodes();
-  int const K = embData.weightsPerNode;
+  MOCHI_ASSERT_VERBOSE(influences.size() == numContactSkinNodes);
   int const numNodes = isize(polylineMesh.nodes);
   int const numDofs = numNodes * fem::kNumRodFields;
 
-  // Collect unique, sorted DOF indices per contact-skin node, deduplicating overlapping elements.
-  DynamicArray<DynamicArray<int>> dofIndicesPerNode(numContactSkinNodes);
-
-  int const numRows = numContactSkinNodes;
   DynamicArray<int> rowPtrs;
-  rowPtrs.resize_noinit(numRows + 1);
-  rowPtrs[0] = 0;
-
-  for (int i = 0; i < numContactSkinNodes; ++i) {
-    auto& nodeDofs = dofIndicesPerNode[i];
-    nodeDofs.reserve(K * 2 * fem::kNumRodFields);
-
-    for (int m = 0; m < K; ++m) {
-      int const idx = i * K + m;
-      if (embData.weights[idx] == 0_r) {
-        continue; // A slot without weight can name any element.
-      }
-      int const elemIdx = embData.elementIndices[idx];
-
-      Int2 const en = polylineMesh.ElementNodes(elemIdx);
-      int const node0Start = en[0] * fem::kNumRodFields;
-      int const node1Start = en[1] * fem::kNumRodFields;
-
-      // The 4 DoFs of a rod node are always pushed together, so checking only the first
-      // suffices to dedup the whole block.
-      for (int nodeStart : {node0Start, node1Start}) {
-        if (!Contains(nodeDofs, nodeStart)) {
-          for (int d = 0; d < fem::kNumRodFields; ++d) {
-            nodeDofs.push_back(nodeStart + d);
-          }
-        }
-      }
+  rowPtrs.reserve(numContactSkinNodes + 1);
+  rowPtrs.push_back(0);
+  DynamicArray<int> colIndices;
+  colIndices.reserve(fem::kNumRodFields * (isize(influences.GetTargets()) + numContactSkinNodes));
+  auto const appendNode = [&](int node) {
+    for (int d = 0; d < fem::kNumRodFields; ++d) {
+      colIndices.push_back(node * fem::kNumRodFields + d);
     }
-
-    std::ranges::sort(nodeDofs);
-    MOCHI_ASSERT_VERBOSE(
-        IsWholeNodeBlocks(MakeConstSpan(nodeDofs)),
-        "ResolveContactSkinningJacobian steps over whole node blocks");
-    rowPtrs[i + 1] = rowPtrs[i] + isize(nodeDofs);
-  }
-
-  int const totalNnz = rowPtrs[numRows];
-  DynamicArray<int> colIndices(totalNnz);
+  };
   for (int i = 0; i < numContactSkinNodes; ++i) {
-    auto const& nodeDofs = dofIndicesPerNode[i];
-    std::copy_n(nodeDofs.data(), isize(nodeDofs), &colIndices[rowPtrs[i]]);
+    auto const nodeInfluences = influences[i];
+    for (int m = 0; m < isize(nodeInfluences); ++m) {
+      Int2 const en = polylineMesh.ElementNodes(nodeInfluences[m].elementIndex);
+      if (m == 0 || !AreConsecutive(nodeInfluences[m - 1], nodeInfluences[m])) {
+        appendNode(en[0]);
+      }
+      appendNode(en[1]);
+    }
+    rowPtrs.push_back(isize(colIndices));
   }
 
-  DynamicArray<Real3> values(totalNnz, Real3{});
+  DynamicArray<Real3> values(isize(colIndices), Real3{});
   outSkinning.jacobian =
       SparseMatrix<Real3>(numDofs, std::move(rowPtrs), std::move(colIndices), std::move(values));
 }
@@ -966,18 +962,18 @@ void mochi::rod::ResolveContactSkinningJacobian(
     CContactSkinningData& outSkinning) {
   MOCHI_PROFILE_SCOPE();
 
-  auto const& embData = *rodEmbedding.data;
   int const numContactSkinNodes = contactSkin.mesh->GetNumNodes();
-  int const K = embData.weightsPerNode;
   int const numElements = polylineMesh.NumElements();
   auto const centerlineNodes = polylineMesh.nodes;
   auto const& displacements = rodPose.value.displacements;
   auto const& frameAxes = rodPose.value.frameAxes;
 
   // Stack memory for 256 rod elements
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(fem::RodElementFrameDifferential));
-  DynamicArray<fem::RodElementFrameDifferential> elementDifferentials(&allocator);
-  elementDifferentials.reserve(numElements);
+  MOCHI_FILO_STACK_ALLOCATOR(
+      allocator,
+      256 * sizeof(fem::RodElementFrameJacobian) + alignof(fem::RodElementFrameJacobian));
+  DynamicArray<fem::RodElementFrameJacobian> elementFrameJacobians(&allocator);
+  elementFrameJacobians.resize_noinit(numElements);
   for (int e = 0; e < numElements; ++e) {
     Int2 const en = polylineMesh.ElementNodes(e);
     int const node0Start = en[0] * fem::kNumRodFields;
@@ -987,86 +983,53 @@ void mochi::rod::ResolveContactSkinningJacobian(
         Load<3, Vec4r>(centerlineNodes[en[1]].data()),
         Load<Vec4r>(&displacements[node0Start]),
         Load<Vec4r>(&displacements[node1Start]));
-    elementDifferentials.emplace_back(
-        fem::ComputeRodElementFrameDifferential(edge, ToSimd(frameAxes[e], 0_r)));
+    fem::ComputeRodElementFrameJacobian(
+        edge, Load<3, Vec4r>(frameAxes[e].data()), elementFrameJacobians[e]);
   }
 
-  auto& jac = outSkinning.jacobian;
+  // Write each node block once, in the order of the rows (see InitializeContactSkinningJacobian).
+  // The stores can't alias these locals, so the loop needn't reload them.
+  Span<fem::RodElementFrameJacobian const> const frameJacobians = elementFrameJacobians;
+  Span<int const> const nodeOffsets = rodEmbedding.data->influences.GetPointers();
+  RodSurfaceInfluence const* const begin = rodEmbedding.data->influences.GetTargets().data();
+  RodSurfaceInfluence const* influence = begin;
+  auto& jacobian = outSkinning.jacobian;
+  Real3* out = jacobian.Values().data();
 
-  auto const resolve = [&]<bool kSingleInfluence>() MOCHI_FORCE_INLINE_LAMBDA {
-    int const numInfluences = kSingleInfluence ? 1 : K;
-    for (int i = 0; i < numContactSkinNodes; ++i) {
-      auto const colIndices = jac.Indices(i);
-      auto values = jac.Values(i);
-
-      for (int m = 0; m < numInfluences; ++m) {
-        int const idx = i * numInfluences + m;
-        int const elemIdx = embData.elementIndices[idx];
-        real const w = embData.weights[idx];
-        if (!kSingleInfluence && w == 0_r) {
-          continue; // Its element may not be in the sparsity pattern. Single weights are one.
-        }
-        Real3 const xi = embData.localCoordinates[idx];
-
-        Int2 const en = polylineMesh.ElementNodes(elemIdx);
-        int const node0Start = en[0] * fem::kNumRodFields;
-
-        NdArray<real, 3, 8> elemJac;
-        fem::ComputeEmbeddedPointElementJacobian(
-            xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
-
-        if constexpr (kSingleInfluence) {
-          // The two endpoint blocks fill the row, in reverse order at the closed-loop seam.
-          static_assert(Vec4r::kSize == fem::kNumRodFields);
-          MOCHI_ASSERT_VERBOSE(isize(values) == 2 * fem::kNumRodFields);
-
-          auto const storeNode = [&](int localCol, int elemCol) MOCHI_FORCE_INLINE_LAMBDA {
-            StoreTransposed(
-                &values[localCol][0],
-                w * Load<Vec4r>(&elemJac[0][elemCol]),
-                w * Load<Vec4r>(&elemJac[1][elemCol]),
-                w * Load<Vec4r>(&elemJac[2][elemCol]));
-          };
-
-          int const localCol0 = elemIdx + 1 == isize(centerlineNodes) ? fem::kNumRodFields : 0;
-          int const localCol1 = fem::kNumRodFields - localCol0;
-          MOCHI_ASSERT_VERBOSE(colIndices[localCol0] == node0Start);
-          MOCHI_ASSERT_VERBOSE(colIndices[localCol1] == en[1] * fem::kNumRodFields);
-
-          storeNode(localCol0, /*elemCol=*/0);
-          storeNode(localCol1, fem::kNumRodFields);
-          continue;
-        }
-
-        // Rows hold whole node blocks of the elements with weight (asserted at setup), so only node
-        // starts are compared.
-        int localCol0 = 0;
-        while (colIndices[localCol0] != node0Start) {
-          localCol0 += fem::kNumRodFields;
-          MOCHI_ASSERT_VERBOSE(localCol0 < isize(colIndices), "node0Start not in sparsity pattern");
-        }
-        // Second node of rod element may wrap around to zero for closed-loop rod.
-        int const localCol1 = (localCol0 + fem::kNumRodFields) % isize(colIndices);
-        MOCHI_ASSERT_VERBOSE(
-            colIndices[localCol1] == en[1] * fem::kNumRodFields,
-            "node1Start DOF must be present (possibly wrapped) in sparsity pattern");
-
-        for (int d = 0; d < fem::kNumRodFields; ++d) {
-          for (int r = 0; r < 3; ++r) {
-            values[localCol0 + d][r] += w * elemJac[r][d];
-            values[localCol1 + d][r] += w * elemJac[r][fem::kNumRodFields + d];
-          }
-        }
-      }
-    }
+  // Derivatives with respect to the two nodes of the current element.
+  fem::VRodNodeJacobian nodeJac0 MOCHI_NO_INIT;
+  fem::VRodNodeJacobian nodeJac1 MOCHI_NO_INIT;
+  auto const computeNodeJacobians = [&]() MOCHI_FORCE_INLINE_LAMBDA {
+    fem::ComputeEmbeddedPointElementJacobian(
+        influence->weightedPoint, frameJacobians[influence->elementIndex], nodeJac0, nodeJac1);
   };
+  // The second node of an element is the next one, which wraps around at the seam of a closed rod.
+  auto const storeNode = [&](fem::VRodNodeJacobian const& nodeJac, [[maybe_unused]] int rodNode)
+                             MOCHI_FORCE_INLINE_LAMBDA {
+                               MOCHI_ASSERT_VERBOSE(
+                                   jacobian.Indices()[out - jacobian.Values().data()] ==
+                                   rodNode % isize(centerlineNodes) * fem::kNumRodFields);
+                               StoreMatrix<3, 4>(out->data(), nodeJac);
+                               out += fem::kNumRodFields;
+                             };
 
-  if (K == 1) {
-    resolve.template operator()</*kSingleInfluence*/ true>();
-  } else {
-    jac.SetZero();
-    resolve.template operator()</*kSingleInfluence*/ false>();
+  for (int i = 0; i < numContactSkinNodes; ++i) {
+    auto const* const end = begin + nodeOffsets[i + 1];
+    computeNodeJacobians();
+    storeNode(nodeJac0, influence->elementIndex);
+    while (++influence != end) {
+      fem::VRodNodeJacobian const lastNodeJac = nodeJac1;
+      computeNodeJacobians();
+      if (AreConsecutive(influence[-1], influence[0])) {
+        nodeJac0 += lastNodeJac;
+      } else {
+        storeNode(lastNodeJac, influence[-1].elementIndex + 1);
+      }
+      storeNode(nodeJac0, influence->elementIndex);
+    }
+    storeNode(nodeJac1, influence[-1].elementIndex + 1);
   }
+  MOCHI_ASSERT_VERBOSE(out == jacobian.Values().end());
 }
 
 ModelData mochi::experimental::GenerateTubularRodModelData(
@@ -1125,20 +1088,6 @@ ModelData mochi::experimental::GenerateTubularRodModelData(
     maxSpan = Max(maxSpan, numNodes - maxGap);
   }
   return maxSpan;
-}
-
-// Root mean square distance of the skin's vertices from the lines through the elements that they
-// follow, weighted by the absolute skinning weights.
-[[nodiscard]] static real RmsSkinRadius(RodSurfaceEmbeddingData const& embedding) {
-  real weightedRadiusSqr = 0_r;
-  real totalWeight = 0_r;
-  for (int i = 0; i < isize(embedding.weights); ++i) {
-    real const weight = Abs(embedding.weights[i]); // Weights can be negative.
-    Real3 const xi = embedding.localCoordinates[i]; // Along the tangent and two normals.
-    weightedRadiusSqr += weight * (Sqr(xi[1]) + Sqr(xi[2]));
-    totalWeight += weight;
-  }
-  return Sqrt(weightedRadiusSqr / totalWeight);
 }
 
 static void EmplaceRodActorContact(
@@ -1468,7 +1417,7 @@ void mochi::InitRodActor(
         surfaceDisc, AsConstView(skinningData.jacobian), skinningData.elementColumns);
     contactNodeSpan = MaxElementNodeSpan(skinningData.elementColumns, numNodes);
     // Zero for a skin on the centerline, which doesn't move with the twist.
-    if (real const skinRadius = RmsSkinRadius(*shapePtr->GetRodContactSkinEmbedding());
+    if (real const skinRadius = shapePtr->GetRodContactSkinEmbedding()->rmsRadius;
         skinRadius > 0_r) {
       compensationParams.dofScales[fem::kRodThetaDofOffset] = skinRadius;
     }

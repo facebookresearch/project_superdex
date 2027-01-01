@@ -203,73 +203,91 @@ MOCHI_FORCE_INLINE void ComputeRodElementRotationLocal(
   }
 }
 
-// Differential geometry of a deformed rod element frame with respect to its edge vector.
-// The frame is [tangent | frameAxis | binormal], where binormal = tangent x frameAxis.
-// The derivative matrices map a change in the deformed edge to the corresponding change in each
-// frame vector. Twist derivatives are not stored because they have the compact forms
-// d(frameAxis)/dtheta = binormal and d(binormal)/dtheta = tangent x binormal.
+// The frame [tangent | frameAxis | binormal] of a deformed rod element, where binormal = tangent x
+// frameAxis, and its derivatives. The frame axis follows the tangent by infinitesimal parallel
+// transport. A twist change moves it along the binormal, and the binormal along tangent x binormal.
+// These are exact for any frame axis, including one that rounding has tilted toward the tangent.
 struct RodElementFrameDifferential {
-  Vec4r tangent;
   Vec4r binormal;
-  VMatrix3x3r dFrameAxisDEdge;
-  VMatrix3x3r dBinormalDEdge;
+  Vec4r tangentCrossBinormal;
+  Vec4r tangentOverLength; // tangent / |edge|
+  real tiltOverLength; // (tangent . frameAxis) / |edge|
+
+  // Changes of the frame axis and the binormal for a change of the edge.
+  [[nodiscard]] MOCHI_FORCE_INLINE Vec4r
+  FrameAxisChange(Vec4r const& frameAxis, Vec4r const& edgeChange) const {
+    return tiltOverLength * edgeChange - Dot<3>(frameAxis, edgeChange) * tangentOverLength;
+  }
+  [[nodiscard]] MOCHI_FORCE_INLINE Vec4r BinormalChange(Vec4r const& edgeChange) const {
+    return -Dot<3>(binormal, edgeChange) * tangentOverLength;
+  }
 };
 
-// Computes the frame and its edge derivatives. The frame axis follows the tangent by infinitesimal
-// parallel transport, so an edge change de moves it by (c de - tangent (frameAxis . de)) / |e| and
-// the binormal by -tangent (binormal . de) / |e|, with c = tangent . frameAxis. These are exact for
-// any frame axis, including one that rounding has tilted toward the tangent (c != 0).
-MOCHI_FORCE_INLINE RodElementFrameDifferential
+[[nodiscard]] MOCHI_FORCE_INLINE RodElementFrameDifferential
 ComputeRodElementFrameDifferential(Vec4r const& deformedEdge, Vec4r const& currentFrameAxis) {
   // The smallest normal number keeps a collapsed element's tangent and derivatives zero instead of
   // non-finite.
   real const invLength = 1_r / (Norm<3>(deformedEdge) + std::numeric_limits<real>::min());
   Vec4r const tangent = invLength * deformedEdge;
   Vec4r const binormal = Cross3(tangent, currentFrameAxis);
-
-  VMatrix3x3r const dFrameAxisDEdge = invLength *
-      (VDiagonalMatrix<3>(Dot<3>(tangent, currentFrameAxis)) - Outer3(tangent, currentFrameAxis));
-  VMatrix3x3r const dBinormalDEdge = Outer3(-invLength * tangent, binormal);
-  return {tangent, binormal, dFrameAxisDEdge, dBinormalDEdge};
+  return {
+      .binormal = binormal,
+      .tangentCrossBinormal = Cross3(tangent, binormal),
+      .tangentOverLength = invLength * tangent,
+      .tiltOverLength = invLength * Dot<3>(tangent, currentFrameAxis)};
 }
 
-// Computes an embedded point's 3x8 position Jacobian from precomputed element differential
-// geometry. The embedded point uses local coordinates xi = [xi_t, xi_d, xi_b] in the deformed
-// element frame. xi_t is in arc-length units and is scaled by invReferenceLength; xi_d and xi_b
-// are offsets along the frame axis and binormal. The element DoFs are ordered
-// [ux0, uy0, uz0, theta0, ux1, uy1, uz1, theta1].
-inline void ComputeEmbeddedPointElementJacobian(
-    Real3 const& xi,
-    real invReferenceLength,
-    RodElementFrameDifferential const& differential,
-    NdArray<real, 3, 2 * kNumRodFields>& outJacobian) {
-  static_assert(kNumRodFields == 4, "This code assumes 4 DoFs per element");
+// Derivatives of a 3D vector with respect to the DoFs of a rod node, one per row.
+using RodNodeJacobian = NdArray<real, kNumRodFields, 3>;
 
-  // Forward map in unit-reference-tangent coordinates:
-  //   x_vis = mid + xi[0] * (edge * invReferenceLength) + xi[1] * frameAxis
-  //                 + xi[2] * binormal.
-  // Therefore d(x_vis)/d(edge) combines the scaled tangent term with changes in the frame axis
-  // and binormal. Since edge = x1 - x0, this contribution has opposite signs for the two nodes.
-  real const xiT = xi[0] * invReferenceLength;
-  VMatrix3x3r dFrameAndBinormalDEdge;
+// The same matrix as three vectors of four values. Each vector starts with a diagonal entry.
+using VRodNodeJacobian = NdArray<Vec4r, 3>;
+
+// Derivatives of an element's frame axis and binormal with respect to the DoFs of its first node.
+// The displacement of the second node has the opposite effect, and its twist has none.
+struct alignas(Vec4r) RodElementFrameJacobian {
+  RodNodeJacobian frameAxis;
+  RodNodeJacobian binormal;
+};
+
+MOCHI_FORCE_INLINE void ComputeRodElementFrameJacobian(
+    Vec4r const& deformedEdge,
+    Vec4r const& currentFrameAxis,
+    RodElementFrameJacobian& outJacobian) {
+  auto const differential = ComputeRodElementFrameDifferential(deformedEdge, currentFrameAxis);
+  // The negatives of FrameAxisChange and BinormalChange, because the edge starts at the first node.
+  VMatrix3x3r const dFrameAxis = Outer3(currentFrameAxis, differential.tangentOverLength) -
+      VDiagonalMatrix<3>(differential.tiltOverLength);
+  VMatrix3x3r const dBinormal = Outer3(differential.binormal, differential.tangentOverLength);
+  StoreMatrix(
+      outJacobian.frameAxis,
+      VMatrix4x3r{dFrameAxis[0], dFrameAxis[1], dFrameAxis[2], differential.binormal});
+  StoreMatrix(
+      outJacobian.binormal,
+      VMatrix4x3r{dBinormal[0], dBinormal[1], dBinormal[2], differential.tangentCrossBinormal});
+}
+
+// Computes the derivatives of an embedded point's position with respect to the DoFs of the
+// element's two nodes. The point has homogeneous coordinates in the frame [edge | frameAxis |
+// binormal | midpoint], and the derivatives scale with them.
+MOCHI_FORCE_INLINE void ComputeEmbeddedPointElementJacobian(
+    Real4 const& point,
+    RodElementFrameJacobian const& frameJacobian,
+    VRodNodeJacobian& outNode0,
+    VRodNodeJacobian& outNode1) {
+  static_assert(kNumRodFields == 4 && kRodThetaDofOffset == 3);
+  // Diagonal terms. The edge is x1 - x0, and each node moves the midpoint by half.
+  Vec4r const edgeTerm{point[0], 0_r, 0_r, 0_r};
+  Vec4r const midpointTerm{0.5_r * point[3], 0_r, 0_r, 0_r};
+  Vec4r const diagonal0 = midpointTerm - edgeTerm;
+  Vec4r const diagonal1 = midpointTerm + edgeTerm;
   for (int i = 0; i < 3; ++i) {
-    dFrameAndBinormalDEdge[i] =
-        xi[1] * differential.dFrameAxisDEdge[i] + xi[2] * differential.dBinormalDEdge[i];
+    Vec4r const frameTerm = point[1] * Load<Vec4r>(frameJacobian.frameAxis[0].data() + 4 * i) +
+        point[2] * Load<Vec4r>(frameJacobian.binormal[0].data() + 4 * i);
+    outNode0[i] = diagonal0 + frameTerm;
+    outNode1[i] = diagonal1 - frameTerm;
   }
-  VMatrix3x3r const dxvis_dx0 = VDiagonalMatrix<3>(0.5_r - xiT) - dFrameAndBinormalDEdge;
-  VMatrix3x3r const dxvis_dx1 = VDiagonalMatrix<3>(0.5_r + xiT) + dFrameAndBinormalDEdge;
-
-  // Only the first node owns the element twist DoF. At zero incremental twist,
-  // d(frameAxis)/dtheta = binormal and d(binormal)/dtheta = tangent x binormal.
-  Vec4r const theta0Deriv =
-      xi[1] * differential.binormal + xi[2] * Cross3(differential.tangent, differential.binormal);
-
-  for (int i = 0; i < 3; ++i) {
-    Store(&(outJacobian[i][0]), dxvis_dx0[i]);
-    Store(&(outJacobian[i][kNumRodFields]), dxvis_dx1[i]);
-    outJacobian[i][kNumRodFields - 1] = theta0Deriv[i];
-    outJacobian[i][2 * kNumRodFields - 1] = 0_r;
-  }
+  outNode1[2] = Blend<0, 1, 1, 1>(outNode1[2], Vec4r{}); // Only the first node owns the twist.
 }
 
 // Convenience overload that computes the element differential geometry before evaluating the
@@ -301,11 +319,15 @@ inline void ComputeEmbeddedPointElementJacobian(
       ToSimd(X1),
       Load<Vec4r>(&elementDofs[0]),
       Load<Vec4r>(&elementDofs[kNumRodFields]));
-  ComputeEmbeddedPointElementJacobian(
-      xi,
-      invReferenceLength,
-      ComputeRodElementFrameDifferential(edge, ToSimd(currentFrameAxis)),
-      outJacobian);
+  Real4 const point{xi[0] * invReferenceLength, xi[1], xi[2], 1_r};
+  RodElementFrameJacobian frameJacobian MOCHI_NO_INIT;
+  ComputeRodElementFrameJacobian(edge, ToSimd(currentFrameAxis), frameJacobian);
+  NdArray<VRodNodeJacobian, 2> nodeJacobians MOCHI_NO_INIT;
+  ComputeEmbeddedPointElementJacobian(point, frameJacobian, nodeJacobians[0], nodeJacobians[1]);
+  NdArray<real, 2 * kNumRodFields, 3> dofRows MOCHI_NO_INIT;
+  StoreMatrix<3, 4>(dofRows[0].data(), nodeJacobians[0]);
+  StoreMatrix<3, 4>(dofRows[kNumRodFields].data(), nodeJacobians[1]);
+  outJacobian = Transpose(dofRows);
 }
 
 /// @brief Element tag for gathering just the first node of a rod stencil.

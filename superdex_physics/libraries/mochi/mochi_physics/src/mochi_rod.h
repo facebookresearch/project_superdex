@@ -28,6 +28,7 @@
 
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/element_operations/fem_rod.h>
+#include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph.h>
@@ -38,37 +39,29 @@
 
 namespace mochi {
 
-// Precomputed data for embedding a triangular mesh into a rod's element frames. Each surface node
-// is expressed as a weighted blend of affine transformations from nearby rod elements. The affine
-// transformation for each (surface node, element) pair uses local coordinates ξ that encode the
-// surface node's offset from the element midpoint in the element's *normalized* reference-frame
-// basis {unit_reference_tangent, frame_axis, binormal}, where
-// unit_reference_tangent = (X1 - X0) / referenceLength has unit length in the reference
-// configuration. ξ[0] is therefore a signed arc-length offset and ξ[1], ξ[2] are length-units
-// offsets along the frame axis and binormal directions. At runtime, ξ[0] is multiplied by
-// invReferenceLengths[elemIdx] when applied to the deformed edge (x1 - x0), to give a
-// stretch-aware skinning that stays well-conditioned under stretch and is independent of
-// element edge length in the reference configuration.
-struct RodSurfaceEmbeddingData {
-  int weightsPerNode = 0;
-  DynamicArray<int> elementIndices; // flat: numSurfaceNodes × weightsPerNode
-  // flat: numSurfaceNodes × weightsPerNode. Slots with zero weight can name any element.
-  DynamicArray<real> weights;
-  DynamicArray<Real3> localCoordinates; // flat: numSurfaceNodes × weightsPerNode (precomputed ξ)
-  // Per-element reciprocal reference lengths: invReferenceLengths[e] = 1 / |X1_e - X0_e|.
-  // Size = numElements. Used to convert ξ[0] (in length units) into a stretched unit-tangent
-  // multiplier at runtime.
-  DynamicArray<real> invReferenceLengths;
+// A rod element that a surface node follows, and the node's position in the element's frame [edge |
+// frameAxis | binormal | midpoint], in homogeneous coordinates scaled by the skinning weight. The
+// first coordinate is a fraction of the deformed edge, so the surface stretches with the element.
+struct RodSurfaceInfluence {
+  int elementIndex;
+  Real4 weightedPoint;
 };
 
-// Forward declarations for ComputeRodSurfaceEmbedding.
+// Embedding of a triangular mesh into a rod's element frames. The position of a surface node is the
+// sum of its weighted points, each mapped by its element's deformed frame.
+struct RodSurfaceEmbeddingData {
+  SkinningData skinning; // As authored. Slots with zero weight are unused and can name any element.
+  // At least one per surface node, sorted by element.
+  Graph<RodSurfaceInfluence, int> influences;
+  // Root mean square distance of the surface nodes from the lines through the elements that they
+  // follow, weighted by the absolute skinning weights.
+  real rmsRadius = 0_r;
+};
+
 class TriangularMesh;
-struct SkinningData;
 
 // Precompute a rod surface embedding from a polyline's reference-configuration nodes, element
-// frame axes, triangular surface mesh, and skinning data. Returns a fully-constructed
-// RodSurfaceEmbeddingData with local coordinates ξ for each (surface node, element) pair.
-// The skinning indices/weights are moved into the returned embedding to avoid extra copies.
+// frame axes, triangular surface mesh, and skinning data.
 [[nodiscard]] RodSurfaceEmbeddingData ComputeRodSurfaceEmbedding(
     Span<Real3 const> nodes,
     Span<Real3 const> frameAxes,
@@ -494,7 +487,8 @@ void UpdateQueryContactSkinNodePositionsAndNormals(
 
 // Builds the CSR sparsity pattern of the contact-skin Jacobian ∂x_skin/∂(rod DoFs). The sparsity
 // depends only on topology-invariant embedding data, so this runs once during actor setup. The
-// resulting matrix has the correct structure and zero values.
+// resulting matrix has the correct structure and zero values. Each row lists the two nodes of every
+// element that the skin node follows, but only once if consecutive elements share a node.
 void InitializeContactSkinningJacobian(
     CContactSkinMesh const& contactSkin,
     CRodContactSkinEmbedding const& rodEmbedding,
