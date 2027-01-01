@@ -1419,6 +1419,8 @@ void mochi::InitRodActor(
     // Zero for a skin on the centerline, which doesn't move with the twist.
     if (real const skinRadius = shapePtr->GetRodContactSkinEmbedding()->rmsRadius;
         skinRadius > 0_r) {
+      // TODO: Explore a twist scale measured from the contacts. The lever arm of a force that
+      // points towards the rod is shorter than the radius.
       compensationParams.dofScales[fem::kRodThetaDofOffset] = skinRadius;
     }
     reg.emplace<TagUseDeformableContactSkin>(e);
@@ -1430,17 +1432,26 @@ void mochi::InitRodActor(
         static_cast<size_t>(kSpaceDim3) * shapeContactSkinMesh->GetNumNodes());
   }
 
-  // Self-contact couples the nodes of a contact element with those of a collider segment. They are
-  // at most contactNodeSpan + kColliderNodeSpan farther apart than the closest pair of them. If the
-  // body's sparsity pattern has that pair, discarding the others can make the preconditioner
-  // indefinite, so compensate up to there. Without that pair, all of them can be discarded. But
-  // compensate the contacts right outside the pattern too, whose entries can cancel others.
+  // Self-contact couples the nodes of a contact element with a node or a segment of the collider.
+  // If the body's sparsity pattern has only some of these pairs, discarding the others can make the
+  // preconditioner indefinite, so compensate them. If it has none, all of them can be discarded.
   //
-  // With a contact skin, this is no strict guarantee: along a chain of contacts from the pattern to
-  // beyond this distance, twist entries can cancel each other, and then too little is compensated.
-  int constexpr kColliderNodeSpan = 1;
-  compensationParams.maxBlockDistance =
-      fem::kNumRodStencilNodes + contactNodeSpan + kColliderNodeSpan;
+  // This distance covers all missing pairs, except for the farthest one of a collider segment,
+  // which is safe to discard if the others are compensated. Without a contact skin, that's enough:
+  // the missing blocks are negative semidefinite, so contacts add up as matrices, even if single
+  // entries cancel.
+  int constexpr kPatternNodeSpan = fem::kNumRodStencilNodes - 1;
+  compensationParams.maxBlockDistance = kPatternNodeSpan + contactNodeSpan;
+  if (params.useContactSkin) {
+    // Twist entries of different contacts can cancel, so leave a margin of two nodes. This is no
+    // strict guarantee: along a chain of contacts from the pattern to beyond this distance, too
+    // little can still be compensated.
+    //
+    // TODO: Explore compensating each missing block B with (B B^T)^(1/2), for scaled DoFs, or with
+    // a cheaper upper bound of it. That typically adds less stiffness than the absolute values of
+    // its entries.
+    compensationParams.maxBlockDistance += 2;
+  }
 
   // The point-cloud collider remains discretized on the centerline. Only centerline contact keeps
   // the segment discretization, which the contact components read, so emplace it first.

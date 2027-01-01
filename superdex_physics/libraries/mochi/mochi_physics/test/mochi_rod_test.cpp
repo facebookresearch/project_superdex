@@ -1914,13 +1914,13 @@ TEST_F(MochiRodSurfaceMeshes, PreconditionerCompensationDependsOnContactSkin) {
   for (bool const isClosedLoop : {false, true}) {
     ModelData model = GenerateTubularRodModelData(
         nodes, {}, kRadius, /*numCrossSectionSegments=*/8, isClosedLoop, test::ExpectOK{});
-    // Three nodes to leave the body's sparsity pattern, plus the spans of a contact element and of
-    // a collider segment.
+    // The body's sparsity pattern reaches two nodes. Add the span of a contact element, and with a
+    // contact skin, a margin of two nodes.
     auto const centerline = getParams(model, /*useContactSkin=*/false);
-    EXPECT_EQ(3 + 1 + 1, centerline.maxBlockDistance);
+    EXPECT_EQ(2 + 1, centerline.maxBlockDistance);
     EXPECT_EQ(1_r, centerline.dofScales[fem::kRodThetaDofOffset]);
     auto const tube = getParams(model, /*useContactSkin=*/true);
-    EXPECT_EQ(3 + 2 + 1, tube.maxBlockDistance);
+    EXPECT_EQ(2 + 2 + 2, tube.maxBlockDistance);
     // All vertices are on the surface of the tube, except for the centers of the two caps.
     auto const numVertices = static_cast<real>(model.contactSkinMesh->GetNumNodes());
     real const rmsRadius = kRadius * Sqrt((numVertices - (isClosedLoop ? 0_r : 2_r)) / numVertices);
@@ -1930,7 +1930,7 @@ TEST_F(MochiRodSurfaceMeshes, PreconditionerCompensationDependsOnContactSkin) {
     // or from the last node in a closed rod.
     model.contactSkinMesh->skinning->indices[0] = 4;
     EXPECT_EQ(
-        3 + (isClosedLoop ? 6 : 5) + 1, getParams(model, /*useContactSkin=*/true).maxBlockDistance);
+        2 + (isClosedLoop ? 6 : 5) + 2, getParams(model, /*useContactSkin=*/true).maxBlockDistance);
   }
 }
 
