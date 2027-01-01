@@ -18,8 +18,11 @@
 
 #include <mochi_core/linear_algebra/any_matrix.h>
 #include <mochi_core/solvers/interaction_matrix_info.h>
+#include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/span.h>
 
+#include <limits>
+#include <type_traits>
 #include <vector>
 
 namespace mochi {
@@ -36,8 +39,25 @@ struct NodePositionsView {
   Span<Scalar const> displacement;
 };
 
+/// @brief Parameters of @ref MissingSparsityPolicy::AddNearbyAbsToDiagonal.
+/// @tparam Scalar type
+template <typename Scalar>
+struct AddNearbyAbsToDiagonalParams {
+  static constexpr int kMaxBlockSize = 4;
+
+  /// @brief Largest distance, in blocks, between the row and the column of a compensated entry.
+  /// Entries farther apart are discarded, which can make the matrix indefinite. The distance is
+  /// cyclic, also for actors whose first and last block aren't neighbors: compensating more is
+  /// safe.
+  int maxBlockDistance = std::numeric_limits<int>::max();
+
+  /// @brief Typical displacement for a unit value of each DoF in a block, positive. An entry a_ij
+  /// adds |a_ij| s_i / s_j to the diagonal, so DoFs with different units are weighted alike.
+  NdArray<Scalar, kMaxBlockSize> dofScales = {Scalar(1), Scalar(1), Scalar(1), Scalar(1)};
+};
+
 /// @brief Composite matrix structure to represent an actor matrix with interaction matrices, plus
-/// the actor's node positions, if any.
+/// what preconditioners need to know about the actor.
 /// @tparam Scalar type
 template <typename Scalar>
 struct ActorPseudoMatrix {
@@ -57,6 +77,10 @@ struct ActorPseudoMatrix {
   /// them. Their values may change in place between calls, so copy what must persist, and don't
   /// detect changes by address.
   NodePositionsView<Scalar> nodePositions = {};
+
+  /// @brief How to compensate the interaction entries outside the actor matrix's sparsity pattern,
+  /// for preconditioners that use @ref MissingSparsityPolicy::AddNearbyAbsToDiagonal.
+  AddNearbyAbsToDiagonalParams<std::remove_const_t<Scalar>> addNearbyAbsToDiagonalParams = {};
 
   /// @brief Returns the number of rows in the matrix
   /// @return Integral value

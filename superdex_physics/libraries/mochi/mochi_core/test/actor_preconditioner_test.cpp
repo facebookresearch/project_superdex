@@ -20,6 +20,7 @@
 #include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/solvers/actor_preconditioner.h>
+#include <mochi_core/solvers/island_operators.h>
 #include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -27,6 +28,7 @@
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <algorithm>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -417,6 +419,7 @@ TYPED_TEST(
       AsConstView(actor),
       {{5, 5, interaction, /*symmetricPair*/ std::nullopt}},
       {.reference = MakeConstSpan(reference), .displacement = MakeConstSpan(displacement)}};
+  pseudoMatrix.addNearbyAbsToDiagonalParams.maxBlockDistance = 0; // Must have no effect.
 
   TypeParam preconditioner(pseudoMatrix);
   auto expected = actorDense;
@@ -435,6 +438,65 @@ TYPED_TEST(
   preconditioner.Solve(x, Px);
   constructed.Solve(x, constructedPx);
   EXPECT_SPAN_EQ(Px.GetConstSpan(), constructedPx.GetConstSpan());
+}
+
+TEST(ActorPreconditionerTest, IC0CompensatesMissingInteractionEntries) {
+  // A stiff spring couples nodes 0, 2 and 3. Only its entries between nodes 0 and 3 are outside the
+  // actor's pattern, and near enough to be compensated. Another spring couples nodes 1 and 5, which
+  // are too far apart.
+  auto rng = RandomGenerator(5);
+  auto const actor = ToBlockSparseMatrix<4>(
+      CreateBlockBandedMatrix<real, 4>(
+          /*numBlockRows*/ 8, /*bandwidth*/ 2, rng, /*enforceDiagonallyDominant*/ true),
+      /*pruneZeros*/ true);
+  auto springs = RowMatrix<real>::Zero(2, actor.Cols());
+  springs(0, 0) = 1_r;
+  springs(0, 8) = -0.5_r;
+  springs(0, 15) = -0.5_r;
+  springs(1, 4) = 1_r;
+  springs(1, 20) = -1_r;
+  RowMatrix<real> const springMatrix = (1e3_r * springs.Transpose()) * springs;
+  auto interaction = ToSparseMatrix(springMatrix, /*pruneZeros*/ true);
+
+  AddNearbyAbsToDiagonalParams<real> const params{
+      .maxBlockDistance = 3, .dofScales = {1_r, 1_r, 1_r, 0.5_r}};
+  ActorPseudoMatrix<real> const pseudoMatrix{
+      .offset = 0,
+      .actorMatrix = AsConstView(actor),
+      .interactionMatrices = {{0, 0, interaction, /*symmetricPair*/ std::nullopt}},
+      .addNearbyAbsToDiagonalParams = params};
+  std::unique_ptr<ActorPreconditioner<real>> preconditioner;
+  IslandOperators<real> const operators(
+      {{0, pseudoMatrix.actorMatrix}},
+      pseudoMatrix.interactionMatrices,
+      {{.offset = 0,
+        .preconditioner = preconditioner,
+        .type = PreconditionerType::IC0,
+        .nodePositions = {},
+        .addNearbyAbsToDiagonalParams = params}});
+
+  // Create the preconditioner, then update it.
+  for (int i = 0; i < 2; ++i) {
+    auto expected = ToMatrix(ToBlockSparseMatrix<4, MissingSparsityPolicy::Discard>(pseudoMatrix));
+    EXPECT_FALSE(krylov::details::IsPositiveDefinite(expected));
+
+    (void)operators.MakePerActorPreconditionerEntries();
+    auto const compensated = ToMatrix(dynamic_cast<IC0ActorPrec<real> const&>(*preconditioner).A);
+    EXPECT_TRUE(krylov::details::IsPositiveDefinite(compensated));
+    expected(0, 0) += 2_r * Abs(interaction(0, 15));
+    expected(15, 15) += 0.5_r * Abs(interaction(15, 0));
+    EXPECT_TRUE(NearEqualMatrices(expected, compensated, 0_r));
+
+    ColumnVector<real> x(actor.Rows()), Px(actor.Rows()), constructedPx(actor.Rows());
+    x.SetRandom(3);
+    preconditioner->Solve(x, Px);
+    IC0ActorPrec<real>(pseudoMatrix).Solve(x, constructedPx);
+    EXPECT_SPAN_EQ(constructedPx.GetConstSpan(), Px.GetConstSpan());
+
+    for (real& value : interaction.Values()) {
+      value *= 2_r;
+    }
+  }
 }
 
 // The per-actor AMG is krylov::RigidBodyModesAMGPrec on the actor's node positions.

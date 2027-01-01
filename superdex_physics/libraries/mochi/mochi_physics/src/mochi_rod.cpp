@@ -918,6 +918,9 @@ void mochi::rod::InitializeContactSkinningJacobian(
 
     for (int m = 0; m < K; ++m) {
       int const idx = i * K + m;
+      if (embData.weights[idx] == 0_r) {
+        continue; // A slot without weight can name any element.
+      }
       int const elemIdx = embData.elementIndices[idx];
 
       Int2 const en = polylineMesh.ElementNodes(elemIdx);
@@ -1000,6 +1003,9 @@ void mochi::rod::ResolveContactSkinningJacobian(
         int const idx = i * numInfluences + m;
         int const elemIdx = embData.elementIndices[idx];
         real const w = embData.weights[idx];
+        if (!kSingleInfluence && w == 0_r) {
+          continue; // Its element may not be in the sparsity pattern. Single weights are one.
+        }
         Real3 const xi = embData.localCoordinates[idx];
 
         Int2 const en = polylineMesh.ElementNodes(elemIdx);
@@ -1032,8 +1038,8 @@ void mochi::rod::ResolveContactSkinningJacobian(
           continue;
         }
 
-        // Rows hold whole node blocks of the skin node's K elements (asserted at setup), so only
-        // node starts are compared.
+        // Rows hold whole node blocks of the elements with weight (asserted at setup), so only node
+        // starts are compared.
         int localCol0 = 0;
         while (colIndices[localCol0] != node0Start) {
           localCol0 += fem::kNumRodFields;
@@ -1099,6 +1105,40 @@ ModelData mochi::experimental::GenerateTubularRodModelData(
   mochi::model::Validate(model, error);
   MOCHI_ERROR_RETURN(error, {});
   return model;
+}
+
+// Largest cyclic distance along the rod, in nodes, between the nodes of one contact-skin element.
+[[nodiscard]] static int MaxElementNodeSpan(
+    ContactSkinElementColumns const& columns,
+    int numNodes) {
+  int constexpr kNumDofs = fem::kNumRodFields; // Per node.
+  int maxSpan = 0;
+  for (int e = 0; e < columns.NumElements(); ++e) {
+    // The shortest stretch of the rod with all the nodes leaves out the largest gap between them,
+    // which may be the one between the last and the first node.
+    auto const dofs = columns.ElementDofIndices(e);
+    MOCHI_ASSERT_VERBOSE(IsWholeNodeBlocks(dofs));
+    int maxGap = dofs.front() / kNumDofs + numNodes - dofs.back() / kNumDofs;
+    for (int i = kNumDofs; i < isize(dofs); i += kNumDofs) {
+      maxGap = Max(maxGap, (dofs[i] - dofs[i - kNumDofs]) / kNumDofs);
+    }
+    maxSpan = Max(maxSpan, numNodes - maxGap);
+  }
+  return maxSpan;
+}
+
+// Root mean square distance of the skin's vertices from the lines through the elements that they
+// follow, weighted by the absolute skinning weights.
+[[nodiscard]] static real RmsSkinRadius(RodSurfaceEmbeddingData const& embedding) {
+  real weightedRadiusSqr = 0_r;
+  real totalWeight = 0_r;
+  for (int i = 0; i < isize(embedding.weights); ++i) {
+    real const weight = Abs(embedding.weights[i]); // Weights can be negative.
+    Real3 const xi = embedding.localCoordinates[i]; // Along the tangent and two normals.
+    weightedRadiusSqr += weight * (Sqr(xi[1]) + Sqr(xi[2]));
+    totalWeight += weight;
+  }
+  return Sqrt(weightedRadiusSqr / totalWeight);
 }
 
 static void EmplaceRodActorContact(
@@ -1411,6 +1451,9 @@ void mochi::InitRodActor(
   // FEM discretization for contact
   auto segmentDisc = CFemSegmentDiscretization::Create(params.contactElementType, *shapePtr);
 
+  auto& compensationParams =
+      reg.emplace<CActorPreconditionerParams>(e).addNearbyAbsToDiagonalParams;
+  int contactNodeSpan = 1; // Two consecutive nodes.
   if (params.useContactSkin) {
     auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
         e, CFemSurfaceDiscretization::Create(params.contactSkinElementType, *shapeContactSkinMesh));
@@ -1423,6 +1466,12 @@ void mochi::InitRodActor(
         skinningData);
     InitializeContactSkinElementColumns(
         surfaceDisc, AsConstView(skinningData.jacobian), skinningData.elementColumns);
+    contactNodeSpan = MaxElementNodeSpan(skinningData.elementColumns, numNodes);
+    // Zero for a skin on the centerline, which doesn't move with the twist.
+    if (real const skinRadius = RmsSkinRadius(*shapePtr->GetRodContactSkinEmbedding());
+        skinRadius > 0_r) {
+      compensationParams.dofScales[fem::kRodThetaDofOffset] = skinRadius;
+    }
     reg.emplace<TagUseDeformableContactSkin>(e);
     reg.emplace<CSkinnedContactSnle>(e);
     reg.emplace<TagSkinnedContact>(e);
@@ -1431,6 +1480,18 @@ void mochi::InitRodActor(
     deformedNodes.positions.resize(
         static_cast<size_t>(kSpaceDim3) * shapeContactSkinMesh->GetNumNodes());
   }
+
+  // Self-contact couples the nodes of a contact element with those of a collider segment. They are
+  // at most contactNodeSpan + kColliderNodeSpan farther apart than the closest pair of them. If the
+  // body's sparsity pattern has that pair, discarding the others can make the preconditioner
+  // indefinite, so compensate up to there. Without that pair, all of them can be discarded. But
+  // compensate the contacts right outside the pattern too, whose entries can cancel others.
+  //
+  // With a contact skin, this is no strict guarantee: along a chain of contacts from the pattern to
+  // beyond this distance, twist entries can cancel each other, and then too little is compensated.
+  int constexpr kColliderNodeSpan = 1;
+  compensationParams.maxBlockDistance =
+      fem::kNumRodStencilNodes + contactNodeSpan + kColliderNodeSpan;
 
   // The point-cloud collider remains discretized on the centerline. Only centerline contact keeps
   // the segment discretization, which the contact components read, so emplace it first.

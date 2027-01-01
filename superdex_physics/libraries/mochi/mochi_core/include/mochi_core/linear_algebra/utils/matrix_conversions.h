@@ -378,6 +378,13 @@ enum class MissingSparsityPolicy {
   /// @note The resulting contribution is positive semidefinite if the source matrix is symmetric
   /// positive semidefinite and the destination sparsity pattern is symmetric.
   AddAbsToDiagonal,
+
+  /// @brief As @ref AddAbsToDiagonal for absent entries near the diagonal, with scaled DoFs, and as
+  /// @ref Discard for the others. See @ref AddNearbyAbsToDiagonalParams.
+  ///
+  /// @note Compensated entries keep the contribution positive semidefinite as with @ref
+  /// AddAbsToDiagonal, whatever the scales, but discarded entries may not.
+  AddNearbyAbsToDiagonal,
 };
 
 /// @brief Convert an @ref ActorPseudoMatrix to a block sparse matrix.

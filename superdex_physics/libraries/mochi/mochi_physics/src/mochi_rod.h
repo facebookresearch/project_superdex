@@ -52,7 +52,8 @@ namespace mochi {
 struct RodSurfaceEmbeddingData {
   int weightsPerNode = 0;
   DynamicArray<int> elementIndices; // flat: numSurfaceNodes × weightsPerNode
-  DynamicArray<real> weights; // flat: numSurfaceNodes × weightsPerNode
+  // flat: numSurfaceNodes × weightsPerNode. Slots with zero weight can name any element.
+  DynamicArray<real> weights;
   DynamicArray<Real3> localCoordinates; // flat: numSurfaceNodes × weightsPerNode (precomputed ξ)
   // Per-element reciprocal reference lengths: invReferenceLengths[e] = 1 / |X1_e - X0_e|.
   // Size = numElements. Used to convert ξ[0] (in length units) into a stretched unit-tangent

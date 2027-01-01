@@ -571,11 +571,16 @@ void solver::GatherSnleDataFromActors(
             (useReduced || !nodePositions.reference.empty() ||
              !ecs::HasAny<TagSoftActor, TagShellActor>(reg, actor)),
             "Full-order soft and shell actors must have node positions.");
+        auto const* preconditionerParams =
+            ecs::TryGet<CActorPreconditionerParams const>(reg, actor);
         outProblem.actorPreconditioners.push_back(
             {.offset = dofOffset,
              .preconditioner = actorSnle->GetActivePreconditioner(),
              .type = GetActorPreconditionerType(reg, island, actor),
-             .nodePositions = nodePositions});
+             .nodePositions = nodePositions,
+             .addNearbyAbsToDiagonalParams = preconditionerParams
+                 ? preconditionerParams->addNearbyAbsToDiagonalParams
+                 : AddNearbyAbsToDiagonalParams<real>{}});
       }
     }
   };

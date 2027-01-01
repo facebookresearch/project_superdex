@@ -210,6 +210,7 @@ struct ActorPreconditionerInfo {
   std::reference_wrapper<std::unique_ptr<ActorPreconditioner<T>>> preconditioner;
   std::optional<PreconditionerType> type; // Auto-selected if empty.
   NodePositionsView<T> nodePositions; // Empty if the actor provides none.
+  AddNearbyAbsToDiagonalParams<T> addNearbyAbsToDiagonalParams; // Only used by IC0.
 };
 
 /**
@@ -391,8 +392,7 @@ void RefreshBlockSparseCopy(
       [&](int begin, int end) {
         std::copy(values.begin() + begin, values.begin() + end, copyValues.begin() + begin);
       });
-  AddInteractionToBlockSparseMatrix<kMissingSparsityPolicy>(
-      actorMatrix.interactionMatrices, blockSparseCopy, actorMatrix.offset);
+  AddInteractionToBlockSparseMatrix<kMissingSparsityPolicy>(actorMatrix, blockSparseCopy);
 }
 
 } // namespace details
@@ -599,7 +599,8 @@ class ColoredSSORActorPrec : public ActorPreconditioner<T> {
 
 /**
  * @brief IC0 actor preconditioner. It keeps all fill, so it's an exact Cholesky factorization of
- * the actor's matrix without the interaction entries outside its sparsity pattern.
+ * the actor's matrix, except for interaction entries outside its sparsity pattern: these are
+ * compensated on the diagonal or discarded, as set by @ref AddNearbyAbsToDiagonalParams.
  *
  * @note Requires @ref ActorPseudoMatrix to be convertible to a block-sparse matrix with block size
  * @c kBlockSize and at least two block rows, where each one holds exactly the blocks of the rows up
@@ -609,8 +610,9 @@ template <typename T>
 class IC0ActorPrec : public ActorPreconditioner<T> {
  public:
   static constexpr int kBlockSize = 4;
-  // TODO: Compensate the discarded entries. Without them, the matrix may not be positive definite.
-  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::Discard;
+  // Discarding only a part of a coupling can make the matrix indefinite, and compensating every
+  // entry weakens the preconditioner. So the actor sets which entries to compensate.
+  static constexpr auto kMissingSparsityPolicy = MissingSparsityPolicy::AddNearbyAbsToDiagonal;
 
   explicit IC0ActorPrec(ActorPseudoMatrix<T> const& A_) {
     MOCHI_ASSERT_VERBOSE(A_.Rows() > 0, "Actor row count must be positive.");

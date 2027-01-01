@@ -166,7 +166,11 @@ struct IslandOperators {
       auto const& info = _actorPreconditioners[aIndex];
       auto& actorPrec = info.preconditioner.get();
       ActorPseudoMatrix<T> const actorPseudoMatrix{
-          offset, A, _interactionMatrices, info.nodePositions};
+          .offset = offset,
+          .actorMatrix = A,
+          .interactionMatrices = _interactionMatrices,
+          .nodePositions = info.nodePositions,
+          .addNearbyAbsToDiagonalParams = info.addNearbyAbsToDiagonalParams};
       PreconditionerType const precType = info.type ? *info.type : SelectActorPreconditionerType(A);
       if (actorPrec && actorPrec->GetType() == precType) {
         actorPrec->Update(actorPseudoMatrix);

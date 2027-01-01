@@ -16,6 +16,7 @@
 
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/solvers/actor_preconditioner.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/container_utils.h>
@@ -131,6 +132,9 @@ TEST_F(ActorPreconditionerTest, PassesNodePositionsAndSupportsOnlyCompatibleType
   auto& reg = GetRegistry();
   reg.get<CActorSnle>(GetEntity(reducedSoft)).EnableReduced(Matrix<real>::Zero(1, 1));
   reg.get<CActorSnle>(GetEntity(reducedNestedSoft)).EnableReduced(Matrix<real>::Zero(1, 1));
+  auto& rodParams =
+      reg.get<CActorPreconditionerParams>(GetEntity(rod)).addNearbyAbsToDiagonalParams;
+  rodParams.dofScales[fem::kRodThetaDofOffset] = 0.25_r;
   int numWithPositions = 0;
   for (ecs::Entity const island : reg.view<CIslandDescendants const>()) {
     auto const& descendants = reg.get<CIslandDescendants const>(island);
@@ -149,6 +153,10 @@ TEST_F(ActorPreconditionerTest, PassesNodePositionsAndSupportsOnlyCompatibleType
       if (actor == GetEntity(rod)) {
         EXPECT_EQ(PreconditionerType::IC0, it->type);
       }
+      auto const expectedParams =
+          actor == GetEntity(rod) ? rodParams : AddNearbyAbsToDiagonalParams<real>{};
+      EXPECT_EQ(expectedParams.maxBlockDistance, it->addNearbyAbsToDiagonalParams.maxBlockDistance);
+      EXPECT_EQ(expectedParams.dofScales, it->addNearbyAbsToDiagonalParams.dofScales);
       auto const& [reference, displacement] = it->nodePositions;
       if (!actorSnle->UseReduced() && reg.any_of<TagSoftActor, TagShellActor>(actor)) {
         auto const expectedReference =

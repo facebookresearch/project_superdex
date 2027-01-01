@@ -19,6 +19,7 @@
 namespace mochi::snle {
 void InitializeOnce(ecs::Registry& reg) {
   ecs::RegisterComponent<CActorSnle>(reg);
+  ecs::RegisterComponent<CActorPreconditionerParams>(reg);
   ecs::RegisterComponent<CCompoundConstraintSnle>(reg);
   ecs::RegisterComponent<CIslandContactSnle>(reg);
   ecs::RegisterComponent<CSkinnedContactSnle>(reg);

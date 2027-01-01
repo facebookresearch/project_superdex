@@ -36,6 +36,7 @@
 #include <array>
 #include <limits>
 #include <string>
+#include <utility>
 #include <variant>
 
 using namespace mochi;
@@ -1894,6 +1895,109 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinElementColumnsMatchSkinningSparsity) {
   }
 }
 
+TEST_F(MochiRodSurfaceMeshes, PreconditionerCompensationDependsOnContactSkin) {
+  int constexpr kNumRodNodes = 16;
+  real constexpr kRadius = 0.1_r;
+  DynamicArray<Real3> nodes;
+  for (int i = 0; i < kNumRodNodes; ++i) {
+    real const angle = 2_r * kPI * static_cast<real>(i) / static_cast<real>(kNumRodNodes);
+    nodes.push_back({Cos(angle), Sin(angle), 0_r});
+  }
+  auto const getParams = [&](ModelData const& model, bool useContactSkin) {
+    ShapeHandle const shape = _mochiContext->CreateModelShape(model, test::ExpectOK{});
+    Actor* actor = CreateTestRodActor(shape, useContactSkin);
+    return GetRegistry()
+        .get<CActorPreconditionerParams const>(GetEntity(actor))
+        .addNearbyAbsToDiagonalParams;
+  };
+
+  for (bool const isClosedLoop : {false, true}) {
+    ModelData model = GenerateTubularRodModelData(
+        nodes, {}, kRadius, /*numCrossSectionSegments=*/8, isClosedLoop, test::ExpectOK{});
+    // Three nodes to leave the body's sparsity pattern, plus the spans of a contact element and of
+    // a collider segment.
+    auto const centerline = getParams(model, /*useContactSkin=*/false);
+    EXPECT_EQ(3 + 1 + 1, centerline.maxBlockDistance);
+    EXPECT_EQ(1_r, centerline.dofScales[fem::kRodThetaDofOffset]);
+    auto const tube = getParams(model, /*useContactSkin=*/true);
+    EXPECT_EQ(3 + 2 + 1, tube.maxBlockDistance);
+    // All vertices are on the surface of the tube, except for the centers of the two caps.
+    auto const numVertices = static_cast<real>(model.contactSkinMesh->GetNumNodes());
+    real const rmsRadius = kRadius * Sqrt((numVertices - (isClosedLoop ? 0_r : 2_r)) / numVertices);
+    EXPECT_NEAR_EQ(rmsRadius, tube.dofScales[fem::kRodThetaDofOffset]);
+
+    // Embed a vertex of the first ring in element 4. Its triangles then span from node 0 to node 5,
+    // or from the last node in a closed rod.
+    model.contactSkinMesh->skinning->indices[0] = 4;
+    EXPECT_EQ(
+        3 + (isClosedLoop ? 6 : 5) + 1, getParams(model, /*useContactSkin=*/true).maxBlockDistance);
+  }
+}
+
+TEST_F(MochiRodSurfaceMeshes, TwistScaleUsesAbsoluteSkinningWeights) {
+  // A triangle between three nodes of a square rod. Each vertex follows the element that starts at
+  // its node, so the skin has no radius. The second slots name the last element.
+  ModelData model = CreateRodModelWithVisualMesh(/*isClosedLoop=*/true);
+  auto& skin = model.contactSkinMesh.emplace();
+  skin.nodesPerElement = 3;
+  skin.coordinates = Flatten(MakeConstSpan(_rodNodes).subspan(0, 3));
+  skin.connectivity = {0, 1, 2};
+  auto& skinning = skin.skinning.emplace();
+  skinning.weightsPerNode = 2;
+  skinning.indices = {0, 3, 1, 3, 2, 3};
+  skinning.weights = {1_r, 0_r, 1_r, 0_r, 1_r, 0_r};
+  auto const getTwistScale = [&] {
+    ShapeHandle const shape = _mochiContext->CreateModelShape(model, test::ExpectOK{});
+    Actor* const actor = CreateTestRodActor(shape, /*useContactSkin=*/true);
+    return GetRegistry()
+        .get<CActorPreconditionerParams const>(GetEntity(actor))
+        .addNearbyAbsToDiagonalParams.dofScales[fem::kRodThetaDofOffset];
+  };
+  EXPECT_EQ(1_r, getTwistScale());
+
+  // The second vertex is one side of the square away from the last element.
+  skinning.weights[2] = 1.25_r;
+  skinning.weights[3] = -0.25_r;
+  EXPECT_NEAR_EQ(0.75_r * Sqrt(0.25_r / (1_r + 1.5_r + 1_r)), getTwistScale());
+}
+
+TEST_F(MochiRodSurfaceMeshes, ContactSkinIgnoresSlotsWithoutWeight) {
+  auto const createActor = [&] {
+    ShapeHandle const shape =
+        CreateRodShapeWithContactSkin(/*includeVisualMesh=*/false, /*isClosedLoop=*/true);
+    return GetEntity(CreateTestRodActor(shape, /*useContactSkin=*/true));
+  };
+  ecs::Entity const expected = createActor();
+
+  // Add slots without weight that name the opposite element.
+  _weightsPerNode = 2;
+  _elementIndices = {3, 1, 3, 1, 3, 1};
+  _weights = {1_r, 0_r, 1_r, 0_r, 1_r, 0_r};
+  ecs::Entity const actual = createActor();
+
+  auto& reg = GetRegistry();
+  for (ecs::Entity const e : {expected, actual}) {
+    rod::ResolveContactSkinningJacobian(
+        {},
+        reg.get<CContactSkinMesh const>(e),
+        reg.get<CRodContactSkinEmbedding const>(e),
+        reg.get<CPolylineMesh const>(e),
+        reg.get<CRodPose<TimeStep::Current> const>(e),
+        reg.get<CContactSkinningData>(e));
+  }
+  auto const& expectedJacobian = reg.get<CContactSkinningData const>(expected).jacobian;
+  auto const& actualJacobian = reg.get<CContactSkinningData const>(actual).jacobian;
+  EXPECT_SPAN_EQ(expectedJacobian.Pointers(), actualJacobian.Pointers());
+  EXPECT_SPAN_EQ(expectedJacobian.Indices(), actualJacobian.Indices());
+  EXPECT_SPAN_EQ(expectedJacobian.Values(), actualJacobian.Values());
+  auto const& expectedParams =
+      reg.get<CActorPreconditionerParams const>(expected).addNearbyAbsToDiagonalParams;
+  auto const& actualParams =
+      reg.get<CActorPreconditionerParams const>(actual).addNearbyAbsToDiagonalParams;
+  EXPECT_EQ(expectedParams.maxBlockDistance, actualParams.maxBlockDistance);
+  EXPECT_EQ(expectedParams.dofScales, actualParams.dofScales);
+}
+
 TEST_F(MochiRodSurfaceMeshes, CenterlineContact_WhenContactSkinIsNotRequested) {
   ShapeHandle shape = CreateRodShapeWithContactSkin();
   Actor* actor = CreateTestRodActor(shape);
@@ -2813,6 +2917,13 @@ TEST_F(MochiRodSurfaceMeshes, DistinctVisualAndContactMeshesSupportMultiElementS
     }
 
     VerifySkinningJacobianFD(actor);
+
+    // The scale of the twist is the RMS distance from the rod.
+    auto const& preconditionerParams =
+        reg.get<CActorPreconditionerParams const>(entity).addNearbyAbsToDiagonalParams;
+    EXPECT_NEAR_EQ(
+        Sqrt((3_r * Sqr(0.05_r) + Sqr(0.06_r) + Sqr(0.01_r)) / 4_r),
+        preconditionerParams.dofScales[fem::kRodThetaDofOffset]);
   }
 
   // Apply a small displacement to the middle node (node 1) to create different deformations

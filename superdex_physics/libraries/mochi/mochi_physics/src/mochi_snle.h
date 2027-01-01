@@ -18,6 +18,7 @@
 
 #include "mochi_ecs.h"
 
+#include <mochi_core/linear_algebra/actor_pseudo_matrix.h>
 #include <mochi_core/linear_algebra/any_matrix.h>
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/solvers/interaction_matrix_info.h>
@@ -208,6 +209,15 @@ struct ActorSnle : BaseSnle {
 */
 struct CActorSnle : ActorSnle {
   using ActorSnle::ActorSnle;
+};
+
+/**
+  Component storing parameters of the preconditioner of an actor. Actors without it use the default
+  values.
+*/
+struct CActorPreconditionerParams : NoCopy {
+  // How to compensate interaction entries outside the sparsity pattern of the actor matrix.
+  AddNearbyAbsToDiagonalParams<real> addNearbyAbsToDiagonalParams;
 };
 
 /**

@@ -534,7 +534,9 @@ TEST(ActorPseudoMatrix, OffDiagonalInteractionOutsideActorDoesNotChangeBlockSpar
 // conversion skips. The actor rows are sparse, so most added blocks fall outside their pattern.
 // Sparse interactions are also added at an offset that is not a multiple of the block size.
 template <int kBlockSize, MissingSparsityPolicy kPolicy>
-static void ExpectRandomInteractionAddedExactly(unsigned seed) {
+static void ExpectRandomInteractionAddedExactly(
+    unsigned seed,
+    AddNearbyAbsToDiagonalParams<real> const& params) {
   int constexpr kNumBlocks = 48;
   int constexpr kOffsetBlocks = 6;
   int constexpr kIslandBlocks = kOffsetBlocks + kNumBlocks + 10;
@@ -588,13 +590,20 @@ static void ExpectRandomInteractionAddedExactly(unsigned seed) {
           expected(r, c) += value;
         } else if constexpr (kPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
           expected(r, r) += Abs(value);
+        } else if constexpr (kPolicy == MissingSparsityPolicy::AddNearbyAbsToDiagonal) {
+          int const distance = Abs(r / kBlockSize - c / kBlockSize);
+          if (Min(distance, kNumBlocks - distance) <= params.maxBlockDistance) {
+            expected(r, r) +=
+                Abs(value) * params.dofScales[r % kBlockSize] / params.dofScales[c % kBlockSize];
+          }
         }
       }
     }
     ActorPseudoMatrix<real> const pseudoMatrix{
-        actorOffset,
-        AsConstView(actorBsr),
-        {{0, 0, interactionMatrix, /*symmetricPair*/ std::nullopt}}};
+        .offset = actorOffset,
+        .actorMatrix = AsConstView(actorBsr),
+        .interactionMatrices = {{0, 0, interactionMatrix, /*symmetricPair*/ std::nullopt}},
+        .addNearbyAbsToDiagonalParams = params};
     real constexpr kExactTolerance = 0_r;
     EXPECT_TRUE(NearEqualMatrices(
         expected,
@@ -608,12 +617,18 @@ static void ExpectRandomInteractionAddedExactly(unsigned seed) {
 }
 
 TEST(ActorPseudoMatrix, RandomInteractionAddedExactly) {
+  // Only AddNearbyAbsToDiagonal uses them. Powers of two keep every sum exact.
+  AddNearbyAbsToDiagonalParams<real> const params{
+      .maxBlockDistance = 6, .dofScales = {1_r, 2_r, 0.25_r, 0.5_r}};
   for (unsigned seed = 0; seed < 3; ++seed) {
-    SCOPED_TRACE(seed);
-    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::Discard>(seed);
-    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddAbsToDiagonal>(seed);
-    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::Discard>(seed);
-    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddAbsToDiagonal>(seed);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::Discard>(seed, params);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddAbsToDiagonal>(seed, params);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddNearbyAbsToDiagonal>(
+        seed, params);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::Discard>(seed, params);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddAbsToDiagonal>(seed, params);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddNearbyAbsToDiagonal>(
+        seed, params);
   }
 }
 

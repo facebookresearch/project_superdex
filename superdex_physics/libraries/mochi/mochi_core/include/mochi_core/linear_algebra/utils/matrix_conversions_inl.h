@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
 
 #include <algorithm>
@@ -85,29 +86,59 @@ void CheckDimensionsOffsets(
 }
 
 /**
- * @brief Add interaction matrices to a block sparse matrix.
+ * @brief Add the interaction matrices of an actor pseudo-matrix to a block sparse copy of its actor
+ * matrix.
  *
  * @tparam kMissingSparsityPolicy How to handle interaction entries outside the target matrix's
  * sparsity pattern.
  * @tparam kBlockSize Block size
  * @tparam Scalar Type for the numerical values
- * @param[in] interactionMatrices Interaction matrices to be added
+ * @param[in] actorMatrix Actor pseudo-matrix
  * @param[in,out] ABsr Block sparse matrix
- * @param[in] AOffset Global offset of the block sparse matrix
  *
  * @note The constraints for the interaction matrices are documented in @ref
  * InteractionMatrixInfoImpl.
  */
 template <MissingSparsityPolicy kMissingSparsityPolicy, int kBlockSize, typename Scalar>
 void AddInteractionToBlockSparseMatrix(
-    std::vector<AnyInteractionMatrixViewInfo<Scalar const>> const& interactionMatrices,
-    BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int>& ABsr,
-    int AOffset) {
+    ActorPseudoMatrix<Scalar> const& actorMatrix,
+    BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int>& ABsr) {
   using NonConstScalar = std::remove_const_t<Scalar>;
+  auto const& interactionMatrices = actorMatrix.interactionMatrices;
+  int const AOffset = actorMatrix.offset;
   CheckDimensionsOffsets<kBlockSize>(interactionMatrices, ABsr, AOffset);
 
   auto const aRows = ABsr.Rows();
   auto const aCols = ABsr.Cols();
+
+  using Params = AddNearbyAbsToDiagonalParams<NonConstScalar>;
+  static_assert(kBlockSize <= Params::kMaxBlockSize, "Unsupported block size.");
+  constexpr bool kDiscard = kMissingSparsityPolicy == MissingSparsityPolicy::Discard;
+  constexpr bool kNearbyOnly =
+      kMissingSparsityPolicy == MissingSparsityPolicy::AddNearbyAbsToDiagonal;
+  Params const& params = actorMatrix.addNearbyAbsToDiagonalParams;
+  MOCHI_ASSERT_VERBOSE(
+      Min(MakeConstSpan(params.dofScales)) > 0, "The scales of the DoFs must be positive.");
+  auto const invDofScales = NonConstScalar(1) / params.dofScales;
+
+  [[maybe_unused]] auto const isCompensated = [&](int blockRow,
+                                                  int blockCol) MOCHI_FORCE_INLINE_LAMBDA {
+    if constexpr (kNearbyOnly) {
+      int const distance = Abs(blockRow - blockCol);
+      return Min(distance, ABsr.BlockRows() - distance) <= params.maxBlockDistance;
+    } else {
+      return true;
+    }
+  };
+  // What a compensated entry adds to the diagonal of its row.
+  [[maybe_unused]] auto const compensation =
+      [&](NonConstScalar value, int localRow, int localCol) MOCHI_FORCE_INLINE_LAMBDA {
+        if constexpr (kNearbyOnly) {
+          return Abs(value) * params.dofScales[localRow] * invDofScales[localCol];
+        } else {
+          return Abs(value);
+        }
+      };
 
   for (auto const& info : interactionMatrices) {
     auto const rOffset = info.rowOffset;
@@ -135,7 +166,7 @@ void AddInteractionToBlockSparseMatrix(
       if (bNnz == 0) {
         continue;
       }
-      auto workerTask = [&ABsr, &bsp, AOffset, rOffset, bStart, bEnd](int brInit, int brStop) {
+      auto workerTask = [&, AOffset, rOffset, bStart, bEnd](int brInit, int brStop) {
         auto const& interactionBsr = *bsp;
         int const blockShift = (rOffset - AOffset) / kBlockSize;
         for (int br = brInit; br < brStop; ++br) {
@@ -165,11 +196,14 @@ void AddInteractionToBlockSparseMatrix(
                 targetBlock == aBlockColIdx.end() || *targetBlock != aLocalBlock;
             searchBegin = targetBlockIsMissing ? targetBlock : targetBlock + 1;
             if (targetBlockIsMissing) MOCHI_UNLIKELY {
-              if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
-                hasMissingBlock = true;
-                for (int localRow = 0; localRow < kBlockSize; ++localRow) {
-                  for (int localCol = 0; localCol < kBlockSize; ++localCol) {
-                    diagonalIncrements[localRow] += Abs(blockValues[k](localRow, localCol));
+              if constexpr (!kDiscard) {
+                if (isCompensated(aBlock, aLocalBlock)) {
+                  hasMissingBlock = true;
+                  for (int localRow = 0; localRow < kBlockSize; ++localRow) {
+                    for (int localCol = 0; localCol < kBlockSize; ++localCol) {
+                      diagonalIncrements[localRow] +=
+                          compensation(blockValues[k](localRow, localCol), localRow, localCol);
+                    }
                   }
                 }
               }
@@ -178,7 +212,7 @@ void AddInteractionToBlockSparseMatrix(
             auto const targetBlockIndex = int(targetBlock - aBlockColIdx.begin());
             aBlockValues[targetBlockIndex] += blockValues[k];
           }
-          if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
+          if constexpr (!kDiscard) {
             if (hasMissingBlock) {
               auto const diagonalBlock =
                   std::lower_bound(aBlockColIdx.begin(), aBlockColIdx.end(), aBlock);
@@ -211,7 +245,7 @@ void AddInteractionToBlockSparseMatrix(
       if (localNnz == 0) {
         continue;
       }
-      auto workerTask = [&ABsr, &sp, AOffset, rOffset, cOffset, localColStart, localColEnd](
+      auto workerTask = [&, AOffset, rOffset, cOffset, localColStart, localColEnd](
                             int rStart, int rEnd) {
         auto const& interactionSparse = *sp;
         for (int r = rStart; r < rEnd; ++r) {
@@ -248,6 +282,7 @@ void AddInteractionToBlockSparseMatrix(
             auto const globalCol = cOffset + localColIdx[k];
             auto const aCol = globalCol - AOffset;
             auto const aBlockCol = aCol / kBlockSize;
+            auto const aLocalCol = aCol % kBlockSize;
 
             // Find the block index (reuse if same block as previous iteration).
             if (aBlockCol != currentTargetBlock) {
@@ -261,15 +296,16 @@ void AddInteractionToBlockSparseMatrix(
                   targetBlockIsMissing ? -1 : static_cast<int>(targetBlock - aBlockColIdx.begin());
             }
             if (currentTargetBlockIndex < 0) MOCHI_UNLIKELY {
-              if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
-                diagonalIncrement += Abs(values[k]);
+              if constexpr (!kDiscard) {
+                if (isCompensated(aBlockRow, aBlockCol)) {
+                  diagonalIncrement += compensation(values[k], aLocalRow, aLocalCol);
+                }
               }
               continue;
             }
-            auto const aLocalCol = aCol % kBlockSize;
             aBlockValues[currentTargetBlockIndex](aLocalRow, aLocalCol) += values[k];
           }
-          if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
+          if constexpr (!kDiscard) {
             if (diagonalIncrement != NonConstScalar{}) {
               auto const diagonalBlock =
                   std::lower_bound(aBlockColIdx.begin(), aBlockColIdx.end(), aBlockRow);
@@ -312,8 +348,7 @@ BlockSparseMatrix<std::remove_const_t<Scalar>, kBlockSize, int, int> ToBlockSpar
   // Make a copy of the actor matrix in block sparse format
   BlockSparseMatrix<NonConstScalar, kBlockSize> ABsr(bsr);
   // Add interaction to block sparse matrix
-  details::AddInteractionToBlockSparseMatrix<kMissingSparsityPolicy>(
-      in.interactionMatrices, ABsr, in.offset);
+  details::AddInteractionToBlockSparseMatrix<kMissingSparsityPolicy>(in, ABsr);
   return ABsr;
 }
 
