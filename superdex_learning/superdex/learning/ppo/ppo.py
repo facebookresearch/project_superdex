@@ -247,6 +247,14 @@ def _rollback_local_shards(
             logger.exception("failed to refresh replicas during rollback")
 
 
+class PostLearnObserver(Protocol):
+    """Hook run around a PPO update, returning extra metrics to log."""
+
+    def on_initial(self, ppo: Ppo) -> None: ...
+    def before_learn(self, ppo: Ppo) -> None: ...
+    def after_learn(self, ppo: Ppo) -> dict[str, Any]: ...
+
+
 class Ppo:
     rollout_view: str = "grid"
     needs_grid_policy_mean: bool = False
@@ -286,6 +294,7 @@ class Ppo:
         self.start_iteration: int | None = None
         self.anchor: torch.nn.Module | None = None
         self.lr_target = 0.0
+        self.observers: list[PostLearnObserver] = []
         self.normalized: dict[str, bool] = {
             name: bool(cfg[name].get("obs_normalization", False))
             for name in ("actor", "critic")
@@ -330,6 +339,7 @@ class Ppo:
             )
         if self.warm_start:
             check(self.warm_start, alg)
+        alg.validate_scale(self.scale)
         if self.std_schedule:
             self.std_schedule.attach(alg.actor.distribution)
 
@@ -415,13 +425,36 @@ class Ppo:
                 "PPO does not support Collector pre-tanh noise (tanh_scale/tanh_offset)"
             )
 
+    def add_observer(self, observer: PostLearnObserver) -> None:
+        observer.on_initial(self)
+        self.observers.append(observer)
+
+    def _notify_initial(self) -> None:
+        for observer in self.observers:
+            observer.on_initial(self)
+
     def _after_fill_storage(self) -> None:
         """Optional hook run after ``fill_storage`` and before normalizer collectives."""
 
-    def learn(self, w: Window, warm: bool = True) -> dict[str, float]:
+    def _prepare_learn(self, w: Window) -> None:
+        self.alg.prepare_window(w, self.iteration)
+        for observer in self.observers:
+            observer.before_learn(self)
+
+    def _finish_learn(self, metrics: dict[str, Any]) -> dict[str, Any]:
+        for observer in self.observers:
+            metrics.update(observer.after_learn(self))
+        return metrics
+
+    def learn(self, w: Window, warm: bool = True) -> dict[str, Any]:
         """One PPO update from a window, after the normalizers learn its next observations; with
         `warm` and a warm start (see warm_start.py), its steps at this process's first such update
         and the updates after it."""
+        return self._learn_filtered(self.alg.learned_window(w), warm=warm)
+
+    def _learn_filtered(self, w: Window, *, warm: bool) -> dict[str, Any]:
+        """Update from the retained decisions after any learner-specific grid cuts."""
+        self._prepare_learn(w)
         alg, grid = self.alg, w.grid
         assert grid is not None
         T, N = grid.steps, grid.envs
@@ -443,7 +476,7 @@ class Ppo:
         keep = taken & ~invalid
         alg.set_rows(int(keep.sum()))
         if alg.global_rows == 0:
-            return {}
+            return self._finish_learn({})
         started: dict[str, float] = {}
         if warm and self.warm_start is not None and self.start_iteration is None:
             rows = self._tensor(np.flatnonzero(keep.reshape(-1)))
@@ -539,7 +572,7 @@ class Ppo:
             else:
                 losses = alg.update()
         update_s = time.perf_counter() - update_started
-        return {
+        metrics: dict[str, Any] = {
             **started,
             **hooked,
             **{f"Loss/{k}": v for k, v in losses.items()},
@@ -556,6 +589,7 @@ class Ppo:
                 if self.outlier_sigma[k] > 0.0
             },
         }
+        return self._finish_learn(metrics)
 
     def _policy_stats(
         self,
@@ -592,7 +626,9 @@ class Ppo:
     def uses_collective_checkpoint(self) -> bool:
         """Whether ``state_dict()`` runs collectives across all ranks."""
         sharding = self.alg.sharding
-        return sharding is not None and bool(sharding.uses_collective_checkpoint())
+        return (
+            sharding is not None and bool(sharding.uses_collective_checkpoint())
+        ) or self.alg.uses_collective_checkpoint() is True
 
     @contextmanager
     def _unsharded_actor_view(self) -> Iterator[None]:
@@ -638,16 +674,20 @@ class Ppo:
         sharding = self.alg.sharding
         if isinstance(sharding, _ReplicaRefreshingSharding):
             sharding.refresh_replicas(force=True)
-        if record is None or self.warm_start is None or self.warm_start.every_resume:
-            return
-        self.start_iteration = int(record["started_at"])
-        self.lr_target = float(record.get("lr_target", self.alg.learning_rate))
-        if record["anchor"] is not None and self.warm_start.bc_iterations > 0:
-            with self._unsharded_actor_view():
-                self.anchor = copy.deepcopy(self.alg.actor).eval()
-            self.anchor.load_state_dict(record["anchor"])
-            for p in self.anchor.parameters():
-                p.requires_grad_(False)
+        if (
+            record is not None
+            and self.warm_start is not None
+            and not self.warm_start.every_resume
+        ):
+            self.start_iteration = int(record["started_at"])
+            self.lr_target = float(record.get("lr_target", self.alg.learning_rate))
+            if record["anchor"] is not None and self.warm_start.bc_iterations > 0:
+                with self._unsharded_actor_view():
+                    self.anchor = copy.deepcopy(self.alg.actor).eval()
+                self.anchor.load_state_dict(record["anchor"])
+                for p in self.anchor.parameters():
+                    p.requires_grad_(False)
+        self._notify_initial()
 
     def policy_contract(self) -> PolicyContract:
         actor = "empirical" if self.normalized["actor"] else "none"
@@ -733,6 +773,7 @@ class Ppo:
         a fresh run from trained networks (the trainer's --init_weights)."""
         self.check_obs_normalization(state, "the --init_weights checkpoint")
         self._load_with_rollback(dict(state), actor_only=False)
+        self._notify_initial()
 
     def load_actor_weights(self, state: dict[str, Any]) -> None:
         """Initialize the actor and its shared encoder without loading the critic head."""
@@ -744,6 +785,7 @@ class Ppo:
         self._load_with_rollback(
             {"actor_state_dict": state["actor_state_dict"]}, actor_only=True
         )
+        self._notify_initial()
 
 
 def collector_policy(

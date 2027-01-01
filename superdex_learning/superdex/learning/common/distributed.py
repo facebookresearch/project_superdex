@@ -202,6 +202,18 @@ class RowWeightedPPO(PPO):
     def _dp_group(self) -> dist.ProcessGroup | None:
         return self.sharding.collective_group if self.sharding is not None else None
 
+    def validate_scale(self, scale: Any) -> None:
+        del scale
+
+    def learned_window(self, w: Any) -> Any:
+        return w
+
+    def prepare_window(self, w: Any, iteration: int) -> None:
+        del w, iteration
+
+    def uses_collective_checkpoint(self) -> bool:
+        return False
+
     def set_rows(
         self, local_rows: int, *, group: dist.ProcessGroup | None = None
     ) -> None:

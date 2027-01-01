@@ -340,7 +340,7 @@ class DaggerPpo:
             prepare=student.prepare,
         )
 
-    def learn(self, w: Window) -> dict[str, float]:
+    def learn(self, w: Window) -> dict[str, Any]:
         phase = self.phase()
         if phase == "dagger":
             metrics = self._learn_dagger(w)
@@ -397,11 +397,15 @@ class DaggerPpo:
     def _teacher_share(w: Window) -> float:
         return float((w["driver"] == DRIVER_EXPERT).mean())
 
-    def _learn_dagger(self, w: Window) -> dict[str, float]:
+    def _learn_dagger(self, w: Window) -> dict[str, Any]:
         """The actor learns the teacher's mean (and the experts' larger std), the critic the
         window's returns: one optimizer step per mini-batch over `bc_epochs` passes."""
-        ppo, alg, grid = self.ppo, self.alg, w.grid
+        ppo, alg = self.ppo, self.alg
+        w = alg.learned_window(w)
+        grid = w.grid
         assert grid is not None
+        for observer in ppo.observers:
+            observer.before_learn(ppo)
         T, N = grid.steps, grid.envs
         labels, labeled = self._labels(w)
         obs = ppo.groups(grid.obs, grid.critic)
@@ -516,13 +520,14 @@ class DaggerPpo:
                 alg.optimizer.step()
                 steps += 1
         alg.storage.clear()
-        return {
+        metrics: dict[str, Any] = {
             "Loss/bc_mean": totals["mean"] / max(steps, 1),
             "Loss/bc_std": totals["std"] / max(steps, 1),
             "Loss/value": totals["value"] / max(steps, 1),
             "DaggerPpo/teacher_share": self._teacher_share(w),
             "DaggerPpo/labeled": float(labeled.sum()),
         }
+        return ppo._finish_learn(metrics)
 
     def policy_contract(self) -> PolicyContract:
         return self.ppo.policy_contract()
