@@ -96,41 +96,31 @@ class HybridVectorEnv(VectorWrapper):
             # has been pre-processed already by the inner sequential vectorization,
             # therefore it's already in batched format.
             num_envs = self.num_envs * self.num_inner_envs
+            start = env_num * self.num_inner_envs
+            worker_slice = slice(start, start + self.num_inner_envs)
             for info_key, info_value in env_info.items():
-                # Skip internal mask keys - we'll regenerate them during processing.
+                # Copy each mask alongside the corresponding value.
                 if info_key.startswith("_") and info_key[1:] in env_info:
                     continue
 
-                # Recursively handle nested dictionary structures.
                 if isinstance(info_value, dict):
                     if info_key not in vector_infos:
                         vector_infos[info_key] = {}
                     self._add_info(vector_infos[info_key], info_value, env_num)
                 else:
-                    # Handle array data with its associated presence mask.
-                    mask_key = f"_{info_key}"
-                    validity_mask = env_info[mask_key]
-
-                    # Initialize global arrays on first encounter of this key.
                     if info_key not in vector_infos:
-                        # Create array to hold data from all environments.
                         vector_infos[info_key] = np.empty(
                             (num_envs, *info_value.shape[1:]),
                             dtype=info_value.dtype,
                         )
-                        # Create mask to track which environments provided this datum.
-                        vector_infos[mask_key] = np.zeros(
-                            (num_envs,),
-                            dtype=bool,
-                        )
+                    vector_infos[info_key][worker_slice] = info_value
 
-                    # Copy worker's data into the appropriate slice of the global arrays.
-                    worker_start_idx = env_num * self.num_inner_envs
-                    worker_end_idx = worker_start_idx + self.num_inner_envs
-                    vector_infos[info_key][worker_start_idx:worker_end_idx] = info_value
-                    vector_infos[mask_key][worker_start_idx:worker_end_idx] = (
-                        validity_mask
-                    )
+                # Nested dictionaries have their own presence masks. In particular,
+                # final_info is present only for the envs that ended on this step.
+                mask_key = f"_{info_key}"
+                if mask_key not in vector_infos:
+                    vector_infos[mask_key] = np.zeros(num_envs, dtype=bool)
+                vector_infos[mask_key][worker_slice] = env_info[mask_key]
 
             return vector_infos
 

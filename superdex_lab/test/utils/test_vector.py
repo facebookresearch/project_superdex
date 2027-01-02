@@ -15,6 +15,7 @@
 import unittest
 
 from gymnasium.vector import AutoresetMode
+from gymnasium.wrappers.vector import DictInfoToList
 from superdex.lab.gym.utils.vector import HybridVectorEnv
 from test.mock_environments import BasicMockEnv
 
@@ -82,6 +83,28 @@ class TestHybridVectorEnv(unittest.TestCase):
             env_fns, num_envs_per_worker=2, autoreset_mode=AutoresetMode.SAME_STEP
         ) as env:
             self.assertEqual(env.metadata["autoreset_mode"], AutoresetMode.SAME_STEP)
+
+    def test_same_step_final_info_only_for_finished_envs(self) -> None:
+        # Only one env in the second worker finishes. The first omits final_info.
+        env_fns = [
+            lambda i=i: BasicMockEnv(i, max_steps=1 if i == 2 else 3) for i in range(4)
+        ]
+        with HybridVectorEnv(
+            env_fns, num_envs_per_worker=2, autoreset_mode=AutoresetMode.SAME_STEP
+        ) as env:
+            env.reset()
+            result = env.step(env.action_space.sample())
+            self.assertEqual(
+                result.info["_final_info"].tolist(), [False, False, True, False]
+            )
+
+            wrapped = DictInfoToList(env)
+            wrapped.reset()
+            *_, infos = wrapped.step(env.action_space.sample())
+            self.assertEqual(
+                [i for i, info in enumerate(infos) if "final_info" in info], [2]
+            )
+            self.assertEqual(infos[2]["final_info"]["env_id"], 2)
 
     def test_reset_mask_not_supported(self):
         # Test that reset_mask option raises an error.
