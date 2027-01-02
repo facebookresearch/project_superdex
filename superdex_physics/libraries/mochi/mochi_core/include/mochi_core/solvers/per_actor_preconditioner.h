@@ -687,7 +687,7 @@ struct PerActorPrec final : Preconditioner<T> {
     auto const& actor = _actorPrecs[info.actorIndex];
     std::optional<ParallelBarrier> teamBarrier = std::nullopt;
     if (plan != nullptr) {
-      // Each task gets a copy of the same barrier, so the copies share one counter.
+      // Each task gets a copy of the same barrier, as ParallelBarrier requires.
       teamBarrier.emplace(teamSize);
     }
     for (int teamWorkerId = 0; teamWorkerId < teamSize; ++teamWorkerId) {

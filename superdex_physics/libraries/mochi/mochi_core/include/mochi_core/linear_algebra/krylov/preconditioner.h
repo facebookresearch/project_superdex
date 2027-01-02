@@ -34,12 +34,12 @@ struct ParallelWorkerInfo {
   int rBegin;
   /// @brief One past the last assigned row, relative to the vectors passed to the operation.
   int rEnd;
-  /// @brief Barrier shared by this worker group.
+  /// @brief This worker's copy of the barrier of its worker group.
   ParallelBarrier const& barrier;
 
   /// @brief Wait for all the workers to reach the barrier point.
   void BarrierWait() const {
-    barrier.Wait();
+    barrier.Wait(workerId);
   }
 };
 

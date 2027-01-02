@@ -610,26 +610,95 @@ template <class Predicate>
 void BusyWaitFor(Predicate&& condition, TimeSpan yieldPeriod = TimeSpanFromSeconds(1e-3));
 
 /**************************************************************************************************
+  ParallelExchange is a synchronization primitive for the workers of a parallel algorithm with
+  sequential steps. In each exchange, every worker hands a value to all the others and waits for
+  theirs.
+
+  WARNINGS:
+    - Workers busy-wait for each other. It's the responsibility of the caller to ensure each worker
+      is allocated to a different thread (which can be accomplished through
+      TaskScheduler::BatchEnqueueOnAvailableWorkers) to prevent deadlocks.
+    - Each worker must own a COPY (not a reference) of the exchange, use it for all its exchanges,
+      and pass its own index.
+*/
+template <typename T>
+class ParallelExchange final {
+ public:
+  ParallelExchange() = delete;
+  ~ParallelExchange() = default;
+  ParallelExchange(ParallelExchange const&) = default;
+  ParallelExchange(ParallelExchange&&) = default;
+  MOCHI_DECLARE_NO_ASSIGN(ParallelExchange);
+
+  explicit ParallelExchange(int numWorkers) : _numWorkers(numWorkers) {
+    MOCHI_ASSERT_VERBOSE(_numWorkers > 0, "Number of workers must be positive.");
+    if (_numWorkers > 1) {
+      _mailboxes.reset(new Mailbox[_numWorkers]);
+    }
+  }
+
+  // Keep only the first workers. All of them must call this before their first exchange.
+  void ReduceNumWorkers(int numWorkers) {
+    MOCHI_ASSERT_VERBOSE(
+        numWorkers > 0 && numWorkers <= _numWorkers, "Invalid new number of workers.");
+    MOCHI_ASSERT_VERBOSE(_phase == 0, "The exchange is already in use.");
+    _numWorkers = numWorkers;
+  }
+
+  // Call fn with the value of every worker, in the order of the workers, as soon as each of them
+  // has started this exchange.
+  template <typename Fn>
+  void Exchange(int workerIdx, T const& value, Fn&& fn) const {
+    MOCHI_ASSERT_VERBOSE(workerIdx >= 0 && workerIdx < _numWorkers, "Invalid worker index.");
+    ++_phase;
+    if (_numWorkers == 1) {
+      fn(value);
+      return;
+    }
+
+    auto& own = _mailboxes[workerIdx];
+    own.values[_phase % 2] = value;
+    own.phase.store(_phase, std::memory_order_release);
+    for (int i = 0; i < _numWorkers; ++i) {
+      auto const& mailbox = _mailboxes[i];
+      BusyWaitFor([&] { return mailbox.phase.load(std::memory_order_acquire) >= _phase; });
+      fn(mailbox.values[_phase % 2]);
+    }
+  }
+
+ private:
+  // Written by a single worker, and alone in its cache line, so that no two workers ever write to
+  // the same one.
+  struct MOCHI_CONSERVATIVE_CACHE_ALIGN Mailbox {
+    std::atomic<uint64_t> phase = 0; // Number of exchanges that the worker has started.
+
+    // The values of its last two exchanges. It may start one while others still read its value of
+    // the previous one, but not of the one before, because they have all started the previous one.
+    std::array<T, 2> values = {};
+  };
+
+  int _numWorkers = {};
+  std::shared_ptr<Mailbox[]> _mailboxes;
+  mutable uint64_t _phase = 0;
+};
+
+/**************************************************************************************************
   ParallelBarrier is a synchronization primitive that enables multiple workers to run concurrently a
   parallel algorithm that involves sequential steps. Each worker runs until it reaches a barrier
   point in the code. The barrier represents the end of one phase of work. When a worker reaches a
   barrier, it waits until all workers reach the same barrier point.
 
-  WARNINGS:
-    - Workers busy-wait at barrier points. It's the responsibility of the caller to ensure each
-      worker is allocated to a different thread (which can be accomplished through
-      TaskScheduler::BatchEnqueueOnAvailableWorkers) to prevent deadlocks.
-    - Each worker must own a COPY (not a reference) of the barrier.
+  WARNINGS: See ParallelExchange.
 
   EXAMPLE:
       ParallelBarrier barrier(5);
       for (int workerId = 0; workerId < 5; ++workerId) {
-        scheduler.AddTask("ParallelBarrier", [barrier]() { // Capture barrier BY VALUE
+        scheduler.AddTask("ParallelBarrier", [barrier, workerId]() { // Capture barrier BY VALUE
           // Do work
-          barrier.Wait();
+          barrier.Wait(workerId);
           // Do more work
           for (int iter = 0; iter < 100; ++iter) {
-            barrier.Wait();
+            barrier.Wait(workerId);
             // Do more work
           }
         });
@@ -637,44 +706,21 @@ void BusyWaitFor(Predicate&& condition, TimeSpan yieldPeriod = TimeSpanFromSecon
 */
 class ParallelBarrier final {
  public:
-  ParallelBarrier() = delete;
-  ~ParallelBarrier() = default;
-  ParallelBarrier(ParallelBarrier const&) = default;
-  ParallelBarrier(ParallelBarrier&&) = default;
-  MOCHI_DECLARE_NO_ASSIGN(ParallelBarrier);
+  explicit ParallelBarrier(int numWorkers) : _exchange(numWorkers) {}
 
-  explicit ParallelBarrier(int numWorkers)
-      : _numWorkers(numWorkers),
-        _count(numWorkers > 1 ? std::make_shared<std::atomic<uint64_t>>() : nullptr),
-        _target(numWorkers) {
-    MOCHI_ASSERT_VERBOSE(_numWorkers > 0, "Number of workers must be positive.");
+  // Reduce the number of workers that use the parallel barrier. All of them must call this before
+  // their first wait.
+  void ReduceNumWorkers(int numWorkers) {
+    _exchange.ReduceNumWorkers(numWorkers);
   }
 
-  // Reduce the number of workers that use the parallel barrier.
-  void ReduceNumWorkers(int numWorkers, bool /*isMaster*/) {
-    MOCHI_ASSERT_VERBOSE(
-        numWorkers > 0 && numWorkers <= _numWorkers, "Invalid new number of workers.");
-    _target -= (_numWorkers - numWorkers);
-    _numWorkers = numWorkers;
-  }
-
-  void Wait() const {
-    if (_numWorkers == 1) {
-      return; // No need to wait for other workers.
-    }
-
-    if (_count->fetch_add(1, std::memory_order_acq_rel) + 1 < _target) {
-      auto exitCondition = [&]() { return (_count->load(std::memory_order_acquire) >= _target); };
-      BusyWaitFor(exitCondition);
-    }
-
-    _target += _numWorkers;
+  void Wait(int workerIdx) const {
+    _exchange.Exchange(workerIdx, {}, [](NoValue) {});
   }
 
  private:
-  int _numWorkers = {};
-  std::shared_ptr<std::atomic<uint64_t>> _count;
-  mutable uint64_t _target = 0;
+  struct NoValue {};
+  ParallelExchange<NoValue> _exchange;
 };
 
 } // namespace mochi

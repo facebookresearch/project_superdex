@@ -233,8 +233,8 @@ LinearSolverStatus ParallelPCG(
       auto& workerStatusCheck = isMaster ? statusCheck : workerStatusCheckCopy;
       auto workerBarrier = barrier; // Worker copy. The copy is mandatory for 'ParallelBarrier'.
       auto workerParDot = parDot; // Worker copy. The copy is mandatory for 'ParallelDot'.
-      workerBarrier.ReduceNumWorkers(numWorkers, isMaster);
-      workerParDot.ReduceNumWorkers(numWorkers, isMaster);
+      workerBarrier.ReduceNumWorkers(numWorkers);
+      workerParDot.ReduceNumWorkers(numWorkers);
 
       if (isMaster) {
         prec.PrepareConcurrentSolve(MakeConstSpan(workerRowRanges));
@@ -264,7 +264,7 @@ LinearSolverStatus ParallelPCG(
           if constexpr (kNeedPrecResidual) {
             // TODO: Avoid this barrier for preconditioners with worker-local input reads. The first
             // application must still synchronize after PrepareConcurrentSolve.
-            workerBarrier.Wait();
+            workerBarrier.Wait(workerIdx);
           }
         }
         prec.ConcurrentSolve(r, z, workerInfo); // z_{i} = Prec^{-1} r_{i}
@@ -334,7 +334,7 @@ LinearSolverStatus ParallelPCG(
         // matrix-vector product. An explicit post-product barrier is not needed: The next 'Dot'
         // serves as implicit barrier and prevents 'p' from being modified before the product is
         // complete.
-        workerBarrier.Wait();
+        workerBarrier.Wait(workerIdx);
         ApplyToRange(A, p, Ap, rowBegin, rowEnd);
 
         auto const pTAp = workerParDot.Dot(dot, p, Ap, rowBegin, rowEnd, workerIdx);

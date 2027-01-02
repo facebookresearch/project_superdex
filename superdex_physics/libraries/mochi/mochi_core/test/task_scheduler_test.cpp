@@ -857,56 +857,6 @@ static void TestTaskScheduler(uint32_t numThreads) {
   TestTaskScheduler(numThreads, true, true);
 }
 
-static void TestParallelBarrier(bool globalSingleThreadedMode, bool localSingleThreadedMode) {
-  int const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors();
-  TaskScheduler scheduler(numThreads);
-  scheduler.SetGlobalSingleThreadedMode(globalSingleThreadedMode);
-  ScopedLocalSingleThreadedMode const singleThreaded(localSingleThreadedMode);
-
-  for (int numWorkers : {1, 2, numThreads, 2 * numThreads}) {
-    EXPECT_GT(numWorkers, 0);
-    TaskSemaphore sem1(numWorkers), sem2(numWorkers);
-    auto areWorkersReady = [=](TimePoint timeoutTime) {
-      sem1.Done();
-      while (!sem1.IsDone() && (Timer::Now() < timeoutTime)) {
-      }
-
-      if (!sem1.IsDone()) {
-        sem1.Add(1);
-      } else {
-        sem2.Done();
-      }
-
-      while (sem1.IsDone() && !sem2.IsDone()) {
-      }
-      return static_cast<bool>(sem1.IsDone());
-    };
-
-    ParallelBarrier barrier(numWorkers + 3); // Overallocate workers to test 'ReduceNumWorkers'.
-    TaskSemaphore sem(numWorkers);
-    auto const timeoutTime = Timer::Now() +
-        TimeSpanFromSeconds(/* Large to increase likelihood of success */
-                            0.01);
-    for (int i = 0; i < numWorkers; ++i) {
-      scheduler.AddTask("ParallelBarrier", [&, sem, barrier, i]() mutable {
-        if (areWorkersReady(timeoutTime)) {
-          barrier.ReduceNumWorkers(numWorkers, i == 0);
-          Timer timer = {};
-          for (int iter = 0; iter < 5; ++iter) {
-            barrier.Wait();
-            timer.Reset();
-            while (ToMilliseconds(timer.GetElapsed()) < 1.0) {
-            }
-            barrier.Wait();
-          }
-        }
-        sem.Done();
-      });
-    }
-    sem.Wait();
-  }
-}
-
 TEST(TaskScheduler, GetNumSupportedPhysicalProcessors) {
   int numPhysicalProcessors = TaskScheduler::GetNumSupportedPhysicalProcessors();
   int numLogicalProcessors = TaskScheduler::GetNumSupportedLogicalProcessors();
@@ -1060,12 +1010,55 @@ TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, GetNumOtherThreads) {
   }
 }
 
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, ParallelExchange) {
+  constexpr int kNumWorkers = 3;
+  ParallelExchange<Int2> const exchange(kNumWorkers + 1);
+  auto const runWorker = [&](int workerIdx) {
+    auto workerExchange = exchange;
+    workerExchange.ReduceNumWorkers(kNumWorkers);
+    for (int phase = 0; phase < 100; ++phase) {
+      int other = 0;
+      workerExchange.Exchange(workerIdx, {phase, workerIdx}, [&](Int2 const& value) {
+        EXPECT_EQ((Int2{phase, other}), value);
+        ++other;
+      });
+      EXPECT_EQ(kNumWorkers, other);
+    }
+  };
+
+  std::thread worker1(runWorker, 1);
+  std::thread worker2(runWorker, 2);
+  runWorker(0);
+  worker1.join();
+  worker2.join();
+}
+
 TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, ParallelBarrier) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
-  TestParallelBarrier(true, false);
-  TestParallelBarrier(false, false);
-  TestParallelBarrier(true, true);
-  TestParallelBarrier(false, true);
+  for (int numWorkers : {1, 2, 4}) {
+    ParallelBarrier const barrier(numWorkers + 3); // Overallocate to test 'ReduceNumWorkers'.
+    DynamicArray<int> lastIter(numWorkers, -1);
+    auto const runWorker = [&](int workerIdx) {
+      auto workerBarrier = barrier;
+      workerBarrier.ReduceNumWorkers(numWorkers);
+      for (int iter = 0; iter < 10; ++iter) {
+        lastIter[workerIdx] = iter; // Not atomic, so that thread sanitizers check the barrier too.
+        workerBarrier.Wait(workerIdx);
+        for (int const other : lastIter) {
+          EXPECT_EQ(iter, other);
+        }
+        workerBarrier.Wait(workerIdx);
+      }
+    };
+
+    DynamicArray<std::thread> threads;
+    for (int workerIdx = 1; workerIdx < numWorkers; ++workerIdx) {
+      threads.emplace_back(runWorker, workerIdx);
+    }
+    runWorker(0);
+    for (auto& thread : threads) {
+      thread.join();
+    }
+  }
 }
 
 #if MOCHI_PLATFORM_LINUX

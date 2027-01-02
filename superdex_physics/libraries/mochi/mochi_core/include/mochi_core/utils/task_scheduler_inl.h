@@ -483,14 +483,18 @@ inline void ParallelSort(Iter begin, Iter end, Less comp, int taskDepthCoutdown)
 
 template <class Predicate>
 MOCHI_FORCE_INLINE void BusyWaitFor(Predicate&& condition, TimeSpan yieldPeriod) {
+  if (condition()) {
+    return; // Without reading the clock.
+  }
+
   Timer timer;
-  while (!condition()) {
+  do {
     if (timer.GetElapsed() >= yieldPeriod) {
       std::this_thread::yield();
       timer.Reset();
     }
     MOCHI_NOP_50();
-  }
+  } while (!condition());
 }
 
 } // namespace mochi

@@ -188,7 +188,7 @@ static void RunConcurrentSolve(
     if (workerId == 0) {
       prec.PrepareConcurrentSolve(MakeConstSpan(workerRowRanges));
     }
-    workerBarrier.Wait();
+    workerBarrier.Wait(workerId);
     for (int repetition = 0; repetition < repetitions; ++repetition) {
       prec.ConcurrentSolve(
           x,

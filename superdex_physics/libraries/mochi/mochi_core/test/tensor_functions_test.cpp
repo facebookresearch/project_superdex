@@ -17,104 +17,68 @@
 #include <mochi_core/linear_algebra/krylov/tools/tensor_functions.h>
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/test/mochi_test_helpers.h>
-#include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/span.h>
-#include <mochi_core/utils/task_scheduler.h>
-#include <mochi_core/utils/time.h>
 
 #include <gtest/gtest.h>
 
+#include <thread>
+
 using namespace mochi;
 
-static void TestParallelDot(bool singleThreadedMode) {
-  int const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors();
-  TaskScheduler scheduler(numThreads);
-  scheduler.SetGlobalSingleThreadedMode(singleThreadedMode);
-
-  for (int numWorkers : {1, 2, numThreads, 2 * numThreads}) {
-    EXPECT_GT(numWorkers, 0);
-    TaskSemaphore sem1(numWorkers), sem2(numWorkers);
-    auto areWorkersReady = [=](TimePoint timeoutTime) {
-      sem1.Done();
-      while (!sem1.IsDone() && (Timer::Now() < timeoutTime)) {
-      }
-
-      if (!sem1.IsDone()) {
-        sem1.Add(1);
-      } else {
-        sem2.Done();
-      }
-
-      while (sem1.IsDone() && !sem2.IsDone()) {
-      }
-      return static_cast<bool>(sem1.IsDone());
-    };
-
+TEST_IF(MOCHI_HAS_THREADS, TensorFunctions, ParallelDot) {
+  for (int numWorkers : {1, 2, 4}) {
     // Overallocate to test ReduceNumWorkers except when exercising the single-worker fast path.
-    krylov::ParallelDot<real> parDot(numWorkers == 1 ? 1 : numWorkers + 3);
-    ParallelBarrier barrier(numWorkers);
-    krylov::UsualDot dot = {};
-    TaskSemaphore sem(numWorkers);
+    krylov::ParallelDot<real> const parDot(numWorkers == 1 ? 1 : numWorkers + 3);
+    krylov::UsualDot const dot = {};
+    // Values and weights that differ between workers, so that each worker must use those of its
+    // rows and add the results of all the others.
     ColumnVector<real> x(2 * numWorkers);
     ColumnVector<real> y(2 * numWorkers);
-    // Weights that differ between workers, so that each worker must use the weights of its rows.
     ColumnVector<real> weights(2 * numWorkers);
-    for (int r = 0; r < weights.Rows(); ++r) {
+    real xSum = 0_r;
+    real xNormSqr = 0_r;
+    real xWeightedSum = 0_r;
+    for (int r = 0; r < x.Rows(); ++r) {
+      x[r] = real(1 + r);
       weights[r] = real(1 + r % 3);
+      xSum += x[r];
+      xNormSqr += x[r] * x[r];
+      xWeightedSum += weights[r] * x[r];
     }
     krylov::WeightedDot<real> const weightedDot{MakeConstSpan(weights)};
-    auto const timeoutTime = Timer::Now() +
-        TimeSpanFromSeconds(/* Large to increase likelihood of success */
-                            0.01);
-    for (int workerId = 0; workerId < numWorkers; ++workerId) {
-      scheduler.AddTask("ParallelDot", [&, sem, parDot, barrier, workerId]() mutable {
-        int const startRow = 2 * workerId;
-        int const endRow = 2 * (workerId + 1);
-        if (areWorkersReady(timeoutTime)) {
-          parDot.ReduceNumWorkers(numWorkers, workerId == 0);
-          for (int iter = 0; iter < 5; ++iter) {
-            for (int r = startRow; r < endRow; ++r) {
-              x[r] = 1_r;
-              y[r] = real(iter);
-            }
-            auto result = parDot.Dot(dot, x, y, startRow, endRow, workerId);
-            EXPECT_NEAR_EQ(static_cast<real>(2 * numWorkers * iter), result);
-            auto const pair =
-                parDot.DotPair(dot, x, x, weightedDot, x, y, startRow, endRow, workerId);
-            EXPECT_NEAR_EQ(static_cast<real>(2 * numWorkers), pair[0]);
-            EXPECT_NEAR_EQ(HSum(MakeConstSpan(weights)) * real(iter), pair[1]);
-          }
-
-          if (numWorkers > 1) {
-            barrier.Wait();
-            int const reducedNumWorkers = numWorkers - 1;
-            if (workerId < reducedNumWorkers) {
-              parDot.ReduceNumWorkers(reducedNumWorkers, workerId == 0);
-              for (int r = startRow; r < endRow; ++r) {
-                x[r] = 1_r;
-                y[r] = 1_r;
-              }
-              auto result = parDot.Dot(dot, x, y, startRow, endRow, workerId);
-              EXPECT_NEAR_EQ(static_cast<real>(2 * reducedNumWorkers), result);
-            }
-          }
+    auto const runWorker = [&](int workerIdx) {
+      auto workerParDot = parDot;
+      workerParDot.ReduceNumWorkers(numWorkers);
+      int const startRow = 2 * workerIdx;
+      int const endRow = 2 * (workerIdx + 1);
+      for (int iter = 0; iter < 5; ++iter) {
+        for (int r = startRow; r < endRow; ++r) {
+          y[r] = real(iter);
         }
-        sem.Done();
-      });
-    }
-    sem.Wait();
-  }
-}
+        auto const result = workerParDot.Dot(dot, x, y, startRow, endRow, workerIdx);
+        EXPECT_NEAR_EQ(xSum * real(iter), result);
+        auto const pair =
+            workerParDot.DotPair(dot, x, x, weightedDot, x, y, startRow, endRow, workerIdx);
+        EXPECT_NEAR_EQ(xNormSqr, pair[0]);
+        EXPECT_NEAR_EQ(xWeightedSum * real(iter), pair[1]);
+      }
+    };
 
-TEST_IF(MOCHI_HAS_THREADS, TensorFunctions, ParallelDot) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
-  TestParallelDot(/*singleThreadedMode*/ true);
-  TestParallelDot(/*singleThreadedMode*/ false);
+    DynamicArray<std::thread> threads;
+    for (int workerIdx = 1; workerIdx < numWorkers; ++workerIdx) {
+      threads.emplace_back(runWorker, workerIdx);
+    }
+    runWorker(0);
+    for (auto& thread : threads) {
+      thread.join();
+    }
+  }
 }
 
 TEST(TensorFunctions, ParallelDotReducedToSingleWorker) {
   krylov::ParallelDot<real> parDot(2);
-  parDot.ReduceNumWorkers(1, /*isMaster*/ true);
+  parDot.ReduceNumWorkers(1);
 
   krylov::UsualDot dot = {};
   ColumnVector<real> const x = {{2_r, 3_r}};

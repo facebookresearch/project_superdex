@@ -27,11 +27,8 @@
 #include <mochi_core/utils/time.h>
 
 #include <array>
-#include <atomic>
-#include <memory>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 namespace mochi::krylov {
 
@@ -293,48 +290,20 @@ struct WeightedDot {
 template <typename Scalar>
 class ParallelDot final {
  public:
-  // By using two counters/workspaces and switching between them from one dot product to another,
-  // dot products can be performed with a single countdown instead of two.
-  static constexpr int kStride = 2;
+  explicit ParallelDot(int numWorkers) : _exchange(numWorkers) {}
 
-  ParallelDot() = delete;
-  ParallelDot(ParallelDot const&) = default;
-  ParallelDot(ParallelDot&&) noexcept = default;
-  MOCHI_DECLARE_NO_ASSIGN(ParallelDot);
-
-  explicit ParallelDot(int numWorkers)
-      : _numWorkers(numWorkers),
-        _workspace(
-            numWorkers > 1 ? std::make_shared<std::array<std::vector<Scalar>, kStride>>()
-                           : nullptr),
-        _count(
-            numWorkers > 1 ? std::make_shared<std::array<std::atomic<int>, kStride>>() : nullptr) {
-    MOCHI_ASSERT_VERBOSE(_numWorkers > 0, "Number of workers must be positive.");
-    if (_numWorkers > 1) {
-      for (auto& ws : *_workspace) {
-        ws.resize(kMaxDotsPerReduction * _numWorkers);
-      }
-      (*_count)[0] = _numWorkers; // Mark 1st dot product as ready.
-    }
-  }
-
-  // Reduce the number of workers that use the parallel dot.
-  void ReduceNumWorkers(int numWorkers, bool isMaster) {
-    MOCHI_ASSERT_VERBOSE(
-        numWorkers > 0 && numWorkers <= _numWorkers, "Invalid new number of workers.");
-    if (isMaster && numWorkers < _numWorkers) {
-      (*_count)[_idx] -= (_numWorkers - numWorkers);
-    }
-    _numWorkers = numWorkers;
+  // Reduce the number of workers that use the parallel dot. All of them must call this before their
+  // first dot product.
+  void ReduceNumWorkers(int numWorkers) {
+    _exchange.ReduceNumWorkers(numWorkers);
   }
 
   template <typename DotType, typename Vec1, typename Vec2, typename Idx>
   Scalar Dot(DotType& dot, Vec1 const& v1, Vec2 const& v2, Idx rowStart, Idx rowEnd, int workerIdx)
       const {
-    MOCHI_ASSERT_VERBOSE((workerIdx >= 0) && (workerIdx < _numWorkers));
     MOCHI_ASSERT_VERBOSE((rowStart >= 0) && (rowStart <= rowEnd));
 
-    return Reduce(std::array{PartialDot(dot, v1, v2, rowStart, rowEnd - rowStart)}, workerIdx)[0];
+    return Reduce({PartialDot(dot, v1, v2, rowStart, rowEnd - rowStart)}, workerIdx)[0];
   }
 
   // Returns the reduced results as {dot1(v11, v12), dot2(v21, v22)}.
@@ -356,20 +325,16 @@ class ParallelDot final {
       Idx rowStart,
       Idx rowEnd,
       int workerIdx) const {
-    MOCHI_ASSERT_VERBOSE((workerIdx >= 0) && (workerIdx < _numWorkers));
     MOCHI_ASSERT_VERBOSE((rowStart >= 0) && (rowStart <= rowEnd));
 
     auto const numRows = rowEnd - rowStart;
     return Reduce(
-        std::array{
-            PartialDot(dot1, v11, v12, rowStart, numRows),
-            PartialDot(dot2, v21, v22, rowStart, numRows)},
+        {PartialDot(dot1, v11, v12, rowStart, numRows),
+         PartialDot(dot2, v21, v22, rowStart, numRows)},
         workerIdx);
   }
 
  private:
-  static constexpr int kMaxDotsPerReduction = 2;
-
   // The dot operation is restricted to the same rows, which matters for row-dependent ones such as
   // WeightedDot.
   template <typename DotType, typename Vec1, typename Vec2, typename Idx>
@@ -379,52 +344,17 @@ class ParallelDot final {
         v1.MiddleRows(rowStart, numRows), v2.MiddleRows(rowStart, numRows)));
   }
 
-  template <size_t kNumDots>
-  std::array<Scalar, kNumDots> Reduce(
-      std::array<Scalar, kNumDots> const& partialResults,
-      int workerIdx) const {
-    static_assert(kNumDots <= kMaxDotsPerReduction);
-    if (_numWorkers == 1) {
-      return partialResults;
-    }
-
-    auto& workspace = (*_workspace)[_idx];
-    auto& count = (*_count)[_idx];
-
-    // Wait for previous dot product to be completed.
-    auto nonZeroCounter = [&count]() { return count != 0; };
-    BusyWaitFor(nonZeroCounter);
-
-    // Update shared workspace, decrease counter and wait for all other workers to be done.
-    for (size_t i = 0; i < kNumDots; ++i) {
-      workspace[i * _numWorkers + workerIdx] = partialResults[i];
-    }
-    int const newCount = --count;
-    MOCHI_ASSERT_VERBOSE(newCount >= 0);
-    bool const isLast = (newCount == 0);
-    auto zeroCounter = [&count]() { return count == 0; };
-    BusyWaitFor(zeroCounter);
-
-    std::array<Scalar, kNumDots> results MOCHI_NO_INIT;
-    for (size_t i = 0; i < kNumDots; ++i) {
-      results[i] = HSum(Span(workspace.data() + i * _numWorkers, _numWorkers));
-    }
-
-    // Switch index for the next dot product.
-    _idx = (_idx + 1) % kStride;
-
-    // Increase counter for the next dot product to indicate it is ready.
-    if (isLast) {
-      auto& nextCounter = (*_count)[_idx];
-      MOCHI_ASSERT_VERBOSE(nextCounter == 0);
-      nextCounter += _numWorkers;
-    }
+  // Sum the partial results of all the workers.
+  std::array<Scalar, 2> Reduce(std::array<Scalar, 2> const& partialResults, int workerIdx) const {
+    std::array<Scalar, 2> results = {};
+    _exchange.Exchange(workerIdx, partialResults, [&](std::array<Scalar, 2> const& other) {
+      results[0] += other[0];
+      results[1] += other[1];
+    });
     return results;
   }
-  int _numWorkers = {};
-  std::shared_ptr<std::array<std::vector<Scalar>, kStride>> _workspace;
-  std::shared_ptr<std::array<std::atomic<int>, kStride>> _count;
-  mutable int _idx = 0;
+
+  ParallelExchange<std::array<Scalar, 2>> _exchange;
 };
 
 } // namespace mochi::krylov
